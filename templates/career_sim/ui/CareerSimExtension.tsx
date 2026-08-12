@@ -76,6 +76,8 @@ export interface CareerClient {
   replayEpisode(episodeId: string): Promise<CareerView>;
   runBenchmark(profileId: string, seeds: number[]): Promise<CareerView>;
   proposeMemory(episodeId: string, summary: string, sourceRefs: string[]): Promise<CareerView>;
+  readReport(episodeId: string, terminalAcceptanceReceiptId?: string): Promise<CareerView>;
+  exportOfficialSubmission(episodeId: string, terminalAcceptanceReceiptId: string): Promise<CareerView>;
 }
 
 const API_ROOT = "/api/v1/templates/career_sim";
@@ -164,6 +166,26 @@ export function createCareerHttpClient(
     async proposeMemory(episodeId, summary, sourceRefs) {
       const body = await requestJson(fetcher, `/episodes/${episodeId}/memory`, { method: "POST", body: JSON.stringify({ summary, source_refs: sourceRefs }) });
       return body.view;
+    },
+    async readReport(episodeId, terminalAcceptanceReceiptId) {
+      const suffix = terminalAcceptanceReceiptId
+        ? `?terminal_acceptance_receipt_id=${encodeURIComponent(terminalAcceptanceReceiptId)}`
+        : "";
+      const body = await requestJson(fetcher, `/episodes/${episodeId}/report${suffix}`);
+      return {
+        surface: "reports", state: "ready", title: "Governed Career report",
+        items: [body.report], actionsBoundToMisCore: true,
+      };
+    },
+    async exportOfficialSubmission(episodeId, terminalAcceptanceReceiptId) {
+      const body = await requestJson(fetcher, `/episodes/${episodeId}/submission`, {
+        method: "POST",
+        body: JSON.stringify({ terminal_acceptance_receipt_id: terminalAcceptanceReceiptId }),
+      });
+      return {
+        surface: "reports", state: "ready", title: "Official Career submission",
+        items: [body.submission], actionsBoundToMisCore: true,
+      };
     },
   };
 }
@@ -297,6 +319,36 @@ function EpisodeActions({
   return null;
 }
 
+function ReportActions({
+  client, episodeId, refresh,
+}: {
+  client: CareerClient;
+  episodeId?: string;
+  refresh: (view: CareerView) => void;
+}) {
+  if (!episodeId) return <p>Select or create an episode first.</p>;
+  async function exportSubmission(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const receiptId = String(new FormData(event.currentTarget).get("terminalReceiptId") ?? "");
+    if (!receiptId) return;
+    refresh(await client.exportOfficialSubmission(episodeId!, receiptId));
+  }
+  return (
+    <div>
+      <button type="button" onClick={() => client.readReport(episodeId).then(refresh)}>
+        Build governed report
+      </button>
+      <form onSubmit={exportSubmission}>
+        <label>
+          Core terminal acceptance receipt
+          <input name="terminalReceiptId" required />
+        </label>
+        <button type="submit">Export official submission</button>
+      </form>
+    </div>
+  );
+}
+
 export function CareerSimExtension({
   client,
   initialSurface = "home",
@@ -358,6 +410,9 @@ export function CareerSimExtension({
         stateHash={typeof view.summary?.state_hash === "string" ? view.summary.state_hash : undefined}
         refresh={(next) => next ? setView(next) : load()}
       />
+      {surface === "reports" && (
+        <ReportActions client={client} episodeId={episodeId} refresh={setView} />
+      )}
       {view.state === "ready" || view.state === "degraded" || view.state === "empty" ? <JsonItems items={view.items} /> : null}
       <footer>All mutations require MIS Core identity, permission, Run and receipt bindings.</footer>
     </section>

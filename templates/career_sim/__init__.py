@@ -14,7 +14,11 @@ from .models import (
     StateSnapshot,
 )
 from .service import CareerSimService
-from .simulator import OfficialCareerSimulatorAdapter, ReferenceCareerSimulator
+from .simulator import (
+    OfficialCareerSimulatorAdapter,
+    ReferenceCareerSimulator,
+    VerifiedOfficialSimulatorComposition,
+)
 
 __all__ = [
     "CareerAction",
@@ -28,6 +32,7 @@ __all__ = [
     "IntegrationUnavailable",
     "OfficialCareerSimulatorAdapter",
     "ReferenceCareerSimulator",
+    "VerifiedOfficialSimulatorComposition",
     "StateSnapshot",
 ]
 

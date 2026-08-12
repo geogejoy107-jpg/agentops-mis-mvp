@@ -3,7 +3,7 @@ LINE_COMPLETE: false
 line_status: INTEGRATION_PENDING
 repository: geogejoy107-jpg/agentops-mis-mvp
 branch: feature/template-career-sim-v1
-base_commit: 43fc666576c33523eac7316ec1f93a35ec8fc80b
+base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
 reviewed_head: null # a new independent reviewer must set this from exact git readback
 head_commit: null # self-referential commit IDs cannot be embedded; delivery reports exact git readback
 pr: null
@@ -26,7 +26,9 @@ files_changed:
 migrations:
   - career_sim.migration_initial_v1
 api_changes:
-  - career-api/v1 SDK handler registrations
+  - career-api/v1 SDK handler registrations (13 typed routes)
+  - authenticated persisted report read
+  - Admin plus Core-terminal-bound official submission export
 ui_routes:
   - /solutions/career_sim/* (20 registered page descriptors)
 real_integrations:
@@ -42,12 +44,20 @@ real_integrations:
   - name: shared openJiuwen runtime
     status: NOT_INSTALLED_SHARED_BLOCKER
     receipt: null
+  - name: frozen C0 TemplateSDK compatibility
+    status: PASS_FROZEN_COMMIT_ONLY
+    receipt: C0 commit aa667fcc012a5eed4a6e823741d8867f750417a1 with clean index
+    integration_claim: false
+  - name: C0 public-key official composition verification
+    status: PASS_INTERNAL_PROTOCOL_ONLY
+    receipt: real TrustedCoreReceiptVerifier Ed25519 compatibility test on frozen staged C0 tree
+    official_distribution_verified: false
 tests:
   passed:
-    - Python 3.11 Career domain suite (69 passed)
-    - Python 3.14 Career domain suite (69 passed)
-    - Python 3.11 shared template runtime suite (25 passed, 1 skipped; 26 total)
-    - Python 3.14 shared template runtime suite (25 passed, 1 skipped; 26 total)
+    - Python 3.11 Career domain suite (73 passed)
+    - Python 3.14 Career domain suite (73 passed)
+    - Python 3.11 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
+    - Python 3.14 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
     - JSON Schema Draft 2020-12 manifest/profile validation
     - frozen dependency-free manifest/profile semantic validation
     - Python 3.11 and 3.14 compile
@@ -67,6 +77,12 @@ open_defects:
     - C0 shared TransactionalOutboxPort real adapter reliable-protocol crash/restart is not integration-fault-tested
   p2: []
   p3: []
+provenance:
+  tracked_candidate_source_commit: 0000000000000000000000000000000000000000
+  meaning: unbuilt candidate sentinel; not a source claim
+  c0_dependency_commit: aa667fcc012a5eed4a6e823741d8867f750417a1
+  c0_export_rule: exact HEAD and clean index required before Git-index export
+  release_requirement: governed packager stamps exact reviewed commit and recomputes manifest integrity in the release artifact
 docs:
   - ACCEPTANCE_MATRIX.md
   - README.md
@@ -88,6 +104,7 @@ change_requests:
   - C0 fault-inject the reliable dual-write protocol across domain/Core crash boundaries
   - rerun C0 UI dependency audit on the exact integration head (current C0 candidate reports 0 vulnerabilities)
   - exact authorized official Career simulator distribution/version
+  - integrate C0 commit aa667fcc012a5eed4a6e823741d8867f750417a1, then rerun on the exact integration head
 known_product_boundaries:
   - not for real hiring, firing, promotion or sensitive employee decisions
   - simulated outcomes do not predict real life

@@ -18,6 +18,14 @@ To close the gate, an authorized owner must provide:
    restore, replay hash, at least three unique seeds and independent score;
 7. a MIS-linked official receipt and report.
 
+C0 must turn those inputs into a purpose-scoped Ed25519 composition receipt
+verified by the concrete public-key-only verifier returned by its
+`build_core_receipt_verifier` operator composition boundary. The
+signed payload includes the exact distribution/version/module, bridge contract,
+entry digest, complete executable-file manifest and aggregate hash. A profile,
+an arbitrary factory, a fake verifier or bridge-owned `signature_verified`
+boolean cannot create an official composition.
+
 `OfficialCareerSimulatorAdapter` enforces exact version, required methods,
 bounded timeout/retry and future-isolation proof. It never silently selects the
 reference simulator.

@@ -148,6 +148,37 @@ def reconcile_outbox_handler(
     }
 
 
+def report_handler(
+    service: CareerSimService,
+    permission: PermissionContext,
+    episode_id: str,
+    terminal_acceptance_receipt_id: str | None = None,
+) -> dict[str, Any]:
+    report = service.build_episode_report(
+        episode_id,
+        permission=permission,
+        terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,
+    )
+    return {"api_version": API_CONTRACT_VERSION, "report": dict(report)}
+
+
+def submission_handler(
+    service: CareerSimService,
+    permission: PermissionContext,
+    episode_id: str,
+    payload: Mapping[str, Any],
+) -> dict[str, Any]:
+    receipt_id = str(payload.get("terminal_acceptance_receipt_id") or "")
+    if not receipt_id:
+        raise ValueError("terminal_acceptance_receipt_id is required")
+    submission = service.export_official_submission(
+        episode_id,
+        permission=permission,
+        terminal_acceptance_receipt_id=receipt_id,
+    )
+    return {"api_version": API_CONTRACT_VERSION, "submission": dict(submission)}
+
+
 def register_api_routes(service: CareerSimService | None = None) -> tuple[dict[str, Any], ...]:
     def bound(handler):
         if service is None:
@@ -165,4 +196,6 @@ def register_api_routes(service: CareerSimService | None = None) -> tuple[dict[s
         {"method": "GET", "path": "/api/v1/templates/career_sim/surfaces/{surface}", "handler": bound(surface_handler)},
         {"method": "GET", "path": "/api/v1/templates/career_sim/health", "handler": health_handler if service is None else lambda: health_handler(service)},
         {"method": "POST", "path": "/api/v1/templates/career_sim/outbox/reconcile", "handler": bound(reconcile_outbox_handler)},
+        {"method": "GET", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/report", "handler": bound(report_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/submission", "handler": bound(submission_handler)},
     )

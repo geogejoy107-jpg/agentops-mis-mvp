@@ -5,7 +5,10 @@ import time
 import types
 import unittest
 import json
+import hashlib
 from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
 
 from templates.career_sim.errors import CareerError, ErrorCode, IntegrationUnavailable
 from templates.career_sim.evaluators import (
@@ -13,11 +16,13 @@ from templates.career_sim.evaluators import (
     evaluate_receipt_chain,
     evaluate_score,
 )
-from templates.career_sim.models import CareerAction, CareerProfile, EnergyAllocation
+from templates.career_sim.models import CareerAction, CareerProfile, EnergyAllocation, content_hash
 from templates.career_sim.policy import ExplainableCareerPolicy
 from templates.career_sim.simulator import (
+    OFFICIAL_BRIDGE_CONTRACT,
     OfficialCareerSimulatorAdapter,
     ReferenceCareerSimulator,
+    VerifiedOfficialSimulatorComposition,
 )
 
 
@@ -36,6 +41,71 @@ class SimulatorTests(unittest.TestCase):
     def _step(self, key="step:1"):
         action = self.policy.decide(self.engine.observe())
         return self.engine.step(action, idempotency_key=key, core_run_id="run-test")
+
+    @staticmethod
+    def _composition(module_name, *, version="1.0.0"):
+        root = Path(__file__).resolve().parent
+        files = {
+            path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in root.rglob("*.py")
+            if "__pycache__" not in path.parts
+        }
+        digest = files[Path(__file__).name]
+        payload = {
+            "distribution": module_name, "module_name": module_name,
+            "version": version, "module_sha256": digest,
+            "module_relative_path": Path(__file__).name,
+            "distribution_files": files,
+            "distribution_sha256": content_hash(sorted(files.items())),
+            "bridge_contract": OFFICIAL_BRIDGE_CONTRACT,
+        }
+
+        class Verifier:
+            def verify(self, value, proof, *, purpose, expected_bindings):
+                if dict(value) != payload or any(
+                    payload.get(key) != expected for key, expected in expected_bindings.items()
+                ):
+                    raise ValueError("composition binding mismatch")
+                return {
+                    "verified": True, "purpose": purpose,
+                    "revocation_checked": True,
+                    "verification_receipt_hash": "a" * 64,
+                    "trust_store_hash": "b" * 64,
+                }
+
+        with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+            return VerifiedOfficialSimulatorComposition.from_core_receipt(
+                verifier=Verifier(), payload=payload, proof={"opaque": True},
+            )
+
+    def test_official_composition_requires_opaque_verifier_and_rechecks_binding(self):
+        class ForgedComposition(VerifiedOfficialSimulatorComposition):
+            def reverify(self):
+                return None
+
+        with self.assertRaises(IntegrationUnavailable):
+            VerifiedOfficialSimulatorComposition.from_core_receipt(
+                verifier=object(), payload={}, proof={},
+            )
+        with self.assertRaises(IntegrationUnavailable):
+            OfficialCareerSimulatorAdapter(composition=object.__new__(ForgedComposition))
+        composition = self._composition("missing_verified_distribution")
+        object.__setattr__(composition, "version", "tampered")
+        with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+            with self.assertRaises(IntegrationUnavailable):
+                OfficialCareerSimulatorAdapter(composition=composition)
+
+    @classmethod
+    def _bind_module(cls, module, bridge):
+        module.__file__ = str(Path(__file__).resolve())
+        module.create_agentops_career_bridge = bridge
+        metadata = dict(bridge.integration_metadata)
+        metadata.update({
+            "module_name": module.__name__,
+            "module_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "bridge_contract": OFFICIAL_BRIDGE_CONTRACT,
+        })
+        bridge.integration_metadata = metadata
 
     def test_observation_has_no_future_information(self):
         observation = self.engine.observe()
@@ -192,11 +262,11 @@ class SimulatorTests(unittest.TestCase):
         self.assertEqual(len(receipts), 12)
 
     def test_official_adapter_missing_module_is_truthful_unavailable(self):
-        with self.assertRaises(IntegrationUnavailable):
-            OfficialCareerSimulatorAdapter(
-                module_name="missing_agentops_official_career_simulator",
-                expected_version="1.0.0",
-            )
+        with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+            with self.assertRaises(IntegrationUnavailable):
+                OfficialCareerSimulatorAdapter(
+                    composition=self._composition("missing_agentops_official_career_simulator"),
+                )
 
     def test_reference_simulator_version_pin_is_enforced(self):
         incompatible = CareerProfile(
@@ -217,10 +287,12 @@ class SimulatorTests(unittest.TestCase):
         module_name = "fake_career_version_mismatch"
         module = types.ModuleType(module_name)
         module.__version__ = "2.0.0"
+        module.__file__ = str(Path(__file__).resolve())
         sys.modules[module_name] = module
         try:
-            with self.assertRaises(CareerError) as caught:
-                OfficialCareerSimulatorAdapter(module_name=module_name, expected_version="1.0.0")
+            with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+                with self.assertRaises(CareerError) as caught:
+                    OfficialCareerSimulatorAdapter(composition=self._composition(module_name))
             self.assertEqual(caught.exception.code, ErrorCode.SIMULATOR_INCOMPATIBLE)
         finally:
             sys.modules.pop(module_name, None)
@@ -233,9 +305,7 @@ class SimulatorTests(unittest.TestCase):
         class Bridge:
             integration_metadata = {
                 "acceptance_kind": "official_target", "distribution": module_name,
-                "version": "1.0.0", "trust_status": "trusted",
-                "revocation_checked": True, "revoked": False,
-                "signature_verified": True,
+                "version": "1.0.0",
             }
             initialize = snapshot = terminate = lambda self, **kwargs: None
             observe = lambda self: {"state": "visible"}
@@ -246,10 +316,11 @@ class SimulatorTests(unittest.TestCase):
             score = lambda self: 0.0
             restore = lambda self, snapshot: None
 
-        module.create_agentops_career_bridge = Bridge
+        self._bind_module(module, Bridge)
         sys.modules[module_name] = module
         try:
-            adapter = OfficialCareerSimulatorAdapter(module_name=module_name, expected_version="1.0.0")
+            with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+                adapter = OfficialCareerSimulatorAdapter(composition=self._composition(module_name))
             with self.assertRaises(CareerError) as caught:
                 adapter.observe()
             self.assertEqual(caught.exception.code, ErrorCode.FUTURE_ACCESS_DENIED)
@@ -265,9 +336,7 @@ class SimulatorTests(unittest.TestCase):
         class Bridge:
             integration_metadata = {
                 "acceptance_kind": "official_target", "distribution": module_name,
-                "version": "1.0.0", "trust_status": "trusted",
-                "revocation_checked": True, "revoked": False,
-                "signature_verified": True,
+                "version": "1.0.0",
             }
             def __init__(self):
                 self.engine = ReferenceCareerSimulator(profile)
@@ -305,10 +374,12 @@ class SimulatorTests(unittest.TestCase):
             def terminate(self): return self.engine.terminate()
 
         bridge = Bridge()
+        self._bind_module(module, Bridge)
         module.create_agentops_career_bridge = lambda: bridge
         sys.modules[module_name] = module
         try:
-            adapter = OfficialCareerSimulatorAdapter(module_name=module_name, expected_version="1.0.0", timeout_seconds=0.1, retries=3)
+            with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+                adapter = OfficialCareerSimulatorAdapter(composition=self._composition(module_name), timeout_seconds=0.1, retries=3)
             action = ExplainableCareerPolicy().decide(bridge.observe())
             snapshot, receipt = adapter.step(
                 action, idempotency_key="official:once", core_run_id="run-test",
@@ -328,9 +399,7 @@ class SimulatorTests(unittest.TestCase):
         class Bridge:
             integration_metadata = {
                 "acceptance_kind": "official_target", "distribution": module_name,
-                "version": "1.0.0", "trust_status": "trusted",
-                "revocation_checked": True, "revoked": False,
-                "signature_verified": True,
+                "version": "1.0.0",
             }
             def __init__(self):
                 self.engine = ReferenceCareerSimulator(profile)
@@ -370,13 +439,15 @@ class SimulatorTests(unittest.TestCase):
             def terminate(self): return self.engine.terminate()
 
         bridge = Bridge()
+        self._bind_module(module, Bridge)
         module.create_agentops_career_bridge = lambda: bridge
         sys.modules[module_name] = module
         try:
-            adapter = OfficialCareerSimulatorAdapter(
-                module_name=module_name, expected_version="1.0.0",
-                timeout_seconds=0.1,
-            )
+            with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
+                adapter = OfficialCareerSimulatorAdapter(
+                    composition=self._composition(module_name),
+                    timeout_seconds=0.1,
+                )
             action = ExplainableCareerPolicy().decide(bridge.observe())
             with self.assertRaises(CareerError) as caught:
                 adapter.step(

@@ -61,6 +61,17 @@ direct Mapping flags and caller-provided verifiers fail closed. Official launche
 have a durable month/idempotency/action/request fence; uncertain timeouts
 reconcile only and never relaunch the side effect.
 
+Official composition is created only from the concrete verifier returned by
+C0's `build_core_receipt_verifier` composition boundary, which verifies an
+Ed25519 proof with the operator-configured, revocable public-key trust store.
+Adapter construction obtains a fresh configured verifier and rechecks the
+proof. The signed payload binds the
+distribution name, import module, exact version, bridge contract, entry-module
+digest, complete executable-file manifest and aggregate distribution hash.
+Adapter construction re-verifies the opaque proof and every declared executable
+file; caller-provided profiles, booleans, factories and structural verifier test
+doubles cannot establish production official identity.
+
 ## Future information isolation
 
 The reference engine generates only the event for the currently observable
@@ -77,9 +88,13 @@ than `observed_through_month`.
 
 `templates.career_sim.integration:mount_career_template` is the single shared
 SDK mount hook. It registers exact manifest-bound API/CLI/UI implementation
-bundles without editing C0 paths. Tests mount into the real C0 TemplateSDK and
-invoke the live API/CLI/UI bundle; actual C0 router/AppShell and browser E2E remain
-integration-head gates.
+bundles without editing C0 paths. Tests require exact C0 commit
+`aa667fcc012a5eed4a6e823741d8867f750417a1` with an unchanged index, export that
+index (excluding unrelated unstaged artifacts), then mount into its real
+`TemplateSDK` and invoke the API/CLI/UI bundle. This is frozen cross-tree
+compatibility evidence, not a claim that the shared router/AppShell invoked the
+Career hook. Actual C0 integration and browser E2E remain integration-head
+gates.
 
 ## Agent team
 

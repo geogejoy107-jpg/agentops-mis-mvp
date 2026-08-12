@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import fmean
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from template_runtime.contracts import validate_event_envelope
 from template_runtime.protocols import TransactionalOutboxPort
@@ -20,7 +20,9 @@ from .ports import MisCorePort, require_readback, validate_memory_review, valida
 from .simulator import (
     CareerSimulatorExecutor,
     OFFICIAL_GATE_STATUS,
+    OfficialCareerSimulatorAdapter,
     ReferenceCareerSimulator,
+    VerifiedOfficialSimulatorComposition,
 )
 from .store import BackupReceipt, CareerStore, MigrationReceipt
 
@@ -75,12 +77,12 @@ class CareerSimService:
         *,
         core_port: MisCorePort | None = None,
         outbox_port: TransactionalOutboxPort | None = None,
-        official_factory: Callable[[CareerProfile], CareerSimulatorExecutor] | None = None,
+        official_composition: VerifiedOfficialSimulatorComposition | None = None,
     ):
         self.store = store
         self.core_port = core_port
         self.outbox_port = outbox_port
-        self.official_factory = official_factory
+        self.official_composition = official_composition
         self._executors: dict[str, CareerSimulatorExecutor] = {}
 
     def install(self) -> MigrationReceipt:
@@ -133,13 +135,11 @@ class CareerSimService:
         if profile.simulator_mode == "reference":
             return ReferenceCareerSimulator(profile)
         if profile.simulator_mode == "official":
-            if self.official_factory is None:
+            if self.official_composition is None:
                 raise IntegrationUnavailable(
                     "official Career simulator is not available; reference mode cannot satisfy official acceptance"
                 )
-            executor = self.official_factory(profile)
-            if executor.acceptance_kind != "official_target":
-                raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official factory returned non-official executor")
+            executor = OfficialCareerSimulatorAdapter(composition=self.official_composition)
             if executor.simulator_version != profile.simulator_version:
                 raise CareerError(
                     ErrorCode.SIMULATOR_INCOMPATIBLE,
@@ -741,14 +741,19 @@ class CareerSimService:
 
     def health(self) -> dict[str, Any]:
         database = self.store.verify()
+        official_status = "AVAILABLE" if self.official_composition is not None else OFFICIAL_GATE_STATUS
         return {
             "schema_version": "career-health/v1",
-            "status": "degraded" if OFFICIAL_GATE_STATUS != "AVAILABLE" else "ready",
+            "status": "degraded" if official_status != "AVAILABLE" else "ready",
             "database": database,
             "reference_simulator": "ready",
-            "official_simulator": OFFICIAL_GATE_STATUS,
+            "official_simulator": official_status,
             "official_acceptance_ready": False,
-            "reason": "official simulator distribution and exact version were not provided",
+            "reason": (
+                "official simulator composition is C0-verified; a governed terminal run is still required"
+                if official_status == "AVAILABLE"
+                else "official simulator distribution and exact version were not provided"
+            ),
         }
 
     def reconcile_outbox(
@@ -790,6 +795,7 @@ class CareerSimService:
     ) -> Mapping[str, Any]:
         from .reports import _export_governed_submission
 
+        self._authorize(permission, ADMIN_PERMISSION)
         report = self.build_episode_report(
             episode_id, permission=permission,
             terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,

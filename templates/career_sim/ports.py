@@ -47,6 +47,20 @@ class MisCorePort(Protocol):
     ) -> Mapping[str, Any]: ...
 
 
+@runtime_checkable
+class CoreReceiptVerifierPort(Protocol):
+    """Opaque C0 public-key-only verifier; domains never receive signing keys."""
+
+    def verify(
+        self,
+        payload: Mapping[str, Any],
+        proof: Mapping[str, Any],
+        *,
+        purpose: str,
+        expected_bindings: Mapping[str, Any],
+    ) -> Mapping[str, Any]: ...
+
+
 def require_readback(
     value: Mapping[str, Any], *, kind: str, reference: str, workspace_id: str,
     expected: Mapping[str, Any] | None = None,

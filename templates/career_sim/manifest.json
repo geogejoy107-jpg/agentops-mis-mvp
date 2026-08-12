@@ -106,6 +106,6 @@
   ],
   "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
   "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
-  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "b7fefbee65dbbdf0e3f7928827603e33296ed9b2", "built_at": "2026-08-12T00:00:00Z"},
-  "integrity": {"algorithm": "sha256", "content_sha256": "5ef761938ec98f7b331699ef09c4f79dba496cc64485967a07976e5aa4b6524f", "signature": {"status": "unsigned_candidate"}}
+  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "0000000000000000000000000000000000000000", "built_at": "1970-01-01T00:00:00Z"},
+  "integrity": {"algorithm": "sha256", "content_sha256": "5df7f7b34a36e3ebe482e7a00c56743cae7ae25c1250ca451ab69e4fada1a982", "signature": {"status": "unsigned_candidate"}}
 }

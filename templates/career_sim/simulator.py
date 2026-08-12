@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import re
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
 from .errors import CareerError, ErrorCode, IntegrationUnavailable
@@ -30,9 +32,163 @@ from .models import (
     StateSnapshot,
     content_hash,
 )
+from .ports import CoreReceiptVerifierPort
 
 REFERENCE_SIMULATOR_VERSION = "career-reference-simulator/1.0.0"
 OFFICIAL_GATE_STATUS = "NOT_AVAILABLE"
+OFFICIAL_COMPOSITION_PURPOSE = "career.official_simulator.composition"
+OFFICIAL_BRIDGE_CONTRACT = "career-official-bridge/v1"
+_EXECUTABLE_SUFFIXES = {".py", ".so", ".pyd", ".dylib"}
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _require_c0_verifier(verifier: CoreReceiptVerifierPort) -> CoreReceiptVerifierPort:
+    """Return C0's operator-configured verifier, never caller-selected trust."""
+
+    try:
+        from template_runtime.trust import (
+            TrustedCoreReceiptVerifier,
+            build_core_receipt_verifier,
+        )
+        configured = build_core_receipt_verifier(required=True)
+    except (ImportError, RuntimeError) as exc:
+        raise IntegrationUnavailable("C0 public-key receipt verifier is unavailable") from exc
+    if (
+        type(verifier) is not TrustedCoreReceiptVerifier
+        or type(configured) is not TrustedCoreReceiptVerifier
+        or verifier.path != configured.path
+        or verifier.openssl != configured.openssl
+    ):
+        raise IntegrationUnavailable(
+            "official composition requires C0 operator-configured TrustedCoreReceiptVerifier"
+        )
+    return configured
+
+
+@dataclass(frozen=True)
+class VerifiedOfficialSimulatorComposition:
+    """C0-verified immutable identity for one official simulator composition."""
+
+    distribution: str
+    module_name: str
+    version: str
+    module_relative_path: str
+    module_sha256: str
+    distribution_files: tuple[tuple[str, str], ...]
+    distribution_sha256: str
+    bridge_contract: str
+    verification_receipt_hash: str
+    trust_store_hash: str
+    _verifier: CoreReceiptVerifierPort
+    _payload: Mapping[str, Any]
+    _proof: Mapping[str, Any]
+
+    @property
+    def simulator_version(self) -> str:
+        return f"{self.distribution}/{self.version}"
+
+    @classmethod
+    def from_core_receipt(
+        cls,
+        *,
+        verifier: CoreReceiptVerifierPort,
+        payload: Mapping[str, Any],
+        proof: Mapping[str, Any],
+    ) -> "VerifiedOfficialSimulatorComposition":
+        bindings = {
+            "distribution": payload.get("distribution"),
+            "module_name": payload.get("module_name"),
+            "version": payload.get("version"),
+            "module_relative_path": payload.get("module_relative_path"),
+            "module_sha256": payload.get("module_sha256"),
+            "distribution_sha256": payload.get("distribution_sha256"),
+            "bridge_contract": payload.get("bridge_contract"),
+        }
+        files = payload.get("distribution_files")
+        normalized_files: list[tuple[str, str]] = []
+        if isinstance(files, Mapping):
+            for relative, digest in sorted(files.items()):
+                path = PurePosixPath(str(relative))
+                if (
+                    path.is_absolute() or ".." in path.parts or not path.parts
+                    or not isinstance(digest, str)
+                    or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+                ):
+                    raise IntegrationUnavailable("official distribution file manifest is invalid")
+                normalized_files.append((path.as_posix(), digest))
+        if (
+            not isinstance(verifier, CoreReceiptVerifierPort)
+            or not all(isinstance(value, str) and value for value in bindings.values())
+            or re.fullmatch(r"[0-9a-f]{64}", str(bindings["module_sha256"])) is None
+            or re.fullmatch(r"[0-9a-f]{64}", str(bindings["distribution_sha256"])) is None
+            or not normalized_files
+            or content_hash(normalized_files) != bindings["distribution_sha256"]
+            or not any(
+                relative == bindings["module_relative_path"]
+                and digest == bindings["module_sha256"]
+                for relative, digest in normalized_files
+            )
+            or bindings["bridge_contract"] != OFFICIAL_BRIDGE_CONTRACT
+            or bindings["version"] in {"unknown", "latest", "NOT_AVAILABLE"}
+        ):
+            raise IntegrationUnavailable("official simulator composition receipt is incomplete")
+        trusted_verifier = _require_c0_verifier(verifier)
+        verification = trusted_verifier.verify(
+            payload,
+            proof,
+            purpose=OFFICIAL_COMPOSITION_PURPOSE,
+            expected_bindings=bindings,
+        )
+        if (
+            verification.get("verified") is not True
+            or verification.get("purpose") != OFFICIAL_COMPOSITION_PURPOSE
+            or verification.get("revocation_checked") is not True
+            or not isinstance(verification.get("verification_receipt_hash"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", verification["verification_receipt_hash"]) is None
+            or not isinstance(verification.get("trust_store_hash"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", verification["trust_store_hash"]) is None
+        ):
+            raise IntegrationUnavailable("official simulator composition verification failed")
+        return cls(
+            distribution=str(bindings["distribution"]),
+            module_name=str(bindings["module_name"]),
+            version=str(bindings["version"]),
+            module_relative_path=str(bindings["module_relative_path"]),
+            module_sha256=str(bindings["module_sha256"]),
+            distribution_files=tuple(normalized_files),
+            distribution_sha256=str(bindings["distribution_sha256"]),
+            bridge_contract=str(bindings["bridge_contract"]),
+            verification_receipt_hash=str(verification["verification_receipt_hash"]),
+            trust_store_hash=str(verification["trust_store_hash"]),
+            _verifier=trusted_verifier,
+            _payload=dict(payload),
+            _proof=dict(proof),
+        )
+
+    def reverify(self) -> None:
+        verified = type(self).from_core_receipt(
+            verifier=self._verifier, payload=self._payload, proof=self._proof,
+        )
+        if (
+            verified.distribution != self.distribution
+            or verified.module_name != self.module_name
+            or verified.version != self.version
+            or verified.module_relative_path != self.module_relative_path
+            or verified.module_sha256 != self.module_sha256
+            or verified.distribution_files != self.distribution_files
+            or verified.distribution_sha256 != self.distribution_sha256
+            or verified.bridge_contract != self.bridge_contract
+            or verified.verification_receipt_hash != self.verification_receipt_hash
+            or verified.trust_store_hash != self.trust_store_hash
+        ):
+            raise IntegrationUnavailable("official simulator composition receipt drifted")
 
 
 def _bounded(value: int, minimum: int = 0, maximum: int = 100) -> int:
@@ -475,22 +631,49 @@ class OfficialCareerSimulatorAdapter:
     def __init__(
         self,
         *,
-        module_name: str,
-        expected_version: str,
+        composition: VerifiedOfficialSimulatorComposition,
         timeout_seconds: float = 10.0,
         retries: int = 1,
     ):
-        if not module_name or not expected_version or expected_version in {"unknown", "latest"}:
-            raise IntegrationUnavailable("official simulator module and exact version pin are required")
+        if type(composition) is not VerifiedOfficialSimulatorComposition:
+            raise IntegrationUnavailable("C0-verified official simulator composition is required")
+        composition.reverify()
+        module_name = composition.module_name
         try:
             module = importlib.import_module(module_name)
         except (ImportError, ModuleNotFoundError) as exc:
             raise IntegrationUnavailable(f"official simulator distribution {module_name!r} is unavailable") from exc
         actual_version = str(getattr(module, "__version__", ""))
-        if actual_version != expected_version:
+        module_path_raw = getattr(module, "__file__", None)
+        if not isinstance(module_path_raw, str):
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official simulator module file is missing")
+        module_path = Path(module_path_raw)
+        if not module_path.is_absolute() or module_path.is_symlink() or not module_path.is_file():
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official simulator module path is unsafe")
+        if _sha256_file(module_path) != composition.module_sha256:
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official simulator module digest mismatch")
+        relative = PurePosixPath(composition.module_relative_path)
+        root = module_path.resolve().parents[len(relative.parts) - 1]
+        if (root.joinpath(*relative.parts)).resolve() != module_path.resolve():
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official simulator module/root binding mismatch")
+        expected_files = dict(composition.distribution_files)
+        discovered = {
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file()
+            and "__pycache__" not in path.parts
+            and path.suffix.lower() in _EXECUTABLE_SUFFIXES
+        }
+        if discovered != set(expected_files):
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official distribution executable file set mismatch")
+        for relative_path, expected_digest in expected_files.items():
+            candidate = root.joinpath(*PurePosixPath(relative_path).parts)
+            if candidate.is_symlink() or not candidate.is_file() or _sha256_file(candidate) != expected_digest:
+                raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official distribution file digest mismatch")
+        if actual_version != composition.version:
             raise CareerError(
                 ErrorCode.SIMULATOR_INCOMPATIBLE,
-                f"official simulator version mismatch: expected {expected_version}, got {actual_version or 'missing'}",
+                f"official simulator version mismatch: expected {composition.version}, got {actual_version or 'missing'}",
             )
         factory = getattr(module, "create_agentops_career_bridge", None)
         if not callable(factory):
@@ -503,7 +686,7 @@ class OfficialCareerSimulatorAdapter:
         missing = [name for name in required if not callable(getattr(self._bridge, name, None))]
         if missing:
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official bridge missing: " + ", ".join(missing))
-        self.simulator_version = f"{module_name}/{actual_version}"
+        self.simulator_version = composition.simulator_version
         bridge_metadata = getattr(self._bridge, "integration_metadata", None)
         if not isinstance(bridge_metadata, Mapping):
             raise CareerError(
@@ -512,12 +695,11 @@ class OfficialCareerSimulatorAdapter:
             )
         if (
             bridge_metadata.get("acceptance_kind") != "official_target"
-            or bridge_metadata.get("distribution") != module_name
+            or bridge_metadata.get("distribution") != composition.distribution
+            or bridge_metadata.get("module_name") != module_name
             or bridge_metadata.get("version") != actual_version
-            or bridge_metadata.get("trust_status") != "trusted"
-            or bridge_metadata.get("revocation_checked") is not True
-            or bridge_metadata.get("revoked") is not False
-            or bridge_metadata.get("signature_verified") is not True
+            or bridge_metadata.get("module_sha256") != composition.module_sha256
+            or bridge_metadata.get("bridge_contract") != composition.bridge_contract
         ):
             raise CareerError(
                 ErrorCode.SIMULATOR_INCOMPATIBLE,
@@ -693,5 +875,7 @@ def create_reference_simulator(profile: CareerProfile | None = None) -> Referenc
     return ReferenceCareerSimulator(profile)
 
 
-def create_official_simulator(**configuration: Any) -> OfficialCareerSimulatorAdapter:
-    return OfficialCareerSimulatorAdapter(**configuration)
+def create_official_simulator(
+    *, composition: VerifiedOfficialSimulatorComposition, **configuration: Any,
+) -> OfficialCareerSimulatorAdapter:
+    return OfficialCareerSimulatorAdapter(composition=composition, **configuration)

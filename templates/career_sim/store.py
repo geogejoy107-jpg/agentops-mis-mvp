@@ -148,36 +148,65 @@ class CareerStore:
             )
             if preview["backup_required"] else None
         )
-        with self.transaction(immediate=True) as conn:
-            existing_tables = {
-                row[0] for row in conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
-                )
-            }
-            if "career_steps" in existing_tables:
-                step_columns = {
-                    row[1] for row in conn.execute("PRAGMA table_info(career_steps)")
+        try:
+            with self.transaction(immediate=True) as conn:
+                existing_tables = {
+                    row[0] for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
                 }
-                if "event_json" not in step_columns:
-                    conn.execute(
-                        "ALTER TABLE career_steps ADD COLUMN event_json TEXT NOT NULL DEFAULT '{}'"
+                compatibility_sql: list[str] = []
+                if "career_steps" in existing_tables:
+                    step_columns = {
+                        row[1] for row in conn.execute("PRAGMA table_info(career_steps)")
+                    }
+                    if "event_json" not in step_columns:
+                        compatibility_sql.append(
+                            "ALTER TABLE career_steps ADD COLUMN event_json TEXT NOT NULL DEFAULT '{}';"
+                        )
+                    if "delivery_status" not in step_columns:
+                        compatibility_sql.append(
+                            "ALTER TABLE career_steps ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'pending';"
+                        )
+                    if "core_outbox_json" not in step_columns:
+                        compatibility_sql.append(
+                            "ALTER TABLE career_steps ADD COLUMN core_outbox_json TEXT;"
+                        )
+                migration_sql = MIGRATION_PATH.read_text(encoding="utf-8")
+                prefix = "BEGIN IMMEDIATE;"
+                if migration_sql.count(prefix) != 1:
+                    raise CareerError(
+                        ErrorCode.MIGRATION_FAILED,
+                        "migration must own an explicit immediate transaction",
                     )
-                if "delivery_status" not in step_columns:
-                    conn.execute(
-                        "ALTER TABLE career_steps ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'pending'"
-                    )
-                if "core_outbox_json" not in step_columns:
-                    conn.execute(
-                        "ALTER TABLE career_steps ADD COLUMN core_outbox_json TEXT"
-                    )
-            migration_sql = MIGRATION_PATH.read_text(encoding="utf-8")
-            conn.executescript(migration_sql)
-            migration_hash = hashlib.sha256(migration_sql.encode("utf-8")).hexdigest()
-            conn.execute(
-                "INSERT OR REPLACE INTO career_schema_receipts VALUES(?,?,?,1)",
-                (MIGRATION_ID, SCHEMA_VERSION, migration_hash),
-            )
-            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                # sqlite3.executescript commits a transaction that precedes the
+                # script. Inject compatibility DDL after the script's own BEGIN
+                # so every ALTER, schema statement, receipt and version change
+                # shares one rollback boundary.
+                atomic_sql = migration_sql.replace(
+                    prefix,
+                    prefix + "\n" + "\n".join(compatibility_sql),
+                    1,
+                )
+                conn.executescript(atomic_sql)
+                migration_hash = hashlib.sha256(migration_sql.encode("utf-8")).hexdigest()
+                conn.execute(
+                    "INSERT OR REPLACE INTO career_schema_receipts VALUES(?,?,?,1)",
+                    (MIGRATION_ID, SCHEMA_VERSION, migration_hash),
+                )
+                conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        except Exception as exc:
+            if backup is not None:
+                self.restore_backup(
+                    backup_path=backup.backup_path,
+                    target_path=self.path,
+                    expected_sha256=backup.sha256,
+                    expected_user_version=int(preview["from_version"]),
+                    require_current_schema=False,
+                )
+            if isinstance(exc, CareerError):
+                raise
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "migration SQL execution failed") from exc
         readback = self.verify()
         if not readback["ok"]:
             if backup is not None:

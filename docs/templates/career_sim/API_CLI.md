@@ -14,9 +14,12 @@ handlers under `/api/v1/templates/career_sim`:
 - `GET /surfaces/{surface}`
 - `GET /health`
 - `POST /outbox/reconcile`
+- `GET /episodes/{episode_id}/report`
+- `POST /episodes/{episode_id}/submission`
 
 The shared authenticated CLI registers profile validate, episode create,
-observe, step, resume, replay, benchmark, health, backup and outbox reconcile commands below
+observe, step, resume, replay, benchmark, health, backup, outbox reconcile,
+governed report read and official submission export commands below
 `agentops template career`. Shared C0 runtime performs transport/auth/session
 handling; domain handlers require a `PermissionContext` and a matching
 workspace. Route registrations contain callables when bound to a service; CLI
@@ -25,6 +28,11 @@ same-origin requests and prepares governed mutations before submitting them.
 The client resumes via POST, renders pending human approval as recoverable,
 resolves profiles through the host adapter, and never hard-codes a reference
 BDCI payload. Surface handlers project distinct persisted models per page.
+The report endpoint always rebuilds from workspace-scoped persisted state and
+receipts. Official submission export additionally requires Admin permission and
+a fresh, exact MIS Core terminal-acceptance readback. The UI exposes both
+operations; a typed receipt input is mandatory for official export. Direct
+mapping helpers remain unable to promote official acceptance.
 
 Production registration uses
 `templates.career_sim.integration:mount_career_template`. It binds these

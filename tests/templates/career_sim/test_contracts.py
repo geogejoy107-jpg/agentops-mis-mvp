@@ -32,6 +32,12 @@ class ContractTests(unittest.TestCase):
             manifest_content_sha256(self.manifest),
             self.manifest["integrity"]["content_sha256"],
         )
+        self.assertEqual(
+            self.manifest["provenance"]["source_commit"],
+            "0" * 40,
+            "tracked unsigned candidate must not guess a reviewed source commit",
+        )
+        self.assertEqual(self.manifest["integrity"]["signature"]["status"], "unsigned_candidate")
 
     def test_profile_passes_frozen_contract(self):
         validated = validate_product_profile(self.profile)
@@ -102,9 +108,9 @@ class ContractTests(unittest.TestCase):
         frontend = (ROOT / "templates/career_sim/ui/CareerSimExtension.tsx").read_text()
         for surface in ("episode-create", "decisions", "energy", "replay", "benchmark", "runtime-health", "settings"):
             self.assertIn(f'"{surface}"', frontend)
-        for action in ("createEpisode", "submitAction", "resumeEpisode", "replayEpisode", "runBenchmark"):
+        for action in ("createEpisode", "submitAction", "resumeEpisode", "replayEpisode", "runBenchmark", "readReport", "exportOfficialSubmission"):
             self.assertIn(action, frontend)
-        for path in ("/episodes", "/steps", "/actions/prepare", "/replay", "/benchmarks", "/memory", "/surfaces/"):
+        for path in ("/episodes", "/steps", "/actions/prepare", "/replay", "/benchmarks", "/memory", "/surfaces/", "/report", "/submission"):
             self.assertIn(path, frontend)
         self.assertIn("createCareerHttpClient", frontend)
         self.assertNotIn('simulator_mode: "reference"', frontend)

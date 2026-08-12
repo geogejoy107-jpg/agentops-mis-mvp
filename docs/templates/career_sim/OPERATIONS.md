@@ -7,6 +7,12 @@ backup requirement, reversibility and silent-data-loss denial. `migrate()`
 backs up any existing database, applies the checksum-pinned SQL, writes a
 migration receipt, then checks SQLite integrity, foreign keys, schema version
 and required tables.
+Compatibility ALTER statements are injected after the migration's own
+`BEGIN IMMEDIATE`, so DDL, schema creation, receipt and user-version updates
+share one rollback boundary. Any SQL execution exception restores the verified
+pre-migration backup before returning a stable migration failure; fault
+injection proves there are no partial columns and the historical user version
+is retained.
 
 `CareerTemplateMigrationAdapter` implements the frozen `TemplateMigrationPort`
 dry-run, backup, apply-once, readback, rollback, restore and receipt methods.

@@ -7,9 +7,11 @@ import os
 import subprocess
 import sys
 import unittest
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from template_runtime.protocols import (
     InstallationIdentity,
@@ -42,6 +44,8 @@ from templates.career_sim.store import CareerStore, CareerTemplateMigrationAdapt
 
 
 class GovernanceTests(unittest.TestCase):
+    C0_COMMIT = "aa667fcc012a5eed4a6e823741d8867f750417a1"
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.core = FakeMisCorePort()
@@ -66,6 +70,27 @@ class GovernanceTests(unittest.TestCase):
             core_plan_id="plan:career",
             core_run_id="run:career",
         )
+
+    @contextmanager
+    def frozen_c0_tree(self):
+        root = Path(__file__).resolve().parents[3]
+        c0 = root.parent / "agentops-mis-template-platform-runtime"
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=c0,
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        self.assertEqual(head, self.C0_COMMIT)
+        staged = subprocess.run(
+            ["git", "diff", "--cached", "--binary"], cwd=c0,
+            check=True, capture_output=True,
+        ).stdout
+        self.assertEqual(staged, b"", "C0 index must exactly match the frozen commit")
+        with tempfile.TemporaryDirectory() as staged_tree:
+            subprocess.run(
+                ["git", f"--work-tree={staged_tree}", "checkout-index", "-a", "-f"],
+                cwd=c0, check=True, capture_output=True,
+            )
+            yield Path(staged_tree)
 
     @staticmethod
     def migration_receipt_issuer(*, transaction_id, readback_hash, command):
@@ -495,6 +520,24 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(
             projected["view"]["items"][0]["state_hash"], stepped["snapshot"]["state_hash"]
         )
+        report = route_map[(
+            "GET", "/api/v1/templates/career_sim/episodes/{episode_id}/report"
+        )](self.permission, episode_id)["report"]
+        self.assertFalse(report["official_acceptance"])
+        with self.assertRaises(ValueError):
+            route_map[(
+                "POST", "/api/v1/templates/career_sim/episodes/{episode_id}/submission"
+            )](self.permission, episode_id, {"terminal_acceptance_receipt_id": ""})
+        read_only = PermissionContext(
+            self.permission.workspace_id,
+            self.permission.core_identity_id,
+            frozenset({READ_PERMISSION}),
+        )
+        with self.assertRaises(CareerError) as denied:
+            route_map[(
+                "POST", "/api/v1/templates/career_sim/episodes/{episode_id}/submission"
+            )](read_only, episode_id, {"terminal_acceptance_receipt_id": "official:terminal"})
+        self.assertEqual(denied.exception.code, ErrorCode.PERMISSION_DENIED)
         health = next(route for route in routes if route["path"].endswith("/health"))["handler"]()
         self.assertEqual(health["api_version"], "career-api/v1")
         calls = []
@@ -506,6 +549,9 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(result["api_version"], "career-api/v1")
         self.assertEqual(calls, [("health.read", {})])
         self.assertTrue(all("api_operation" in item for item in register_cli()))
+        commands = {item["command"] for item in register_cli()}
+        self.assertIn("agentops template career report read", commands)
+        self.assertIn("agentops template career submission export", commands)
 
     def test_single_sdk_mount_binds_live_api_cli_and_appshell_descriptors(self):
         class RecordingSDK:
@@ -520,8 +566,8 @@ class GovernanceTests(unittest.TestCase):
         sdk = RecordingSDK()
         receipt = mount_career_template(sdk, service=self.service)
         self.assertTrue(receipt["live_handlers_bound"])
-        self.assertEqual(receipt["api_route_count"], 11)
-        self.assertEqual(receipt["cli_command_count"], 10)
+        self.assertEqual(receipt["api_route_count"], 13)
+        self.assertEqual(receipt["cli_command_count"], 12)
         self.assertEqual(receipt["ui_route_count"], 20)
         api = [item for name, item in sdk.calls if name == "register_api_route"]
         cli = [item for name, item in sdk.calls if name == "register_cli_command"]
@@ -534,7 +580,6 @@ class GovernanceTests(unittest.TestCase):
 
     def test_mount_passes_real_c0_template_sdk_and_live_bundle_invocation(self):
         root = Path(__file__).resolve().parents[3]
-        c0 = root.parent / "agentops-mis-template-platform-runtime"
         script = r'''
 import json, tempfile
 from pathlib import Path
@@ -559,13 +604,68 @@ with tempfile.TemporaryDirectory() as d:
  assert result['api_version']=='career-api/v1' and called==[('health.read',{})]
  ui=sdk._registered['ui_extension']['career_sim.ui']; assert len(ui['routes'])==20 and ui['frontend_module'].endswith('/index.ts')
 '''
-        env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join((str(c0), str(root)))
-        env["CAREER_ROOT"] = str(root)
-        completed = subprocess.run(
-            [sys.executable, "-P", "-c", script], cwd="/tmp", env=env,
-            text=True, capture_output=True, check=False,
-        )
+        with self.frozen_c0_tree() as staged_tree:
+            env = dict(os.environ)
+            env["PYTHONPATH"] = os.pathsep.join((str(staged_tree), str(root)))
+            env["CAREER_ROOT"] = str(root)
+            completed = subprocess.run(
+                [sys.executable, "-P", "-c", script], cwd="/tmp", env=env,
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_frozen_c0_export_rejects_any_other_commit(self):
+        with patch.object(type(self), "C0_COMMIT", "0" * 40):
+            with self.assertRaises(AssertionError):
+                with self.frozen_c0_tree():
+                    self.fail("wrong C0 commit must be rejected before export")
+
+    def test_official_composition_uses_real_c0_public_key_verifier(self):
+        root = Path(__file__).resolve().parents[3]
+        script = r'''
+import base64, hashlib, json, os, shutil, subprocess, tempfile
+from pathlib import Path
+from template_runtime.contracts import canonical_json_sha256
+from template_runtime.trust import build_core_receipt_verifier
+from templates.career_sim.models import content_hash
+from templates.career_sim.simulator import (
+    OFFICIAL_BRIDGE_CONTRACT, OFFICIAL_COMPOSITION_PURPOSE,
+    VerifiedOfficialSimulatorComposition,
+)
+openssl=shutil.which('openssl'); assert openssl
+with tempfile.TemporaryDirectory() as d:
+ root=Path(d); private=root/'private.pem'; public=root/'public.pem'
+ subprocess.run([openssl,'genpkey','-algorithm','ed25519','-out',str(private)],check=True,capture_output=True)
+ subprocess.run([openssl,'pkey','-in',str(private),'-pubout','-out',str(public)],check=True,capture_output=True)
+ files={'official_bridge.py':'c'*64}
+ payload={
+  'distribution':'career-official','module_name':'career_official.bridge','version':'2026.1.0',
+  'module_relative_path':'official_bridge.py','module_sha256':'c'*64,
+  'distribution_files':files,'distribution_sha256':content_hash(sorted(files.items())),
+  'bridge_contract':OFFICIAL_BRIDGE_CONTRACT,
+ }
+ trust=root/'trust.json'; trust.write_text(json.dumps({'keys':{'career-root':{
+  'algorithm':'ed25519','revoked':False,'purposes':[OFFICIAL_COMPOSITION_PURPOSE],
+  'public_key_pem':public.read_text(),
+ }}})); trust.chmod(0o600)
+ message=root/'message.json'; signature=root/'signature.bin'
+ message.write_text(json.dumps({'purpose':OFFICIAL_COMPOSITION_PURPOSE,'payload':payload},sort_keys=True,separators=(',',':')))
+ subprocess.run([openssl,'pkeyutl','-sign','-inkey',str(private),'-rawin','-in',str(message),'-out',str(signature)],check=True,capture_output=True)
+ proof={'algorithm':'ed25519','key_id':'career-root','purpose':OFFICIAL_COMPOSITION_PURPOSE,
+        'payload_sha256':canonical_json_sha256(payload),'value':base64.b64encode(signature.read_bytes()).decode()}
+ os.environ['AGENTOPS_CORE_RECEIPT_TRUST_STORE']=str(trust)
+ composition=VerifiedOfficialSimulatorComposition.from_core_receipt(
+  verifier=build_core_receipt_verifier(required=True),payload=payload,proof=proof,
+ )
+ assert composition.distribution_sha256==payload['distribution_sha256']
+'''
+        with self.frozen_c0_tree() as staged_tree:
+            env = dict(os.environ)
+            env["PYTHONPATH"] = os.pathsep.join((str(staged_tree), str(root)))
+            completed = subprocess.run(
+                [sys.executable, "-P", "-c", script], cwd="/tmp", env=env,
+                text=True, capture_output=True, check=False,
+            )
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
     def test_surface_routes_project_distinct_persisted_models(self):

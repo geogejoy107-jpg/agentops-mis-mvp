@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from templates.career_sim.service import (
     PermissionContext,
 )
 from templates.career_sim.store import CareerStore
+import templates.career_sim.store as store_module
 
 
 class PersistenceTests(unittest.TestCase):
@@ -79,6 +81,31 @@ class PersistenceTests(unittest.TestCase):
             self.assertIsNone(conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='career_outbox'"
             ).fetchone())
+        finally:
+            conn.close()
+
+    def test_migration_sql_failure_restores_backup_without_partial_alter(self):
+        legacy_path = self.root / "migration-failure.db"
+        conn = sqlite3.connect(legacy_path)
+        try:
+            conn.execute("CREATE TABLE career_steps (episode_id TEXT, idempotency_key TEXT)")
+            conn.execute("PRAGMA user_version=1")
+            conn.commit()
+        finally:
+            conn.close()
+        broken = self.root / "broken.sql"
+        broken.write_text("BEGIN IMMEDIATE;\nTHIS IS INVALID;\n", encoding="utf-8")
+        with patch.object(store_module, "MIGRATION_PATH", broken):
+            with self.assertRaises(CareerError) as caught:
+                CareerStore(legacy_path).migrate()
+        self.assertEqual(caught.exception.code, ErrorCode.MIGRATION_FAILED)
+        conn = sqlite3.connect(legacy_path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(
+                [row[1] for row in conn.execute("PRAGMA table_info(career_steps)")],
+                ["episode_id", "idempotency_key"],
+            )
         finally:
             conn.close()
 

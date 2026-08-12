@@ -19,10 +19,11 @@ Reference evidence never satisfies official acceptance.
 | Candidate-only memory/source refs/month/status | PASS_INTERNAL | shared-Core proposal/readback tests; no Career memory authority table |
 | Workspace/template permission isolation | PASS_INTERNAL | permission/workspace negative tests and path-scope test |
 | Domain step + shared Core outbox port | PASS_INTERNAL_RELIABLE_PROTOCOL / INTEGRATION_PENDING | no Career outbox authority table; durable step event intent plus Core idempotency/restart reconciliation covers cross-database crashes. C0 real-adapter fault injection remains required |
-| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | apply/readback/replay/backup/restore bind workspace/template/database/operation/actor/approval/action/full command to trusted Core terminal readback; frozen backup signature and restart/cross-scope failures tested |
+| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | apply/readback/replay/backup/restore bind workspace/template/database/operation/actor/approval/action/full command to trusted Core terminal readback; SQL-failure fault injection proves no partial ALTER/version drift and verified backup restoration |
 | Core identity/task/plan/run/action/approval/permission | PASS_INTERNAL | exact Task→Project→Plan→Run→Identity relationship graph and action/approval binding negative tests |
 | Runtime cost/call budgets | PASS_INTERNAL | RuntimeReceipt trust/revocation/hash/request/provider/model/policy binding plus budget denial tests |
-| API/CLI/UI/report/export registration | PASS_INTERNAL | single hook mounts exact declarations into the real C0 TemplateSDK and invokes live API/CLI/UI bundles |
+| API/CLI/UI/report/export registration | PASS_INTERNAL | single hook mounts exact declarations and 13 API/12 CLI operations into the frozen staged C0 TemplateSDK; authenticated report plus Admin/Core-terminal-bound submission handlers and UI actions are tested |
+| Official composition trust boundary | PASS_INTERNAL / BLOCKED_EXTERNAL | concrete C0 public-key verifier, Ed25519 proof, exact distribution/version/module/bridge/file-manifest hashes are enforced; real official receipt remains unavailable |
 | C0 AppShell/backend invocation and browser UI E2E | INTEGRATION_PENDING | hook is ready; C0-owned router/AppShell call and browser evidence remain required |
 | Shared openJiuwen real execution | BLOCKED_EXTERNAL | frozen handoff reports dependency `NOT_INSTALLED` |
 | Official/target Career simulator exact pin | BLOCKED_EXTERNAL | distribution/protocol/version `NOT_AVAILABLE` |
