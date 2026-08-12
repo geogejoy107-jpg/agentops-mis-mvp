@@ -85,13 +85,17 @@ class CareerSimService:
             raise IntegrationUnavailable("MIS Core port is required for governed Career operations")
         return self.core_port
 
-    def _read_core(self, kind: str, reference: str, workspace_id: str) -> Mapping[str, Any]:
+    def _read_core(
+        self, kind: str, reference: str, workspace_id: str,
+        *, expected: Mapping[str, Any] | None = None,
+    ) -> Mapping[str, Any]:
         self._validate_core_ref(reference, kind)
         return require_readback(
             self._core().read_authority(kind, reference, workspace_id=workspace_id),
             kind=kind,
             reference=reference,
             workspace_id=workspace_id,
+            expected=expected,
         )
 
     def _authorize(self, permission: PermissionContext, action: str) -> None:
@@ -145,13 +149,22 @@ class CareerSimService:
     ) -> StateSnapshot:
         self._authorize(permission, RUN_PERMISSION)
         self._read_core("workspace", f"workspace:{permission.workspace_id}", permission.workspace_id)
-        for kind, reference in (
-            ("project", core_project_id),
-            ("task", core_task_id),
-            ("plan", core_plan_id),
-            ("run", core_run_id),
-        ):
-            self._read_core(kind, reference, permission.workspace_id)
+        self._read_core("project", core_project_id, permission.workspace_id)
+        self._read_core(
+            "task", core_task_id, permission.workspace_id,
+            expected={"project_id": core_project_id},
+        )
+        self._read_core(
+            "plan", core_plan_id, permission.workspace_id,
+            expected={"project_id": core_project_id, "task_id": core_task_id},
+        )
+        self._read_core(
+            "run", core_run_id, permission.workspace_id,
+            expected={
+                "project_id": core_project_id, "task_id": core_task_id,
+                "plan_id": core_plan_id, "identity_id": permission.core_identity_id,
+            },
+        )
         episode_id = episode_id or f"cep_{uuid.uuid4().hex[:24]}"
         if not re.fullmatch(r"cep_[a-f0-9]{24}|bench_[a-z0-9_]{1,80}", episode_id):
             raise ValueError("episode_id has invalid form")
@@ -182,7 +195,7 @@ class CareerSimService:
         self, episode_id: str, permission: PermissionContext
     ) -> StateSnapshot:
         row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         profile = CareerProfile(**row["profile"])
         executor = self._executor_for_profile(profile)
         snapshot = _snapshot_from_mapping(row["latest_snapshot"])
@@ -200,23 +213,88 @@ class CareerSimService:
     def observe(self, episode_id: str, *, permission: PermissionContext) -> dict[str, Any]:
         self._authorize(permission, READ_PERMISSION)
         row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         return self._executor(episode_id, permission).observe()
 
     def read_snapshot(self, episode_id: str, *, permission: PermissionContext) -> StateSnapshot:
         self._authorize(permission, READ_PERMISSION)
         row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         return _snapshot_from_mapping(row["latest_snapshot"])
 
-    def _validate_episode_core(self, row: Mapping[str, Any], workspace_id: str) -> None:
-        for kind, field in (
-            ("project", "core_project_id"),
-            ("task", "core_task_id"),
-            ("plan", "core_plan_id"),
-            ("run", "core_run_id"),
-        ):
-            self._read_core(kind, str(row[field]), workspace_id)
+    def project_surface(
+        self, surface: str, *, permission: PermissionContext,
+        episode_id: str | None = None,
+    ) -> tuple[Mapping[str, Any], ...]:
+        self._authorize(permission, READ_PERMISSION)
+        episodes = self.store.list_episodes(workspace_id=permission.workspace_id)
+        if surface in {"home", "episodes"}:
+            return episodes
+        if surface == "runtime-health":
+            return (self.health(),)
+        if episode_id is None:
+            return ()
+        row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
+        snapshot = row["latest_snapshot"]
+        state = snapshot["state"]
+        steps = self.store.steps(episode_id, workspace_id=permission.workspace_id)
+        projections: dict[str, tuple[Mapping[str, Any], ...]] = {
+            "profiles": (row["profile"],),
+            "episode-create": (row["profile"],),
+            "timeline": tuple({
+                "month": item["month"], "state_hash": item["state_hash"],
+                "action_hash": item["action_hash"], "receipt_id": item["receipt"]["receipt_id"],
+                "core_event_id": item["core_event_id"],
+            } for item in steps),
+            "state": (snapshot,),
+            "events": tuple({
+                "month": item["month"], "event_ref": item["receipt"]["event_ref"],
+                "core_event_id": item["core_event_id"],
+            } for item in steps),
+            "decisions": tuple(item["action"] for item in steps),
+            "energy": tuple({"month": item["month"], **item["action"]["allocation"]} for item in steps),
+            "relationships": ({"month": snapshot["month"], **state["relationships"]},),
+            "skills-health-wealth": ({
+                "month": snapshot["month"], "skills": state["skills"],
+                "health": state["health"], "wealth": state["wealth"],
+            },),
+            "risks": tuple(state["risks"]),
+            "reviews": tuple(state["reviews"]),
+            "promotions": tuple(state["promotions"]),
+            "replay": ({
+                "episode_id": episode_id, "latest_month": row["latest_month"],
+                "state_hash": row["latest_state_hash"], "simulator_version": row["simulator_version"],
+            },),
+            "reports": tuple(state["outcomes"]),
+            "memory": (),
+            "settings": (row["profile"],),
+            "benchmark": (),
+        }
+        if surface not in projections:
+            raise ValueError("unknown Career surface")
+        return projections[surface]
+
+    def _validate_episode_core(
+        self, row: Mapping[str, Any], workspace_id: str, identity_id: str
+    ) -> None:
+        project_id = str(row["core_project_id"])
+        task_id = str(row["core_task_id"])
+        plan_id = str(row["core_plan_id"])
+        run_id = str(row["core_run_id"])
+        self._read_core("project", project_id, workspace_id)
+        self._read_core("task", task_id, workspace_id, expected={"project_id": project_id})
+        self._read_core(
+            "plan", plan_id, workspace_id,
+            expected={"project_id": project_id, "task_id": task_id},
+        )
+        self._read_core(
+            "run", run_id, workspace_id,
+            expected={
+                "project_id": project_id, "task_id": task_id, "plan_id": plan_id,
+                "identity_id": identity_id,
+            },
+        )
 
     def step(
         self,
@@ -231,11 +309,12 @@ class CareerSimService:
         approval_id: str | None = None,
     ) -> tuple[StateSnapshot, CareerReceipt]:
         self._authorize(permission, RUN_PERMISSION)
-        self._read_core("run", core_run_id, permission.workspace_id)
+        row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
+        if core_run_id != row["core_run_id"]:
+            raise CareerError(ErrorCode.STATE_CONFLICT, "step run differs from episode Core run")
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", idempotency_key):
             raise ValueError("idempotency key has invalid form")
-        row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
         existing = self.store.step_by_idempotency(
             episode_id, workspace_id=permission.workspace_id, idempotency_key=idempotency_key
         )
@@ -249,17 +328,35 @@ class CareerSimService:
         executor = self._executor(episode_id, permission)
         next_month = int(row["latest_month"]) + 1
         runtime_receipt_id = runtime_receipt_id or f"runtime:none:{episode_id}:{next_month}"
+        profile = CareerProfile(**row["profile"])
+        runtime_request_hash = content_hash({
+            "episode_id": episode_id,
+            "month": next_month,
+            "run_id": core_run_id,
+            "action_hash": action.action_hash(episode_id=episode_id, month=next_month),
+            "provider": profile.runtime_provider,
+            "model": profile.runtime_model,
+            "policy_hash": profile.runtime_policy_hash,
+        })
         runtime_receipt = validate_runtime_receipt(
             self._core().read_runtime_receipt(
                 runtime_receipt_id,
                 run_id=core_run_id,
                 workspace_id=permission.workspace_id,
                 month=next_month,
+                request_hash=runtime_request_hash,
+                provider=profile.runtime_provider,
+                model=profile.runtime_model,
+                policy_hash=profile.runtime_policy_hash,
             ),
             receipt_id=runtime_receipt_id,
             run_id=core_run_id,
             workspace_id=permission.workspace_id,
             month=next_month,
+            request_hash=runtime_request_hash,
+            provider=profile.runtime_provider,
+            model=profile.runtime_model,
+            policy_hash=profile.runtime_policy_hash,
         )
         if executor.acceptance_kind == "official_target":
             if prepared_action_id is None or approval_id is None:
@@ -271,13 +368,77 @@ class CareerSimService:
                 raise CareerError(ErrorCode.HASH_MISMATCH, "PreparedAction/Approval action hash mismatch")
             if approval.get("status") != "approved" or approval.get("prepared_action_id") != prepared_action_id:
                 raise CareerError(ErrorCode.PERMISSION_DENIED, "MIS Core approval binding is invalid")
-        before = executor.snapshot()
-        try:
-            snapshot, receipt = executor.step(
-                action,
+            if (
+                prepared.get("run_id") != core_run_id
+                or prepared.get("episode_id") != episode_id
+                or int(prepared.get("month", -1)) != next_month
+                or approval.get("run_id") != core_run_id
+                or approval.get("workspace_id") != permission.workspace_id
+                or approval.get("revoked") is not False
+            ):
+                raise CareerError(
+                    ErrorCode.PERMISSION_DENIED,
+                    "official approval is not bound to the exact run/episode/month",
+                )
+            official_request_hash = content_hash({
+                "episode_id": episode_id,
+                "month": next_month,
+                "idempotency_key": idempotency_key,
+                "action_hash": expected_hash,
+                "core_run_id": core_run_id.removeprefix("run:"),
+                "prepared_action_id": prepared_action_id,
+                "approval_id": approval_id,
+                "simulator_version": executor.simulator_version,
+            })
+            _operation, should_launch = self.store.reserve_official_operation(
+                episode_id=episode_id,
+                workspace_id=permission.workspace_id,
+                month=next_month,
                 idempotency_key=idempotency_key,
-                core_run_id=core_run_id.removeprefix("run:"),
+                action_hash=expected_hash,
+                request_hash=official_request_hash,
             )
+        else:
+            official_request_hash = None
+            should_launch = True
+        before = executor.snapshot()
+        official_completed = False
+        local_committed = False
+        try:
+            if executor.acceptance_kind == "official_target":
+                operation = (
+                    getattr(executor, "launch_step")
+                    if should_launch else getattr(executor, "reconcile_step")
+                )
+                if should_launch:
+                    result = operation(
+                        action, idempotency_key=idempotency_key,
+                        core_run_id=core_run_id.removeprefix("run:"),
+                        request_hash=official_request_hash,
+                    )
+                else:
+                    result = operation(
+                        idempotency_key, request_hash=official_request_hash
+                    )
+                    if result is None:
+                        raise CareerError(
+                            ErrorCode.SIMULATOR_TIMEOUT,
+                            "official operation remains uncertain; durable fence prevents relaunch",
+                        )
+                snapshot, receipt = result
+                self.store.update_official_operation(
+                    episode_id=episode_id, idempotency_key=idempotency_key,
+                    status="completed", receipt_id=receipt.official_receipt_id,
+                )
+                official_completed = True
+            else:
+                snapshot, receipt = executor.step(
+                    action,
+                    idempotency_key=idempotency_key,
+                    core_run_id=core_run_id.removeprefix("run:"),
+                )
+            event = self._domain_event(receipt, permission.workspace_id)
+            event_key = f"career_sim:{receipt.episode_id}:{receipt.month}"
             stored = self.store.save_step(
                 action=action,
                 snapshot=snapshot,
@@ -285,16 +446,73 @@ class CareerSimService:
                 runtime_receipt=runtime_receipt,
                 model_budget_usd=CareerProfile(**row["profile"]).model_budget_usd,
                 max_model_calls_per_month=CareerProfile(**row["profile"]).max_model_calls_per_month,
+                event=event,
+                event_idempotency_key=event_key,
             )
+            local_committed = True
             self._ensure_core_event(stored, permission.workspace_id)
             return snapshot, stored
-        except Exception:
-            executor.restore(before)
+        except Exception as exc:
+            if executor.acceptance_kind == "official_target" and not official_completed:
+                self.store.update_official_operation(
+                    episode_id=episode_id, idempotency_key=idempotency_key,
+                    status="uncertain" if getattr(exc, "code", None) == ErrorCode.SIMULATOR_TIMEOUT else "failed",
+                    error_code=str(getattr(exc, "code", type(exc).__name__)),
+                )
+            elif executor.acceptance_kind != "official_target" and not local_committed:
+                executor.restore(before)
             raise
 
     def _ensure_core_event(self, receipt: CareerReceipt, workspace_id: str) -> Mapping[str, Any]:
         key = f"career_sim:{receipt.episode_id}:{receipt.month}"
-        event = {
+        event = self._domain_event(receipt, workspace_id)
+        outbox = self.store.outbox_record(
+            episode_id=receipt.episode_id,
+            workspace_id=workspace_id,
+            month=receipt.month,
+        )
+        if (
+            outbox["idempotency_key"] != key
+            or outbox["payload"] != event
+            or outbox["payload_hash"] != content_hash(event)
+        ):
+            raise CareerError(ErrorCode.STATE_CONFLICT, "local transactional outbox binding failed")
+        if outbox["status"] == "delivered" and outbox["core_event_id"]:
+            event_id = str(outbox["core_event_id"])
+            readback = self._core().read_domain_event(event_id, idempotency_key=key)
+        else:
+            try:
+                appended = self._core().append_domain_event(event, idempotency_key=key)
+                event_id = str(appended.get("event_id", ""))
+                readback = self._core().read_domain_event(event_id, idempotency_key=key)
+            except Exception as exc:
+                self.store.fail_outbox(
+                    outbox_id=str(outbox["outbox_id"]),
+                    error_code=type(exc).__name__,
+                )
+                raise
+        if (
+            not event_id
+            or readback.get("event_id") != event_id
+            or readback.get("idempotency_key") != key
+            or readback.get("payload") != event
+            or readback.get("status") not in {"pending", "delivered"}
+            or readback.get("readback_ok") is not True
+        ):
+            self.store.fail_outbox(
+                outbox_id=str(outbox["outbox_id"]), error_code="core_readback_failed"
+            )
+            raise CareerError(ErrorCode.STATE_CONFLICT, "MIS Core outbox readback failed")
+        self.store.acknowledge_outbox(
+            outbox_id=str(outbox["outbox_id"]),
+            event_id=event_id,
+            expected_payload_hash=str(outbox["payload_hash"]),
+        )
+        return readback
+
+    @staticmethod
+    def _domain_event(receipt: CareerReceipt, workspace_id: str) -> Mapping[str, Any]:
+        return {
             "schema_version": "career-domain-event/v1",
             "type": "career_sim.month.completed",
             "workspace_id": workspace_id,
@@ -304,25 +522,6 @@ class CareerSimService:
             "state_hash": receipt.state_hash,
             "run_id": f"run:{receipt.core_run_id}",
         }
-        appended = self._core().append_domain_event(event, idempotency_key=key)
-        event_id = str(appended.get("event_id", ""))
-        readback = self._core().read_domain_event(event_id, idempotency_key=key)
-        if (
-            not event_id
-            or readback.get("event_id") != event_id
-            or readback.get("idempotency_key") != key
-            or readback.get("payload", {}).get("state_hash") != receipt.state_hash
-            or readback.get("status") not in {"pending", "delivered"}
-            or readback.get("readback_ok") is not True
-        ):
-            raise CareerError(ErrorCode.STATE_CONFLICT, "MIS Core outbox readback failed")
-        self.store.bind_core_event(
-            episode_id=receipt.episode_id,
-            workspace_id=workspace_id,
-            month=receipt.month,
-            event_id=event_id,
-        )
-        return readback
 
     def propose_memory(
         self,
@@ -335,7 +534,7 @@ class CareerSimService:
     ) -> Mapping[str, Any]:
         self._authorize(permission, RUN_PERMISSION)
         row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         if int(month) < 0 or int(month) > int(row["latest_month"]):
             raise ValueError("memory month must be within persisted observed history")
         if not summary.strip() or not source_refs:
@@ -375,9 +574,10 @@ class CareerSimService:
         idempotency_key: str,
     ) -> Mapping[str, Any]:
         self._authorize(permission, RUN_PERMISSION)
-        self._read_core("run", core_run_id, permission.workspace_id)
         row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
+        if core_run_id != row["core_run_id"]:
+            raise CareerError(ErrorCode.STATE_CONFLICT, "prepared action run differs from episode Core run")
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         month = int(row["latest_month"]) + 1
         if action.expected_state_hash != row["latest_state_hash"]:
             raise CareerError(ErrorCode.STATE_CONFLICT, "action preparation used stale state")
@@ -401,7 +601,28 @@ class CareerSimService:
         )
         if prepared.get("readback_ok") is not True or prepared.get("action_hash") != action_hash:
             raise CareerError(ErrorCode.HASH_MISMATCH, "PreparedAction readback binding failed")
-        return dict(prepared)
+        result = dict(prepared)
+        approval_required = row["simulator_acceptance_kind"] == "official_target"
+        result["approval_required"] = approval_required
+        if approval_required:
+            approval_id = result.get("approval_id")
+            if approval_id:
+                approval = self._read_core(
+                    "approval", str(approval_id), permission.workspace_id
+                )
+                if (
+                    approval.get("action_hash") != action_hash
+                    or approval.get("prepared_action_id") != result.get("prepared_action_id")
+                ):
+                    raise CareerError(
+                        ErrorCode.HASH_MISMATCH, "Approval preparation readback binding failed"
+                    )
+                result["approval_status"] = approval.get("status")
+            else:
+                result["approval_status"] = "pending"
+        else:
+            result["approval_status"] = "not_required"
+        return result
 
     def run_to_completion(
         self,
@@ -437,7 +658,7 @@ class CareerSimService:
         self._authorize(permission, READ_PERMISSION)
         self._read_core("run", core_run_id, permission.workspace_id)
         row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
-        self._validate_episode_core(row, permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
         initial = _snapshot_from_mapping(row["initial_snapshot"])
         profile = CareerProfile(**row["profile"])
         actions = self.store.actions(episode_id, workspace_id=permission.workspace_id)

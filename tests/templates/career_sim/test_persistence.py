@@ -57,6 +57,24 @@ class PersistenceTests(unittest.TestCase):
         self.assertTrue(preview["dry_run"])
         self.assertTrue(self.store.verify()["ok"])
 
+    def test_reviewed_v1_candidate_schema_is_repaired_after_restart_with_backup(self):
+        legacy_path = self.root / "reviewed-v1.db"
+        legacy = CareerStore(legacy_path)
+        legacy.migrate()
+        conn = sqlite3.connect(legacy_path)
+        try:
+            conn.execute("DROP TABLE career_official_operations")
+            conn.execute("DROP TABLE career_outbox")
+            conn.commit()
+        finally:
+            conn.close()
+        restarted = CareerStore(legacy_path)
+        self.assertFalse(restarted.verify()["ok"])
+        repaired = restarted.migrate()
+        self.assertTrue(repaired.readback_ok)
+        self.assertTrue(repaired.rollback_available)
+        self.assertTrue(restarted.verify()["ok"])
+
     def test_restart_restores_and_continues(self):
         first = self.service.run_to_completion(
             self.snapshot.episode_id,
@@ -157,6 +175,74 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(len(self.core.events), 1)
         self.assertEqual(steps[0]["core_event_id"], next(iter(self.core.events)))
 
+    def test_official_launch_fence_survives_restart_and_prevents_relaunch(self):
+        action = ExplainableCareerPolicy().decide(
+            self.service.observe(self.snapshot.episode_id, permission=self.permission)
+        )
+        first, should_launch = self.store.reserve_official_operation(
+            episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1,
+            idempotency_key="official:durable", action_hash=action.action_hash(
+                episode_id=self.snapshot.episode_id, month=1
+            ), request_hash="d" * 64,
+        )
+        self.assertTrue(should_launch)
+        self.store.update_official_operation(
+            episode_id=self.snapshot.episode_id, idempotency_key="official:durable",
+            status="uncertain", error_code=ErrorCode.SIMULATOR_TIMEOUT.value,
+        )
+        restarted = CareerStore(self.store.path)
+        second, should_launch = restarted.reserve_official_operation(
+            episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1,
+            idempotency_key="official:durable", action_hash=first["action_hash"],
+            request_hash="d" * 64,
+        )
+        self.assertFalse(should_launch)
+        self.assertEqual(second["status"], "uncertain")
+        with self.assertRaises(CareerError) as caught:
+            restarted.reserve_official_operation(
+                episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1,
+                idempotency_key="official:different", action_hash=first["action_hash"],
+                request_hash="d" * 64,
+            )
+        self.assertEqual(caught.exception.code, ErrorCode.DUPLICATE_CONFLICT)
+
+    def test_core_failure_leaves_atomic_step_and_retryable_outbox(self):
+        action = ExplainableCareerPolicy().decide(
+            self.service.observe(self.snapshot.episode_id, permission=self.permission)
+        )
+        original = self.core.append_domain_event
+        self.core.append_domain_event = lambda *args, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("injected Core outage")
+        )
+        with self.assertRaises(RuntimeError):
+            self.service.step(
+                self.snapshot.episode_id, action, permission=self.permission,
+                idempotency_key="outbox:fault", core_run_id="run:career",
+            )
+        step = self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")[0]
+        outbox = self.store.outbox_record(
+            episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1
+        )
+        self.assertIsNone(step["core_event_id"])
+        self.assertEqual(outbox["status"], "failed")
+        self.core.append_domain_event = original
+        self.service.step(
+            self.snapshot.episode_id, action, permission=self.permission,
+            idempotency_key="outbox:fault", core_run_id="run:career",
+        )
+        delivered = self.store.outbox_record(
+            episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1
+        )
+        self.assertEqual(delivered["status"], "delivered")
+        next_action = ExplainableCareerPolicy().decide(
+            self.service.observe(self.snapshot.episode_id, permission=self.permission)
+        )
+        second, _ = self.service.step(
+            self.snapshot.episode_id, next_action, permission=self.permission,
+            idempotency_key="outbox:after-recovery", core_run_id="run:career",
+        )
+        self.assertEqual(second.month, 2)
+
     def test_backup_restore_hash_and_state(self):
         self.service.run_to_completion(
             self.snapshot.episode_id,
@@ -214,7 +300,7 @@ class PersistenceTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertNotIn("career_memory_candidates", tables)
-        self.assertNotIn("career_outbox", tables)
+        self.assertIn("career_outbox", tables)
         with self.assertRaises(ValueError):
             self.service.propose_memory(
                 episode_id=self.snapshot.episode_id,
@@ -229,10 +315,13 @@ class PersistenceTests(unittest.TestCase):
         action = ExplainableCareerPolicy().decide(
             self.service.observe(self.snapshot.episode_id, permission=self.permission)
         )
-        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month: {
+        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: {
             "receipt_id": receipt_id, "run_id": run_id, "workspace_id": workspace_id,
             "month": month, "status": "completed", "signature_verified": True,
-            "model_calls": 1, "cost_usd": 4.0,
+            "model_calls": 1, "cost_usd": 4.0, **binding,
+            "readback_ok": True, "trust_status": "trusted", "revocation_checked": True,
+            "revoked": False, "receipt_hash": "a" * 64,
+            "signed_payload_hash": "b" * 64, "verified_payload_hash": "b" * 64,
         }
         with self.assertRaises(CareerError) as caught:
             self.service.step(

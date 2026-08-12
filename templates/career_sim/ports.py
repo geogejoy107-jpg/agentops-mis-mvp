@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
 
@@ -23,7 +24,8 @@ class MisCorePort(Protocol):
     ) -> Mapping[str, Any]: ...
 
     def read_runtime_receipt(
-        self, receipt_id: str, *, run_id: str, workspace_id: str, month: int
+        self, receipt_id: str, *, run_id: str, workspace_id: str, month: int,
+        request_hash: str, provider: str, model: str, policy_hash: str,
     ) -> Mapping[str, Any]: ...
 
     def append_domain_event(
@@ -50,7 +52,8 @@ class MisCorePort(Protocol):
 
 
 def require_readback(
-    value: Mapping[str, Any], *, kind: str, reference: str, workspace_id: str
+    value: Mapping[str, Any], *, kind: str, reference: str, workspace_id: str,
+    expected: Mapping[str, Any] | None = None,
 ) -> Mapping[str, Any]:
     if (
         value.get("kind") != kind
@@ -60,11 +63,14 @@ def require_readback(
         or value.get("status") in {"deleted", "revoked", "failed", "cancelled"}
     ):
         raise ValueError(f"MIS Core {kind} readback failed for {reference}")
+    if expected and any(value.get(key) != bound for key, bound in expected.items()):
+        raise ValueError(f"MIS Core {kind} relationship binding failed for {reference}")
     return value
 
 
 def validate_runtime_receipt(
-    value: Mapping[str, Any], *, receipt_id: str, run_id: str, workspace_id: str, month: int
+    value: Mapping[str, Any], *, receipt_id: str, run_id: str, workspace_id: str,
+    month: int, request_hash: str, provider: str, model: str, policy_hash: str,
 ) -> Mapping[str, Any]:
     if (
         value.get("receipt_id") != receipt_id
@@ -73,8 +79,25 @@ def validate_runtime_receipt(
         or int(value.get("month", -1)) != int(month)
         or value.get("status") != "completed"
         or value.get("signature_verified") is not True
+        or value.get("readback_ok") is not True
+        or value.get("trust_status") != "trusted"
+        or value.get("revocation_checked") is not True
+        or value.get("revoked") is not False
+        or value.get("request_hash") != request_hash
+        or value.get("provider") != provider
+        or value.get("model") != model
+        or value.get("policy_hash") != policy_hash
     ):
         raise ValueError("runtime receipt readback or binding failed")
+    receipt_hash = value.get("receipt_hash")
+    signed_payload_hash = value.get("signed_payload_hash")
+    if (
+        not isinstance(receipt_hash, str) or re.fullmatch(r"[0-9a-f]{64}", receipt_hash) is None
+        or not isinstance(signed_payload_hash, str)
+        or re.fullmatch(r"[0-9a-f]{64}", signed_payload_hash) is None
+        or value.get("verified_payload_hash") != signed_payload_hash
+    ):
+        raise ValueError("runtime receipt hash/trust proof is invalid")
     calls = int(value.get("model_calls", -1))
     cost = float(value.get("cost_usd", -1))
     if calls < 0 or cost < 0:

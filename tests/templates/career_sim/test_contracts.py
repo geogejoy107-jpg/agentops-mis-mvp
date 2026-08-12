@@ -38,6 +38,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(validated["template_id"], "career_sim")
         self.assertEqual(validated["configuration"]["months"], 48)
         self.assertFalse(validated["submission"]["official_acceptance_ready"])
+        self.assertEqual(validated["configuration"]["simulator_mode"], "official")
+        self.assertEqual(validated["configuration"]["simulator_version"], "NOT_AVAILABLE")
 
     def test_migration_checksum_is_exact(self):
         migration = self.manifest["migrations"][0]
@@ -105,6 +107,10 @@ class ContractTests(unittest.TestCase):
         for path in ("/episodes", "/steps", "/actions/prepare", "/replay", "/benchmarks", "/memory", "/surfaces/"):
             self.assertIn(path, frontend)
         self.assertIn("createCareerHttpClient", frontend)
+        self.assertNotIn('simulator_mode: "reference"', frontend)
+        self.assertIn('/resume`, { method: "POST" }', frontend)
+        self.assertIn('crypto.subtle.digest', frontend)
+        self.assertNotIn('crypto.randomUUID', frontend)
 
 
 if __name__ == "__main__":

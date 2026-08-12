@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Mapping
 
@@ -33,6 +34,19 @@ class CareerProfile:
     max_model_calls_per_month: int = 7
     simulator_mode: str = "reference"
     simulator_version: str = "career-reference-simulator/1.0.0"
+    runtime_provider: str = "none"
+    runtime_model: str = "none"
+    runtime_policy_hash: str = "0" * 64
+
+    def __post_init__(self) -> None:
+        if self.months != 48 or self.simulator_mode not in {"reference", "official"}:
+            raise ValueError("Career profile requires 48 months and a known simulator mode")
+        if not self.simulator_version or self.simulator_version in {"unknown", "latest"}:
+            raise ValueError("Career profile requires an exact simulator version")
+        if self.model_budget_usd < 0 or self.max_model_calls_per_month < 0:
+            raise ValueError("Career runtime budgets must be non-negative")
+        if re.fullmatch(r"[0-9a-f]{64}", self.runtime_policy_hash) is None:
+            raise ValueError("Career runtime policy hash must be lowercase sha256")
 
 
 @dataclass(frozen=True)
@@ -278,8 +292,15 @@ class StateSnapshot:
         )
 
     def restore(self) -> CareerState:
+        if self.schema_version != DOMAIN_SCHEMA_VERSION:
+            raise ValueError("snapshot schema version mismatch")
         state = CareerState.from_dict(self.state)
-        if state.state_hash() != self.state_hash:
+        if (
+            state.episode_id != self.episode_id
+            or state.month != self.month
+            or state.simulator_version != self.simulator_version
+            or state.state_hash() != self.state_hash
+        ):
             raise ValueError("snapshot state hash mismatch")
         return state
 
@@ -299,6 +320,9 @@ class CareerReceipt:
     previous_state_hash: str
     state_hash: str
     simulator_version: str
+    acceptance_kind: str
+    official_receipt_id: str | None
+    request_hash: str
     score: float
     event_ref: str
     core_run_id: str

@@ -50,3 +50,38 @@ CREATE TABLE IF NOT EXISTS career_schema_receipts (
     migration_hash TEXT NOT NULL,
     reversible INTEGER NOT NULL CHECK(reversible IN (0,1))
 );
+
+CREATE TABLE IF NOT EXISTS career_outbox (
+    outbox_id TEXT PRIMARY KEY,
+    episode_id TEXT NOT NULL REFERENCES career_episodes(episode_id),
+    month INTEGER NOT NULL,
+    workspace_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    payload_json TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('pending','delivered','failed','dead_letter')) DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    core_event_id TEXT,
+    last_error_code TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(episode_id, month)
+);
+CREATE INDEX IF NOT EXISTS idx_career_outbox_delivery
+  ON career_outbox(status, episode_id, month);
+
+CREATE TABLE IF NOT EXISTS career_official_operations (
+    episode_id TEXT NOT NULL REFERENCES career_episodes(episode_id),
+    month INTEGER NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    action_hash TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('launching','uncertain','completed','failed')),
+    receipt_id TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error_code TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(episode_id, idempotency_key),
+    UNIQUE(episode_id, month)
+);

@@ -55,12 +55,18 @@ def resume_handler(service: CareerSimService, permission: PermissionContext, epi
 def surface_handler(
     service: CareerSimService, permission: PermissionContext, surface: str, episode_id: str | None = None
 ) -> dict[str, Any]:
+    items = service.project_surface(
+        surface, permission=permission, episode_id=episode_id
+    )
+    summary = None
     if episode_id:
         snapshot = service.read_snapshot(episode_id, permission=permission)
-        item = asdict(snapshot)
-        view = {"surface": surface, "state": "ready", "title": f"Career {surface}", "summary": {"state_hash": snapshot.state_hash, "month": snapshot.month}, "items": [item], "actionsBoundToMisCore": True}
-    else:
-        view = {"surface": surface, "state": "empty", "title": f"Career {surface}", "items": [], "actionsBoundToMisCore": True}
+        summary = {"state_hash": snapshot.state_hash, "month": snapshot.month}
+    view = {
+        "surface": surface, "state": "ready" if items else "empty",
+        "title": f"Career {surface}", "summary": summary,
+        "items": [dict(item) for item in items], "actionsBoundToMisCore": True,
+    }
     return {"api_version": API_CONTRACT_VERSION, "view": view}
 
 

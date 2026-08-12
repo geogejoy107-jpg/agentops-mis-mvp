@@ -21,6 +21,9 @@ handling; domain handlers require a `PermissionContext` and a matching
 workspace. Route registrations contain callables when bound to a service; CLI
 commands invoke named API operations; the React client performs actual
 same-origin requests and prepares governed mutations before submitting them.
+The client resumes via POST, renders pending human approval as recoverable,
+resolves profiles through the host adapter, and never hard-codes a reference
+BDCI payload. Surface handlers project distinct persisted models per page.
 
 Stable Career errors include invalid action/allocation, state conflict,
 duplicate conflict, future access denied, permission/workspace denial,

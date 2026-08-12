@@ -11,8 +11,11 @@
     "starting_wealth": 100,
     "monthly_income": 100,
     "monthly_expense": 60,
-    "simulator_mode": "reference",
-    "simulator_version": "career-reference-simulator/1.0.0",
+    "simulator_mode": "official",
+    "simulator_version": "NOT_AVAILABLE",
+    "runtime_provider": "official_required",
+    "runtime_model": "official_required",
+    "runtime_policy_hash": "da75e7562717931975033d4cda9a17fbfc0e9e8e831742d48d0cad5b9bb21d33",
     "deterministic_seed_required": true,
     "restart_month": 24,
     "future_information_policy": "observed_through_current_month_only"

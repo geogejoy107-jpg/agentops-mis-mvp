@@ -61,9 +61,10 @@ export interface CareerActionInput {
 }
 
 export interface CareerClient {
+  resolveProfile(profileId: string): Promise<Record<string, unknown>>;
   readSurface(surface: CareerSurfaceId, episodeId?: string): Promise<CareerView>;
   createEpisode(input: {
-    profileId: string;
+    profile: Record<string, unknown>;
     seed: number;
     coreProjectId: string;
     coreTaskId: string;
@@ -91,7 +92,10 @@ async function requestJson(fetcher: typeof fetch, path: string, init?: RequestIn
 }
 
 export function createCareerHttpClient(
-  governance: { coreRunId: string },
+  governance: {
+    coreRunId: string;
+    resolveProfile(profileId: string): Promise<Record<string, unknown>>;
+  },
   fetcher: typeof fetch = fetch,
 ): CareerClient {
   const readSurface = async (surface: CareerSurfaceId, episodeId?: string): Promise<CareerView> => {
@@ -99,17 +103,12 @@ export function createCareerHttpClient(
     const body = await requestJson(fetcher, `/surfaces/${surface}${suffix}`);
     return body.view;
   };
-  const profile = (profileId: string) => ({
-    profile_id: profileId, version: "1.0.0", months: 48,
-    starting_role: "associate", starting_wealth: 100, monthly_income: 100,
-    monthly_expense: 60, model_budget_usd: 3, max_model_calls_per_month: 7,
-    simulator_mode: "reference", simulator_version: "career-reference-simulator/1.0.0",
-  });
   return {
     readSurface,
+    resolveProfile: governance.resolveProfile,
     async createEpisode(input) {
       const body = await requestJson(fetcher, "/episodes", { method: "POST", body: JSON.stringify({
-        profile: profile(input.profileId),
+        profile: input.profile,
         seed: input.seed, core_project_id: input.coreProjectId,
         core_task_id: input.coreTaskId, core_plan_id: input.corePlanId, core_run_id: input.coreRunId,
       }) });
@@ -120,10 +119,27 @@ export function createCareerHttpClient(
         action_id: action.actionId, reason: action.reason,
         expected_state_hash: action.expectedStateHash, allocation: action.allocation,
       };
-      const idempotencyKey = `ui:${episodeId}:${crypto.randomUUID()}`;
+      const actionBinding = JSON.stringify([episodeId, wireAction]);
+      const digest = await crypto.subtle.digest(
+        "SHA-256", new TextEncoder().encode(actionBinding),
+      );
+      const idempotencyKey = `ui:${Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0")).join("")}`;
       const prepared = await requestJson(fetcher, `/episodes/${episodeId}/actions/prepare`, {
         method: "POST", body: JSON.stringify({ action: wireAction, core_run_id: governance.coreRunId, idempotency_key: idempotencyKey }),
       });
+      if (prepared.prepared.approval_required && prepared.prepared.approval_status !== "approved") {
+        return {
+          surface: "decisions", state: "recovery", title: "Approval required",
+          items: [prepared.prepared],
+          error: {
+            code: "career_approval_pending",
+            message: "The exact PreparedAction is waiting for a human MIS Core decision.",
+            recovery: "Resume after the approval is approved; do not launch another action.",
+          },
+          actionsBoundToMisCore: true,
+        };
+      }
       const body = await requestJson(fetcher, `/episodes/${episodeId}/steps`, { method: "POST", body: JSON.stringify({
         action: wireAction, core_run_id: governance.coreRunId, idempotency_key: idempotencyKey,
         runtime_receipt_id: prepared.prepared.runtime_receipt_id,
@@ -132,13 +148,17 @@ export function createCareerHttpClient(
       }) });
       return body.view ?? readSurface("state", episodeId);
     },
-    async resumeEpisode(episodeId) { return readSurface("state", episodeId); },
+    async resumeEpisode(episodeId) {
+      await requestJson(fetcher, `/episodes/${episodeId}/resume`, { method: "POST" });
+      return readSurface("state", episodeId);
+    },
     async replayEpisode(episodeId) {
       const body = await requestJson(fetcher, `/episodes/${episodeId}/replay?core_run_id=${encodeURIComponent(governance.coreRunId)}`, { method: "POST" });
       return body.view ?? readSurface("replay", episodeId);
     },
     async runBenchmark(profileId, seeds) {
-      const body = await requestJson(fetcher, "/benchmarks", { method: "POST", body: JSON.stringify({ profile: profile(profileId), seeds }) });
+      const profile = await governance.resolveProfile(profileId);
+      const body = await requestJson(fetcher, "/benchmarks", { method: "POST", body: JSON.stringify({ profile, seeds }) });
       return body.view;
     },
     async proposeMemory(episodeId, summary, sourceRefs) {
@@ -208,8 +228,11 @@ function EpisodeCreate({ client, onCreated }: { client: CareerClient; onCreated:
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     try {
+      const profileId = String(data.get("profileId"));
+      const profile = await client.resolveProfile(profileId);
+      if (profile.profile_id !== profileId) throw new Error("Resolved profile id mismatch");
       const result = await client.createEpisode({
-        profileId: String(data.get("profileId")),
+        profile,
         seed: Number(data.get("seed")),
         coreProjectId: String(data.get("coreProjectId")),
         coreTaskId: String(data.get("coreTaskId")),

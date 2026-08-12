@@ -18,11 +18,11 @@ Reference evidence never satisfies official acceptance.
 | Independent score evaluation | PASS_INTERNAL_REFERENCE_ONLY | evaluator matches reference formula; not official score |
 | Candidate-only memory/source refs/month/status | PASS_INTERNAL | shared-Core proposal/readback tests; no Career memory authority table |
 | Workspace/template permission isolation | PASS_INTERNAL | permission/workspace negative tests and path-scope test |
-| Shared Core event outbox/replay/readback | PASS_INTERNAL | port idempotency, failed-readback and retry reconciliation tests; no Career outbox table |
-| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | complete frozen TemplateMigrationPort plus checksum/readback/receipt tests |
-| Core identity/task/plan/run/action/approval/permission | PASS_INTERNAL | readback-first port and denial/binding negative tests |
-| Runtime cost/call budgets | PASS_INTERNAL | signed RuntimeReceipt binding, episode cost and monthly call denial tests |
-| API/CLI/UI/report/export registration | PASS_INTERNAL | callable handlers, CLI API invocation, HTTP UI client, trusted report/export gates |
+| Local step + Core event transactional semantics | PASS_INTERNAL | step and durable outbox insert in one SQLite transaction; injected Core failure leaves retryable failed outbox and no false Core binding |
+| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | frozen TemplateMigrationPort plus persisted backup/transaction ledger that survives adapter restart; reviewed v1 candidate schema repairs under a verified backup |
+| Core identity/task/plan/run/action/approval/permission | PASS_INTERNAL | exact Task→Project→Plan→Run→Identity relationship graph and action/approval binding negative tests |
+| Runtime cost/call budgets | PASS_INTERNAL | RuntimeReceipt trust/revocation/hash/request/provider/model/policy binding plus budget denial tests |
+| API/CLI/UI/report/export registration | PASS_INTERNAL | callable handlers, CLI API invocation, POST resume, approval-wait state, distinct page projections, no BDCI reference hard-code |
 | AppShell/backend route mounting and browser UI E2E | INTEGRATION_PENDING | C0-owned shared paths and integration worktree |
 | Shared openJiuwen real execution | BLOCKED_EXTERNAL | frozen handoff reports dependency `NOT_INSTALLED` |
 | Official/target Career simulator exact pin | BLOCKED_EXTERNAL | distribution/protocol/version `NOT_AVAILABLE` |

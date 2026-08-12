@@ -366,6 +366,15 @@ class ReferenceCareerSimulator:
             previous_state_hash=previous_hash,
             state_hash=snapshot.state_hash,
             simulator_version=self.simulator_version,
+            acceptance_kind=self.acceptance_kind,
+            official_receipt_id=None,
+            request_hash=content_hash({
+                "episode_id": state.episode_id,
+                "month": state.month,
+                "idempotency_key": idempotency_key,
+                "action_hash": action_hash,
+                "core_run_id": core_run_id,
+            }),
             score=current_score,
             event_ref=f"event:{event.event_id}",
             core_run_id=core_run_id,
@@ -475,6 +484,25 @@ class OfficialCareerSimulatorAdapter:
         if missing:
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official bridge missing: " + ", ".join(missing))
         self.simulator_version = f"{module_name}/{actual_version}"
+        bridge_metadata = getattr(self._bridge, "integration_metadata", None)
+        if not isinstance(bridge_metadata, Mapping):
+            raise CareerError(
+                ErrorCode.SIMULATOR_INCOMPATIBLE,
+                "official bridge requires signed integration metadata",
+            )
+        if (
+            bridge_metadata.get("acceptance_kind") != "official_target"
+            or bridge_metadata.get("distribution") != module_name
+            or bridge_metadata.get("version") != actual_version
+            or bridge_metadata.get("trust_status") != "trusted"
+            or bridge_metadata.get("revocation_checked") is not True
+            or bridge_metadata.get("revoked") is not False
+            or bridge_metadata.get("signature_verified") is not True
+        ):
+            raise CareerError(
+                ErrorCode.SIMULATOR_INCOMPATIBLE,
+                "official bridge trust metadata failed",
+            )
         self.timeout_seconds = max(0.1, float(timeout_seconds))
         self.retries = max(0, min(int(retries), 3))
 
@@ -496,7 +524,7 @@ class OfficialCareerSimulatorAdapter:
 
     def initialize(self, **kwargs: Any) -> StateSnapshot:
         snapshot = self._call("initialize", **kwargs)
-        if not isinstance(snapshot, StateSnapshot):
+        if not isinstance(snapshot, StateSnapshot) or snapshot.simulator_version != self.simulator_version:
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official initialize returned invalid snapshot")
         return snapshot
 
@@ -515,16 +543,28 @@ class OfficialCareerSimulatorAdapter:
     def legal_actions(self) -> tuple[dict[str, str], ...]:
         return tuple(self._call("legal_actions"))
 
-    def step(self, action: CareerAction, *, idempotency_key: str, core_run_id: str):
-        existing = self._call("read_step_receipt", idempotency_key)
+    def reconcile_step(self, idempotency_key: str, *, request_hash: str):
+        existing = self._call(
+            "read_step_receipt", idempotency_key, request_hash=request_hash
+        )
         if existing is not None:
-            return self._validate_step_result(existing, idempotency_key=idempotency_key)
+            return self._validate_step_result(
+                existing, idempotency_key=idempotency_key,
+                request_hash=request_hash,
+            )
+        return None
+
+    def launch_step(
+        self, action: CareerAction, *, idempotency_key: str,
+        core_run_id: str, request_hash: str,
+    ):
         pool = ThreadPoolExecutor(max_workers=1)
         future = pool.submit(
             self._bridge.step,
             action,
             idempotency_key=idempotency_key,
             core_run_id=core_run_id,
+            request_hash=request_hash,
         )
         try:
             result = future.result(timeout=self.timeout_seconds)
@@ -532,17 +572,39 @@ class OfficialCareerSimulatorAdapter:
         except FutureTimeout as exc:
             future.cancel()
             pool.shutdown(wait=False, cancel_futures=True)
-            reconciled = self._call("read_step_receipt", idempotency_key)
+            reconciled = self.reconcile_step(
+                idempotency_key, request_hash=request_hash
+            )
             if reconciled is None:
                 raise CareerError(
                     ErrorCode.SIMULATOR_TIMEOUT,
                     "official step timed out and authoritative idempotency readback found no receipt",
                 ) from exc
-            result = reconciled
-        return self._validate_step_result(result, idempotency_key=idempotency_key)
+            return reconciled
+        return self._validate_step_result(
+            result, idempotency_key=idempotency_key, request_hash=request_hash
+        )
 
-    @staticmethod
-    def _validate_step_result(result: Any, *, idempotency_key: str):
+    def step(
+        self, action: CareerAction, *, idempotency_key: str,
+        core_run_id: str, request_hash: str | None = None,
+    ):
+        if not request_hash:
+            raise CareerError(
+                ErrorCode.SIMULATOR_INCOMPATIBLE,
+                "official step requires a durable request hash",
+            )
+        existing = self.reconcile_step(idempotency_key, request_hash=request_hash)
+        if existing is not None:
+            return existing
+        return self.launch_step(
+            action, idempotency_key=idempotency_key,
+            core_run_id=core_run_id, request_hash=request_hash,
+        )
+
+    def _validate_step_result(
+        self, result: Any, *, idempotency_key: str, request_hash: str,
+    ):
         if (
             not isinstance(result, tuple)
             or len(result) != 2
@@ -554,6 +616,17 @@ class OfficialCareerSimulatorAdapter:
             raise CareerError(ErrorCode.DUPLICATE_CONFLICT, "official readback idempotency binding differs")
         if result[0].state_hash != result[1].state_hash:
             raise CareerError(ErrorCode.HASH_MISMATCH, "official step state/receipt hashes differ")
+        if (
+            result[1].acceptance_kind != "official_target"
+            or not result[1].official_receipt_id
+            or result[1].simulator_version != self.simulator_version
+            or result[0].simulator_version != self.simulator_version
+            or result[1].request_hash != request_hash
+        ):
+            raise CareerError(
+                ErrorCode.SIMULATOR_INCOMPATIBLE,
+                "official receipt lacks trusted target/request binding",
+            )
         return result
 
     def replay(
@@ -580,15 +653,20 @@ class OfficialCareerSimulatorAdapter:
 
     def snapshot(self) -> StateSnapshot:
         snapshot = self._call("snapshot")
-        if not isinstance(snapshot, StateSnapshot):
+        if not isinstance(snapshot, StateSnapshot) or snapshot.simulator_version != self.simulator_version:
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official snapshot has invalid type")
         return snapshot
 
     def restore(self, snapshot: StateSnapshot) -> None:
+        if snapshot.simulator_version != self.simulator_version:
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official restore version mismatch")
         self._call("restore", snapshot)
 
     def terminate(self) -> StateSnapshot:
-        return self._call("terminate")
+        snapshot = self._call("terminate")
+        if not isinstance(snapshot, StateSnapshot) or snapshot.simulator_version != self.simulator_version:
+            raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official terminate returned invalid snapshot")
+        return snapshot
 
 
 def create_reference_simulator(profile: CareerProfile | None = None) -> ReferenceCareerSimulator:
