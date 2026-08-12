@@ -62,17 +62,28 @@ class OpenJiuwenGatewayProvider:
             },
         )
 
-    def cancel(self, runtime_request_id: str) -> Mapping[str, Any]:
-        return self._post(f"/v1/runtime/{quote(runtime_request_id, safe='')}/cancel", {})
-
-    def reconcile(
-        self, runtime_request_id: str, resume_intent_token: str | None = None
+    def cancel(
+        self, runtime_request_id: str, cancel_intent_token: str
     ) -> Mapping[str, Any]:
         return self._post(
+            f"/v1/runtime/{quote(runtime_request_id, safe='')}/cancel",
+            {"cancel_intent_token": cancel_intent_token},
+        )
+
+    def reconcile(
+        self,
+        runtime_request_id: str,
+        resume_intent_token: str | None = None,
+        cancel_intent_token: str | None = None,
+    ) -> Mapping[str, Any]:
+        payload = {}
+        if resume_intent_token:
+            payload["resume_intent_token"] = resume_intent_token
+        if cancel_intent_token:
+            payload["cancel_intent_token"] = cancel_intent_token
+        return self._post(
             f"/v1/runtime/{quote(runtime_request_id, safe='')}/reconcile",
-            {"resume_intent_token": resume_intent_token}
-            if resume_intent_token
-            else {},
+            payload,
         )
 
     def _post(self, path: str, payload: Mapping[str, Any]) -> Mapping[str, Any]:

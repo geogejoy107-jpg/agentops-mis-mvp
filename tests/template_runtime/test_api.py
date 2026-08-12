@@ -75,15 +75,21 @@ class FakeProvider:
             "resume_intent_token": resume_intent_token,
         }
 
-    def cancel(self, runtime_request_id):
-        return {"state": "cancelled"}
+    def cancel(self, runtime_request_id, cancel_intent_token):
+        return {
+            "state": "cancelled",
+            "cancel_intent_token": cancel_intent_token,
+        }
 
-    def reconcile(self, runtime_request_id, resume_intent_token=None):
+    def reconcile(
+        self, runtime_request_id, resume_intent_token=None, cancel_intent_token=None
+    ):
         self.reconcile_calls += 1
         return {
             "state": "running" if resume_intent_token else "completed",
             "output_ref": "artifact:artifact_output",
             **({"resume_intent_token": resume_intent_token} if resume_intent_token else {}),
+            **({"cancel_intent_token": cancel_intent_token} if cancel_intent_token else {}),
         }
 
 

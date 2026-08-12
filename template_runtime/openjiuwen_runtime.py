@@ -37,10 +37,15 @@ class RuntimeProvider(Protocol):
         self, runtime_request_id: str, checkpoint_ref: str, resume_intent_token: str
     ) -> Mapping[str, Any]: ...
 
-    def cancel(self, runtime_request_id: str) -> Mapping[str, Any]: ...
+    def cancel(
+        self, runtime_request_id: str, cancel_intent_token: str
+    ) -> Mapping[str, Any]: ...
 
     def reconcile(
-        self, runtime_request_id: str, resume_intent_token: str | None = None
+        self,
+        runtime_request_id: str,
+        resume_intent_token: str | None = None,
+        cancel_intent_token: str | None = None,
     ) -> Mapping[str, Any]: ...
 
 
@@ -109,6 +114,19 @@ CREATE TABLE IF NOT EXISTS template_runtime_resume_intents_v1 (
     owner_token TEXT,
     owner_lease_expires_at TEXT,
     desired_operation TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(runtime_request_id) REFERENCES template_runtime_requests_v1(runtime_request_id)
+);
+
+CREATE TABLE IF NOT EXISTS template_runtime_cancel_intents_v1 (
+    cancel_intent_token TEXT PRIMARY KEY,
+    runtime_request_id TEXT NOT NULL UNIQUE,
+    request_hash TEXT NOT NULL,
+    action_hash TEXT NOT NULL,
+    status TEXT NOT NULL,
+    owner_token TEXT,
+    owner_lease_expires_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY(runtime_request_id) REFERENCES template_runtime_requests_v1(runtime_request_id)
@@ -545,6 +563,9 @@ class OpenJiuwenRuntimeService:
                 TemplateErrorCode.ACTION_HASH_MISMATCH,
                 "Cancel action hash does not match the bounded runtime action.",
             )
+        cancel_intent = self._ensure_cancel_intent(row, action_hash)
+        if cancel_intent["status"] == "finalized":
+            return self.latest_receipt(runtime_request_id)
         intent = self._resume_intent(runtime_request_id)
         owner_token: str | None = None
         if intent:
@@ -611,17 +632,9 @@ class OpenJiuwenRuntimeService:
             return self._dispatch_owned_cancel(
                 runtime_request_id, intent["resume_intent_token"], owner_token
             )
-        try:
-            result = self._safe_provider_result(self.provider.cancel(runtime_request_id))
-        except Exception:
-            return self._record_receipt(
-                runtime_request_id,
-                state=RuntimeState.FAILED,
-                error_code=TemplateErrorCode.RUNTIME_DEGRADED,
-            )
-        return self._record_receipt(
-            runtime_request_id, state=RuntimeState.CANCELLED, result=result
-        )
+        if cancel_intent["status"] == "queued":
+            return self._dispatch_direct_cancel(row, cancel_intent)
+        return self._reconcile_direct_cancel(row, cancel_intent)
 
     def reconcile(self, runtime_request_id: str) -> RuntimeReceipt:
         self._require_ready()
@@ -631,9 +644,12 @@ class OpenJiuwenRuntimeService:
             "finalized", "cancelled", "cancel_reconciled"
         }:
             return self._reconcile_resume_intent(row, intent)
+        cancel_intent = self._cancel_intent(runtime_request_id)
+        if cancel_intent and cancel_intent["status"] != "finalized":
+            return self._reconcile_direct_cancel(row, cancel_intent)
         try:
             result = self._safe_provider_result(
-                self.provider.reconcile(runtime_request_id, None)
+                self.provider.reconcile(runtime_request_id, None, None)
             )
             state = self._runtime_state(result, RuntimeState.DEGRADED)
             if state == RuntimeState.COMPLETED and not result.get("output_ref"):
@@ -655,6 +671,52 @@ class OpenJiuwenRuntimeService:
             "SELECT * FROM template_runtime_resume_intents_v1 WHERE runtime_request_id=?",
             (runtime_request_id,),
         ).fetchone()
+
+    def _cancel_intent(self, runtime_request_id: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM template_runtime_cancel_intents_v1 WHERE runtime_request_id=?",
+            (runtime_request_id,),
+        ).fetchone()
+
+    def _ensure_cancel_intent(
+        self, row: sqlite3.Row, action_hash: str
+    ) -> sqlite3.Row:
+        token = canonical_json_sha256(
+            {
+                "operation": "cancel",
+                "runtime_request_id": row["runtime_request_id"],
+                "request_hash": row["request_hash"],
+                "action_hash": action_hash,
+            }
+        )
+        now = _utc_now()
+        with self.conn:
+            self.conn.execute(
+                """INSERT OR IGNORE INTO template_runtime_cancel_intents_v1(
+                       cancel_intent_token,runtime_request_id,request_hash,action_hash,
+                       status,created_at,updated_at
+                   ) VALUES(?,?,?,?,'queued',?,?)""",
+                (
+                    token,
+                    row["runtime_request_id"],
+                    row["request_hash"],
+                    action_hash,
+                    now,
+                    now,
+                ),
+            )
+        intent = self._cancel_intent(row["runtime_request_id"])
+        if (
+            intent is None
+            or intent["cancel_intent_token"] != token
+            or intent["request_hash"] != row["request_hash"]
+            or intent["action_hash"] != action_hash
+        ):
+            raise TemplatePlatformError(
+                TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                "Runtime cancel replay differs from the durable intent.",
+            )
+        return intent
 
     def _validate_resume_replay(
         self,
@@ -688,6 +750,160 @@ class OpenJiuwenRuntimeService:
                 TemplateErrorCode.RECEIPT_INVALID,
                 "Runtime provider receipt does not bind the durable resume intent.",
             )
+
+    @staticmethod
+    def _require_cancel_intent_token(
+        result: Mapping[str, Any], cancel_intent_token: str
+    ) -> None:
+        if result.get("cancel_intent_token") != cancel_intent_token:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime provider receipt does not bind the durable cancel intent.",
+            )
+
+    def _dispatch_direct_cancel(
+        self, row: sqlite3.Row, cancel_intent: sqlite3.Row
+    ) -> RuntimeReceipt:
+        owner_token = _new_id("rtowner")
+        token = cancel_intent["cancel_intent_token"]
+        with self.conn:
+            claimed = self.conn.execute(
+                """UPDATE template_runtime_cancel_intents_v1
+                   SET status='dispatched',owner_token=?,owner_lease_expires_at=?,updated_at=?
+                   WHERE cancel_intent_token=? AND status='queued'""",
+                (
+                    owner_token,
+                    self._owner_lease_deadline(),
+                    _utc_now(),
+                    token,
+                ),
+            ).rowcount
+        if claimed != 1:
+            return self.latest_receipt(row["runtime_request_id"])
+        try:
+            result = self._safe_provider_result(
+                self.provider.cancel(row["runtime_request_id"], token)
+            )
+            self._require_cancel_intent_token(result, token)
+            state = self._runtime_state(result, RuntimeState.CANCELLED)
+            if state != RuntimeState.CANCELLED:
+                raise TemplatePlatformError(
+                    TemplateErrorCode.RECEIPT_INVALID,
+                    "Runtime cancel receipt is not terminally cancelled.",
+                )
+        except Exception:
+            with self.conn:
+                self.conn.execute(
+                    """UPDATE template_runtime_cancel_intents_v1
+                       SET status='uncertain',owner_token=NULL,
+                           owner_lease_expires_at=NULL,updated_at=?
+                       WHERE cancel_intent_token=? AND status='dispatched'
+                         AND owner_token=?""",
+                    (_utc_now(), token, owner_token),
+                )
+            return self._record_receipt(
+                row["runtime_request_id"],
+                state=RuntimeState.UNCERTAIN,
+                error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+            )
+        return self._finalize_direct_cancel(row, token, owner_token, result)
+
+    def _reconcile_direct_cancel(
+        self, row: sqlite3.Row, cancel_intent: sqlite3.Row
+    ) -> RuntimeReceipt:
+        token = cancel_intent["cancel_intent_token"]
+        owner_token = _new_id("rtowner")
+        now = _utc_now()
+        with self.conn:
+            claimed = self.conn.execute(
+                """UPDATE template_runtime_cancel_intents_v1
+                   SET status='reconciling',owner_token=?,owner_lease_expires_at=?,updated_at=?
+                   WHERE cancel_intent_token=? AND (
+                       status='uncertain' OR (
+                           status IN ('dispatched','reconciling') AND
+                           (owner_token IS NULL OR owner_lease_expires_at<=?)
+                       )
+                   )""",
+                (
+                    owner_token,
+                    self._owner_lease_deadline(),
+                    now,
+                    token,
+                    now,
+                ),
+            ).rowcount
+        if claimed != 1:
+            return self.latest_receipt(row["runtime_request_id"])
+        try:
+            result = self._safe_provider_result(
+                self.provider.reconcile(row["runtime_request_id"], None, token)
+            )
+            self._require_cancel_intent_token(result, token)
+            state = self._runtime_state(result, RuntimeState.UNCERTAIN)
+            if state == RuntimeState.CANCELLED:
+                return self._finalize_direct_cancel(row, token, owner_token, result)
+            if result.get("cancel_intent_status") == "not_found":
+                with self.conn:
+                    self.conn.execute(
+                        """UPDATE template_runtime_cancel_intents_v1
+                           SET status='queued',owner_token=NULL,
+                               owner_lease_expires_at=NULL,updated_at=?
+                           WHERE cancel_intent_token=? AND status='reconciling'
+                             AND owner_token=?""",
+                        (_utc_now(), token, owner_token),
+                    )
+                return self._dispatch_direct_cancel(
+                    row, self._cancel_intent(row["runtime_request_id"])
+                )
+            state = RuntimeState.UNCERTAIN
+        except Exception:
+            state = RuntimeState.UNCERTAIN
+        with self.conn:
+            self.conn.execute(
+                """UPDATE template_runtime_cancel_intents_v1
+                   SET status='uncertain',owner_token=NULL,
+                       owner_lease_expires_at=NULL,updated_at=?
+                   WHERE cancel_intent_token=? AND status='reconciling'
+                     AND owner_token=?""",
+                (_utc_now(), token, owner_token),
+            )
+        return self._record_receipt(
+            row["runtime_request_id"],
+            state=state,
+            error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+        )
+
+    def _finalize_direct_cancel(
+        self,
+        row: sqlite3.Row,
+        cancel_intent_token: str,
+        owner_token: str,
+        result: Mapping[str, Any],
+    ) -> RuntimeReceipt:
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            changed = self.conn.execute(
+                """UPDATE template_runtime_cancel_intents_v1
+                   SET status='finalized',owner_token=NULL,
+                       owner_lease_expires_at=NULL,updated_at=?
+                   WHERE cancel_intent_token=? AND owner_token=?
+                     AND status IN ('dispatched','reconciling')""",
+                (_utc_now(), cancel_intent_token, owner_token),
+            ).rowcount
+            if changed != 1:
+                self.conn.rollback()
+                return self.latest_receipt(row["runtime_request_id"])
+            receipt = self._record_receipt(
+                row["runtime_request_id"],
+                state=RuntimeState.CANCELLED,
+                result=result,
+                commit=False,
+            )
+            self.conn.commit()
+            return receipt
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def _persist_owned_resume_result(
         self,
@@ -750,6 +966,14 @@ class OpenJiuwenRuntimeService:
                 raise TemplatePlatformError(
                     TemplateErrorCode.IDEMPOTENCY_CONFLICT,
                     "Runtime resume intent ownership changed before receipt persistence.",
+                )
+            if final_intent_status == "cancelled":
+                self.conn.execute(
+                    """UPDATE template_runtime_cancel_intents_v1
+                       SET status='finalized',owner_token=NULL,
+                           owner_lease_expires_at=NULL,updated_at=?
+                       WHERE runtime_request_id=?""",
+                    (_utc_now(), runtime_request_id),
                 )
             self.conn.commit()
             if queue_cancel:
@@ -838,10 +1062,19 @@ class OpenJiuwenRuntimeService:
             self.conn.rollback()
             raise
         try:
+            cancel_intent = self._cancel_intent(row["runtime_request_id"])
             result = self._safe_provider_result(
-                self.provider.reconcile(row["runtime_request_id"], token)
+                self.provider.reconcile(
+                    row["runtime_request_id"],
+                    token,
+                    cancel_intent["cancel_intent_token"] if cancel_intent else None,
+                )
             )
             self._require_resume_intent_token(result, token)
+            if cancel_intent:
+                self._require_cancel_intent_token(
+                    result, cancel_intent["cancel_intent_token"]
+                )
             state = self._runtime_state(result, RuntimeState.RUNNING)
         except Exception:
             return self._persist_owned_resume_failure(
@@ -857,6 +1090,40 @@ class OpenJiuwenRuntimeService:
                 or intent["desired_operation"] == "cancel"
             )
             if cancel_requested and state != RuntimeState.CANCELLED:
+                if result.get("cancel_intent_status") == "not_found":
+                    with self.conn:
+                        self.conn.execute(
+                            """UPDATE template_runtime_cancel_intents_v1
+                               SET status='queued',owner_token=NULL,
+                                   owner_lease_expires_at=NULL,updated_at=?
+                               WHERE runtime_request_id=?""",
+                            (_utc_now(), row["runtime_request_id"]),
+                        )
+                        self.conn.execute(
+                            """UPDATE template_runtime_resume_intents_v1
+                               SET status='canceling',owner_lease_expires_at=?,updated_at=?
+                               WHERE resume_intent_token=? AND status='reconciling'
+                                 AND owner_token=?""",
+                            (
+                                self._owner_lease_deadline(),
+                                _utc_now(),
+                                token,
+                                owner_token,
+                            ),
+                        )
+                    return self._dispatch_owned_cancel(
+                        row["runtime_request_id"], token, owner_token
+                    )
+                if previous_status == "cancel_uncertain":
+                    return self._persist_owned_resume_failure(
+                        row["runtime_request_id"],
+                        token,
+                        owner_token,
+                        expected_status="reconciling",
+                        approval_id=intent["approval_id"],
+                        uncertain_intent_status="cancel_uncertain",
+                        failure_state=RuntimeState.UNCERTAIN,
+                    )
                 self.conn.execute("BEGIN IMMEDIATE")
                 try:
                     changed = self.conn.execute(
@@ -924,14 +1191,47 @@ class OpenJiuwenRuntimeService:
     def _dispatch_owned_cancel(
         self, runtime_request_id: str, resume_intent_token: str, owner_token: str
     ) -> RuntimeReceipt:
+        row = self._request_row(runtime_request_id)
+        cancel_intent = self._cancel_intent(runtime_request_id)
+        if cancel_intent is None:
+            action_hash = canonical_json_sha256(
+                {"runtime_request_id": runtime_request_id, "operation": "cancel"}
+            )
+            cancel_intent = self._ensure_cancel_intent(row, action_hash)
+        cancel_token = cancel_intent["cancel_intent_token"]
+        with self.conn:
+            self.conn.execute(
+                """UPDATE template_runtime_cancel_intents_v1
+                   SET status='dispatched',owner_token=?,owner_lease_expires_at=?,updated_at=?
+                   WHERE cancel_intent_token=? AND status='queued'""",
+                (
+                    owner_token,
+                    self._owner_lease_deadline(),
+                    _utc_now(),
+                    cancel_token,
+                ),
+            )
         try:
             result = self._safe_provider_result(
-                self.provider.cancel(runtime_request_id)
+                self.provider.cancel(runtime_request_id, cancel_token)
             )
+            self._require_cancel_intent_token(result, cancel_token)
             return self._persist_owned_cancel_result(
-                runtime_request_id, resume_intent_token, owner_token, result
+                runtime_request_id,
+                resume_intent_token,
+                owner_token,
+                cancel_token,
+                result,
             )
         except Exception:
+            with self.conn:
+                self.conn.execute(
+                    """UPDATE template_runtime_cancel_intents_v1
+                       SET status='uncertain',owner_token=NULL,
+                           owner_lease_expires_at=NULL,updated_at=?
+                       WHERE cancel_intent_token=? AND owner_token=?""",
+                    (_utc_now(), cancel_token, owner_token),
+                )
             intent = self._resume_intent(runtime_request_id)
             return self._persist_owned_resume_failure(
                 runtime_request_id,
@@ -948,6 +1248,7 @@ class OpenJiuwenRuntimeService:
         runtime_request_id: str,
         resume_intent_token: str,
         owner_token: str,
+        cancel_intent_token: str,
         result: Mapping[str, Any],
     ) -> RuntimeReceipt:
         state = self._runtime_state(result, RuntimeState.CANCELLED)

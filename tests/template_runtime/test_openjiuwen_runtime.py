@@ -27,6 +27,7 @@ class FakeProvider:
         self.resume_calls = 0
         self.reconcile_calls = 0
         self.cancel_calls = 0
+        self.cancel_intent_tokens = []
 
     def start(self, request):
         if self.raw:
@@ -53,11 +54,17 @@ class FakeProvider:
             "resume_intent_token": resume_intent_token,
         }
 
-    def cancel(self, runtime_request_id):
+    def cancel(self, runtime_request_id, cancel_intent_token):
         self.cancel_calls += 1
-        return {"state": "cancelled"}
+        self.cancel_intent_tokens.append(cancel_intent_token)
+        return {
+            "state": "cancelled",
+            "cancel_intent_token": cancel_intent_token,
+        }
 
-    def reconcile(self, runtime_request_id, resume_intent_token=None):
+    def reconcile(
+        self, runtime_request_id, resume_intent_token=None, cancel_intent_token=None
+    ):
         self.reconcile_calls += 1
         result = {
             "state": "completed",
@@ -66,6 +73,8 @@ class FakeProvider:
         if resume_intent_token:
             result["state"] = "running"
             result["resume_intent_token"] = resume_intent_token
+        if cancel_intent_token:
+            result["cancel_intent_token"] = cancel_intent_token
         return result
 
 
@@ -76,10 +85,12 @@ class FailingProvider(FakeProvider):
     def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
         raise RuntimeError("upstream resume failed")
 
-    def cancel(self, runtime_request_id):
+    def cancel(self, runtime_request_id, cancel_intent_token):
         raise RuntimeError("upstream cancel failed")
 
-    def reconcile(self, runtime_request_id, resume_intent_token=None):
+    def reconcile(
+        self, runtime_request_id, resume_intent_token=None, cancel_intent_token=None
+    ):
         raise RuntimeError("upstream reconcile failed")
 
 
@@ -548,11 +559,16 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 self.reconcile_entered = threading.Event()
                 self.release_reconcile = threading.Event()
 
-            def reconcile(self, runtime_request_id, resume_intent_token=None):
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
                 if self.block_reconcile:
                     self.reconcile_entered.set()
                     self.release_reconcile.wait(10)
-                return super().reconcile(runtime_request_id, resume_intent_token)
+                return super().reconcile(
+                    runtime_request_id, resume_intent_token, cancel_intent_token
+                )
 
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "runtime.db"
@@ -611,10 +627,15 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 self.reconcile_entered = threading.Event()
                 self.release_reconcile = threading.Event()
 
-            def reconcile(self, runtime_request_id, resume_intent_token=None):
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
                 self.reconcile_entered.set()
                 self.release_reconcile.wait(10)
-                return super().reconcile(runtime_request_id, resume_intent_token)
+                return super().reconcile(
+                    runtime_request_id, resume_intent_token, cancel_intent_token
+                )
 
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "runtime.db"
@@ -676,13 +697,17 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 self.reconcile_entered = threading.Event()
                 self.release_reconcile = threading.Event()
 
-            def reconcile(self, runtime_request_id, resume_intent_token=None):
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
                 self.reconcile_entered.set()
                 self.release_reconcile.wait(10)
                 self.reconcile_calls += 1
                 return {
                     "state": "cancelled",
                     "resume_intent_token": resume_intent_token,
+                    "cancel_intent_token": cancel_intent_token,
                 }
 
         with tempfile.TemporaryDirectory() as directory:
@@ -848,16 +873,21 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 super().__init__()
                 self.state = "running"
 
-            def cancel(self, runtime_request_id):
-                result = super().cancel(runtime_request_id)
+            def cancel(self, runtime_request_id, cancel_intent_token):
+                result = super().cancel(runtime_request_id, cancel_intent_token)
                 self.state = "cancelled"
                 return result
 
-            def reconcile(self, runtime_request_id, resume_intent_token=None):
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
                 self.reconcile_calls += 1
                 result = {"state": self.state}
                 if resume_intent_token:
                     result["resume_intent_token"] = resume_intent_token
+                if cancel_intent_token:
+                    result["cancel_intent_token"] = cancel_intent_token
                 return result
 
         with tempfile.TemporaryDirectory() as directory:
@@ -900,6 +930,104 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 "cancelled",
             )
             restarted.conn.close()
+
+    def test_uncertain_cancel_reconciles_same_token_without_duplicate_side_effect(self) -> None:
+        class LostResponseProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.cancelled = False
+
+            def cancel(self, runtime_request_id, cancel_intent_token):
+                self.cancel_calls += 1
+                self.cancel_intent_tokens.append(cancel_intent_token)
+                self.cancelled = True
+                raise TimeoutError("cancel accepted but response was lost")
+
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
+                self.reconcile_calls += 1
+                return {
+                    "state": "running" if self.reconcile_calls == 1 else "cancelled",
+                    "cancel_intent_token": cancel_intent_token,
+                }
+
+        provider = LostResponseProvider()
+        service = self.service(provider=provider)
+        service.start(runtime_request("lost-cancel"))
+        cancel_hash = canonical_json_sha256(
+            {
+                "runtime_request_id": "runtime_request_lost-cancel",
+                "operation": "cancel",
+            }
+        )
+        first = service.cancel("runtime_request_lost-cancel", cancel_hash)
+        self.assertEqual(first.state, RuntimeState.UNCERTAIN)
+        intent = service._cancel_intent("runtime_request_lost-cancel")
+        token = intent["cancel_intent_token"]
+        self.assertEqual((intent["status"], provider.cancel_calls), ("uncertain", 1))
+
+        pending = service.reconcile("runtime_request_lost-cancel")
+        self.assertEqual(pending.state, RuntimeState.UNCERTAIN)
+        self.assertEqual(provider.cancel_calls, 1)
+        self.assertEqual(provider.cancel_intent_tokens, [token])
+
+        finalized = service.reconcile("runtime_request_lost-cancel")
+        self.assertEqual(finalized.state, RuntimeState.CANCELLED)
+        self.assertEqual(provider.cancel_calls, 1)
+        self.assertEqual(provider.reconcile_calls, 2)
+        self.assertEqual(
+            service._cancel_intent("runtime_request_lost-cancel")["status"],
+            "finalized",
+        )
+
+    def test_confirmed_missing_cancel_retries_only_the_same_identity(self) -> None:
+        class IdempotentProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.side_effect_tokens = set()
+
+            def cancel(self, runtime_request_id, cancel_intent_token):
+                self.cancel_calls += 1
+                self.cancel_intent_tokens.append(cancel_intent_token)
+                if self.cancel_calls == 1:
+                    raise TimeoutError("cancel was not accepted")
+                self.side_effect_tokens.add(cancel_intent_token)
+                return {
+                    "state": "cancelled",
+                    "cancel_intent_token": cancel_intent_token,
+                }
+
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
+                self.reconcile_calls += 1
+                return {
+                    "state": "uncertain",
+                    "cancel_intent_token": cancel_intent_token,
+                    "cancel_intent_status": "not_found",
+                }
+
+        provider = IdempotentProvider()
+        service = self.service(provider=provider)
+        service.start(runtime_request("missing-cancel"))
+        action_hash = canonical_json_sha256(
+            {
+                "runtime_request_id": "runtime_request_missing-cancel",
+                "operation": "cancel",
+            }
+        )
+        self.assertEqual(
+            service.cancel("runtime_request_missing-cancel", action_hash).state,
+            RuntimeState.UNCERTAIN,
+        )
+        receipt = service.reconcile("runtime_request_missing-cancel")
+        self.assertEqual(receipt.state, RuntimeState.CANCELLED)
+        self.assertEqual(provider.cancel_calls, 2)
+        self.assertEqual(len(set(provider.cancel_intent_tokens)), 1)
+        self.assertEqual(provider.side_effect_tokens, set(provider.cancel_intent_tokens))
 
     def test_approval_wait_and_resume_require_exact_runtime_state(self) -> None:
         service = self.service(provider=FakeProvider())
@@ -1075,10 +1203,13 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
             def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
                 return {"state": "unknown", "cost_usd": float("nan")}
 
-            def cancel(self, runtime_request_id):
+            def cancel(self, runtime_request_id, cancel_intent_token):
                 return {"cost_usd": -1}
 
-            def reconcile(self, runtime_request_id, resume_intent_token=None):
+            def reconcile(
+                self, runtime_request_id, resume_intent_token=None,
+                cancel_intent_token=None,
+            ):
                 return {"state": "completed", "output_ref": "not-typed"}
 
         service = self.service(provider=InvalidControlProvider())

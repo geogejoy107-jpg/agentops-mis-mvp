@@ -59,10 +59,10 @@ class OpenJiuwenGatewayProviderTests(unittest.TestCase):
         mocked_urlopen.return_value.__enter__.return_value = response
         response.read.return_value = b"x" * (1024 * 1024 + 1)
         with self.assertRaises(RuntimeError):
-            provider.cancel("rr_1")
+            provider.cancel("rr_1", "cancel_token_1")
         response.read.return_value = b"[]"
         with self.assertRaises(RuntimeError):
-            provider.cancel("rr_1")
+            provider.cancel("rr_1", "cancel_token_1")
 
     @patch("template_runtime.openjiuwen_provider.urlopen")
     def test_resume_and_reconcile_send_exact_durable_intent_token(self, mocked_urlopen) -> None:
@@ -79,6 +79,20 @@ class OpenJiuwenGatewayProviderTests(unittest.TestCase):
         provider.reconcile("rr_1", "token_1")
         request = mocked_urlopen.call_args.args[0]
         self.assertEqual(json.loads(request.data), {"resume_intent_token": "token_1"})
+        provider.cancel("rr_1", "cancel_token_1")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(
+            json.loads(request.data), {"cancel_intent_token": "cancel_token_1"}
+        )
+        provider.reconcile("rr_1", "token_1", "cancel_token_1")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(
+            json.loads(request.data),
+            {
+                "resume_intent_token": "token_1",
+                "cancel_intent_token": "cancel_token_1",
+            },
+        )
 
 
 if __name__ == "__main__":

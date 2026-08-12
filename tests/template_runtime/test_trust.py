@@ -143,6 +143,53 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 build_core_receipt_verifier()
 
+    def test_exact_verifier_rejects_arbitrary_unsafe_path_and_store_replacement(self) -> None:
+        unsafe = self.root / "unsafe.json"
+        unsafe.write_bytes(self.store.read_bytes())
+        unsafe.chmod(0o622)
+        with self.assertRaises(ValueError):
+            TrustedCoreReceiptVerifier(unsafe)
+
+        verifier = TrustedCoreReceiptVerifier(self.store)
+        replacement = self.root / "replacement.json"
+        replacement.write_bytes(self.store.read_bytes())
+        replacement.chmod(0o600)
+        self.store.unlink()
+        replacement.rename(self.store)
+        with self.assertRaises(ValueError):
+            verifier.verify(
+                self.payload,
+                self.proof,
+                purpose="core.prepared_action.consume",
+                expected_bindings={"action_id": "pa_1"},
+            )
+
+    def test_factory_verifier_instance_cannot_be_mutated_after_construction(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(self.store)},
+            clear=False,
+        ):
+            verifier = build_core_receipt_verifier()
+        for attribute, value in (
+            ("verify", lambda *args, **kwargs: {"verified": True}),
+            ("path", self.root / "caller.json"),
+            ("openssl", "/tmp/caller-openssl"),
+            ("extra_verifier", object()),
+        ):
+            with self.subTest(attribute=attribute), self.assertRaises(
+                (AttributeError, TypeError)
+            ):
+                setattr(verifier, attribute, value)
+        self.assertTrue(
+            verifier.verify(
+                self.payload,
+                self.proof,
+                purpose="core.prepared_action.consume",
+                expected_bindings={"action_id": "pa_1"},
+            )["verified"]
+        )
+
     def test_malformed_store_fails_without_secret_material(self) -> None:
         self.store.write_text("not-json", encoding="utf-8")
         with self.assertRaises(json.JSONDecodeError):

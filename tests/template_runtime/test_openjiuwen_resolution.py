@@ -7,25 +7,32 @@ from urllib.parse import urlparse
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CANDIDATE = ROOT / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json"
+CANDIDATE = ROOT / "template_runtime/openjiuwen-resolution-lock-matrix-v1.json"
 
 
 class OpenJiuwenResolutionCandidateTests(unittest.TestCase):
-    def test_platform_scoped_candidate_is_complete_and_noncanonical(self) -> None:
+    def test_target_lock_matrix_is_complete_installable_and_noncanonical(self) -> None:
         candidate = json.loads(CANDIDATE.read_text(encoding="utf-8"))
         self.assertFalse(candidate["canonical"])
-        self.assertFalse(candidate["installable_lock"])
-        self.assertEqual(candidate["package_count"], 148)
-        self.assertIn("not_a_linux_or_production_lock", candidate["limitations"])
-        identities = set()
-        for package in candidate["packages"]:
-            identity = (package["name"].lower(), package["version"])
-            self.assertNotIn(identity, identities)
-            identities.add(identity)
-            self.assertEqual(len(package["sha256"]), 64)
-            int(package["sha256"], 16)
-            self.assertEqual(urlparse(package["url"]).scheme, "https")
-        openjiuwen = next(package for package in candidate["packages"] if package["name"].lower() == "openjiuwen")
+        self.assertTrue(candidate["installable_lock"])
+        self.assertEqual(candidate["target_count"], 6)
+        self.assertEqual(candidate["supported_runtime_python"], ["3.11", "3.12", "3.13"])
+        self.assertIn("3.14", candidate["unsupported_runtime_python"])
+        for target in candidate["targets"]:
+            self.assertEqual(target["package_count"], 148)
+            identities = set()
+            for package in target["packages"]:
+                identity = (package["name"].lower(), package["version"])
+                self.assertNotIn(identity, identities)
+                identities.add(identity)
+                self.assertEqual(len(package["sha256"]), 64)
+                int(package["sha256"], 16)
+                self.assertEqual(urlparse(package["url"]).scheme, "https")
+        openjiuwen = next(
+            package
+            for package in candidate["targets"][0]["packages"]
+            if package["name"].lower() == "openjiuwen"
+        )
         lock = json.loads((ROOT / "template_runtime/openjiuwen-lock-v1.json").read_text(encoding="utf-8"))
         self.assertEqual(openjiuwen["version"], lock["version"])
         self.assertEqual(openjiuwen["sha256"], lock["wheel"]["sha256"])

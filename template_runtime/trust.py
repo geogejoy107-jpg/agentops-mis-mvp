@@ -8,22 +8,31 @@ import os
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
 from .contracts import canonical_json_sha256
 
 
+def _validated_operator_file(path: Path) -> tuple[Path, tuple[int, int, int]]:
+    if not path.is_absolute() or path.is_symlink() or not path.is_file():
+        raise ValueError("operator file must be an absolute regular non-symlink")
+    resolved = path.resolve(strict=True)
+    stat = resolved.stat()
+    if stat.st_uid != os.geteuid() or stat.st_mode & 0o022:
+        raise ValueError("operator file must be process-owned and not group/world writable")
+    return resolved, (stat.st_dev, stat.st_ino, stat.st_uid)
+
+
 def _trusted_store_path(environment_key: str) -> Path | None:
     raw = str(os.environ.get(environment_key) or "").strip()
     if not raw:
         return None
-    path = Path(raw)
-    if not path.is_absolute() or path.is_symlink() or not path.is_file():
+    try:
+        return _validated_operator_file(Path(raw))[0]
+    except (OSError, ValueError):
         return None
-    if path.stat().st_mode & 0o022:
-        return None
-    return path.resolve()
 
 
 def _openssl_path() -> str:
@@ -91,12 +100,28 @@ class TrustedManifestVerifier:
                 "receipt_hash": canonical_json_sha256({**receipt, "receipt_id": receipt_id})}
 
 
+@dataclass(frozen=True, slots=True, init=False)
 class TrustedCoreReceiptVerifier:
     """Verify Core-issued receipts using public keys only and exact bindings."""
 
-    def __init__(self, trust_store_path: Path, *, openssl: str | None = None) -> None:
-        self.path = trust_store_path.resolve()
-        self.openssl = openssl or _openssl_path()
+    _path: Path
+    _openssl: str
+    _store_identity: tuple[int, int, int]
+
+    def __init__(self, trust_store_path: Path) -> None:
+        path, identity = _validated_operator_file(trust_store_path)
+        openssl = str(Path(_openssl_path()).resolve(strict=True))
+        object.__setattr__(self, "_path", path)
+        object.__setattr__(self, "_openssl", openssl)
+        object.__setattr__(self, "_store_identity", identity)
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    @property
+    def openssl(self) -> str:
+        return self._openssl
 
     @classmethod
     def from_environment(cls) -> "TrustedCoreReceiptVerifier | None":
@@ -111,13 +136,20 @@ class TrustedCoreReceiptVerifier:
         purpose: str,
         expected_bindings: Mapping[str, Any],
     ) -> Mapping[str, Any]:
+        if type(self) is not TrustedCoreReceiptVerifier:
+            raise ValueError("Core verifier must be the exact production class")
+        path, identity = _validated_operator_file(self._path)
+        if path != self._path or identity != self._store_identity:
+            raise ValueError("Core receipt trust store identity changed")
+        if str(Path(self._openssl).resolve(strict=True)) != self._openssl:
+            raise ValueError("Core verifier executable identity changed")
         if not re.fullmatch(r"[a-z][a-z0-9_.-]{2,127}", purpose):
             raise ValueError("receipt purpose is invalid")
         if any(payload.get(key) != value for key, value in expected_bindings.items()):
             raise ValueError("receipt payload does not match expected authority bindings")
         if proof.get("purpose") != purpose or proof.get("algorithm") != "ed25519":
             raise ValueError("receipt proof has the wrong purpose or algorithm")
-        store = json.loads(self.path.read_bytes())
+        store = json.loads(self._path.read_bytes())
         keys = store.get("keys") if isinstance(store, Mapping) else None
         key_id = str(proof.get("key_id") or "")
         key = keys.get(key_id) if isinstance(keys, Mapping) else None
@@ -155,7 +187,7 @@ class TrustedCoreReceiptVerifier:
             signature_path.write_bytes(signature_bytes)
             completed = subprocess.run(
                 [
-                    self.openssl,
+                    self._openssl,
                     "pkeyutl",
                     "-verify",
                     "-pubin",

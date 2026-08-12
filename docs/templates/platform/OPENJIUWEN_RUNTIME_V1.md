@@ -46,10 +46,13 @@ presence of Runner, TeamRunner, WorkflowAgent, multi-agent team and workflow
 modules without importing or executing third-party code. This structural check
 does not replace dependency-closure locking or real provider acceptance.
 
-An online pip dry-run on CPython 3.11/Darwin arm64 resolved 148 artifacts, all
-with SHA-256 distribution hashes. The deterministic reduced result lives in
-`template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json`.
-It is deliberately marked `canonical=false` and `installable_lock=false`: it
-does not cover Linux, Python 3.12/3.13, an isolated installation/import, or a
-real configured Agent/Swarm provider. Regenerate it from the original pip JSON
-report with `scripts/generate_openjiuwen_resolution_candidate.py`.
+Online pip target resolution produced six independent 148-package closures,
+each with exact distribution URL and SHA-256: CPython 3.11/3.12/3.13 on Darwin
+arm64 and Linux x86_64 with glibc 2.28 or newer. The deterministic matrix lives
+in `template_runtime/openjiuwen-resolution-lock-matrix-v1.json`; regenerate it
+from the six pip reports with
+`scripts/generate_openjiuwen_resolution_candidate.py`. Python 3.14 remains an
+explicit fail-closed host boundary because the frozen upstream wheel declares
+`Requires-Python: >=3.11,<3.14`. Darwin isolated install/import evidence is
+local; Linux installation readback remains a required Linux CI gate. A real
+configured Agent/Swarm provider receipt remains external.

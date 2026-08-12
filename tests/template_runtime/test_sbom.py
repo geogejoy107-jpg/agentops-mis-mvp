@@ -21,14 +21,20 @@ class TemplateSBOMTests(unittest.TestCase):
                 cwd=ROOT, check=True, capture_output=True, text=True,
             )
             try:
-                generator = Path("scripts/generate_template_sbom.py")
-                (tree / generator).write_bytes((ROOT / generator).read_bytes())
+                exact_inputs = (
+                    Path("scripts/generate_template_sbom.py"),
+                    Path("template_runtime/openjiuwen-resolution-lock-matrix-v1.json"),
+                )
+                for path in exact_inputs:
+                    (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                    (tree / path).write_bytes((ROOT / path).read_bytes())
                 dirty = subprocess.run(
-                    ["git", "diff", "--quiet", "--", str(generator)], cwd=tree,
-                ).returncode
+                    ["git", "status", "--porcelain", "--", *map(str, exact_inputs)],
+                    cwd=tree, check=True, capture_output=True, text=True,
+                ).stdout
                 if dirty:
                     subprocess.run(
-                        ["git", "add", str(generator)], cwd=tree, check=True,
+                        ["git", "add", *map(str, exact_inputs)], cwd=tree, check=True,
                     )
                     subprocess.run(
                         [
@@ -70,24 +76,23 @@ class TemplateSBOMTests(unittest.TestCase):
             (ROOT / "ui/start-building-app/package-lock.json").read_text()
         )
         resolution = json.loads(
-            (ROOT / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json").read_text()
+            (ROOT / "template_runtime/openjiuwen-resolution-lock-matrix-v1.json").read_text()
         )
         expected = (
             len([path for path in lock["packages"] if path])
             + 1
-            + resolution["package_count"]
+            + sum(target["package_count"] for target in resolution["targets"])
         )
         self.assertEqual(len(data["components"]), expected)
         self.assertEqual(data["bomFormat"], "CycloneDX")
         refs = [item["bom-ref"] for item in data["components"]]
         self.assertEqual(len(refs), len(set(refs)))
-        self.assertIn("pkg:pypi/openjiuwen@0.1.16", refs)
-        python_refs = [ref for ref in refs if ref.startswith("pkg:pypi/")]
-        self.assertEqual(len(python_refs), resolution["package_count"] + 1)
-        upstream = next(
+        python_components = [
             item for item in data["components"]
-            if item["bom-ref"] == "pkg:pypi/openjiuwen@0.1.16"
-        )
+            if item["bom-ref"].startswith("urn:agentops:pypi:")
+        ]
+        self.assertEqual(len(python_components), 6 * 148)
+        upstream = next(item for item in python_components if item["name"] == "openjiuwen")
         properties = {item["name"]: item["value"] for item in upstream["properties"]}
         self.assertEqual(
             properties["agentops.source_tag_object"],
@@ -126,7 +131,7 @@ class TemplateSBOMTests(unittest.TestCase):
             properties = {
                 item["name"]: item["value"] for item in data["properties"]
             }
-            self.assertIn("darwin_arm64_python_311_only", properties[
+            self.assertIn("linux_targets_require_glibc_2_28_or_newer", properties[
                 "agentops.python_resolution_limitations"
             ])
 
@@ -152,7 +157,7 @@ class TemplateSBOMTests(unittest.TestCase):
         with self.exact_generator_tree() as (tree, commit):
             resolution = (
                 tree
-                / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json"
+                / "template_runtime/openjiuwen-resolution-lock-matrix-v1.json"
             )
             resolution.write_bytes(resolution.read_bytes() + b"\n")
             completed = subprocess.run(

@@ -16,9 +16,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 LOCKFILE = ROOT / "ui/start-building-app/package-lock.json"
 OPENJIUWEN_LOCK = ROOT / "template_runtime/openjiuwen-lock-v1.json"
-OPENJIUWEN_RESOLUTION = (
-    ROOT / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json"
-)
+OPENJIUWEN_RESOLUTION = ROOT / "template_runtime/openjiuwen-resolution-lock-matrix-v1.json"
 DEFAULT_OUTPUT = ROOT / "docs/templates/platform/SBOM_CANDIDATE_V1.json"
 SOURCE_COMMIT_SENTINEL = "generated-at-exact-candidate-commit"
 
@@ -108,7 +106,9 @@ def exact_source_inputs(source_commit: str) -> tuple[dict, dict, dict]:
     return tuple(values)  # type: ignore[return-value]
 
 
-def python_component(value: dict, *, upstream: dict, resolution: dict) -> dict:
+def python_component(
+    value: dict, *, upstream: dict, resolution: dict, target: dict
+) -> dict:
     name = str(value.get("name") or "")
     version = str(value.get("version") or "")
     digest = str(value.get("sha256") or "")
@@ -123,7 +123,10 @@ def python_component(value: dict, *, upstream: dict, resolution: dict) -> dict:
     normalized = name.lower().replace("_", "-")
     component = {
         "type": "library",
-        "bom-ref": f"pkg:pypi/{normalized}@{version}",
+        "bom-ref": "urn:agentops:pypi:"
+        + hashlib.sha256(
+            f"{target['target_id']}\0{normalized}\0{version}\0{url}".encode()
+        ).hexdigest(),
         "name": name,
         "version": version,
         "purl": f"pkg:pypi/{quote(normalized, safe='-._~')}@{version}",
@@ -131,10 +134,12 @@ def python_component(value: dict, *, upstream: dict, resolution: dict) -> dict:
         "scope": "optional",
         "externalReferences": [{"type": "distribution", "url": url}],
         "properties": [
-            {"name": "agentops.python_resolution_candidate", "value": resolution["contract_version"]},
+            {"name": "agentops.python_resolution_lock", "value": resolution["contract_version"]},
             {"name": "agentops.requested", "value": str(bool(value.get("requested"))).lower()},
-            {"name": "agentops.installable_lock", "value": "false"},
-            {"name": "agentops.platform_candidate", "value": "darwin-arm64-cpython-3.11"},
+            {"name": "agentops.installable_lock", "value": "true"},
+            {"name": "agentops.target_id", "value": target["target_id"]},
+            {"name": "agentops.python", "value": target["python"]},
+            {"name": "agentops.platform_tags", "value": ",".join(target["platform_tags"])},
         ],
     }
     if normalized == "openjiuwen":
@@ -147,7 +152,7 @@ def python_component(value: dict, *, upstream: dict, resolution: dict) -> dict:
             {"name": "agentops.source_tag", "value": upstream["source"]["tag"]},
             {"name": "agentops.source_tag_object", "value": upstream["source"]["tag_object"]},
             {"name": "agentops.source_commit", "value": upstream["source"]["commit"]},
-            {"name": "agentops.python", "value": upstream["python"]},
+            {"name": "agentops.upstream_python", "value": upstream["python"]},
         ])
     return component
 
@@ -171,8 +176,8 @@ def main() -> int:
         resolution = json.loads(OPENJIUWEN_RESOLUTION.read_text(encoding="utf-8"))
     if (
         resolution.get("canonical") is not False
-        or resolution.get("installable_lock") is not False
-        or int(resolution.get("package_count", -1)) != len(resolution.get("packages", ()))
+        or resolution.get("installable_lock") is not True
+        or int(resolution.get("target_count", -1)) != len(resolution.get("targets", ()))
     ):
         raise ValueError("openJiuwen platform resolution candidate boundary is invalid")
     components = [
@@ -186,8 +191,11 @@ def main() -> int:
         },
     ]
     python = [
-        python_component(item, upstream=upstream, resolution=resolution)
-        for item in resolution["packages"]
+        python_component(
+            item, upstream=upstream, resolution=resolution, target=target
+        )
+        for target in resolution["targets"]
+        for item in target["packages"]
     ]
     python.sort(key=lambda item: item["bom-ref"])
     if len({item["bom-ref"] for item in python}) != len(python):
@@ -245,7 +253,7 @@ def main() -> int:
             {"name": "agentops.component_count", "value": str(len(components))},
             {
                 "name": "agentops.candidate_note",
-                "value": "Exact source object; Python closure remains a non-installable Darwin arm64 CPython 3.11 platform candidate.",
+                "value": "Exact source object; Python closure is hash-locked per supported runtime target.",
             },
             {
                 "name": "agentops.python_resolution_limitations",
