@@ -92,6 +92,8 @@ class DeterministicBacktester:
             or risk_limit.project_id != protocol.project_id
         ):
             raise QuantContractError("proposal and risk policy must share protocol scope")
+        if not approved_proposal.decision_weights:
+            raise QuantContractError("Risk Officer approval requires per-decision weights")
         approved_weights = {item.symbol: item.target_weight for item in approved_proposal.positions}
         if any(weight > risk_limit.max_position_weight + 1e-12 for weight in approved_weights.values()):
             raise QuantContractError("approved proposal violates position limit")
@@ -122,6 +124,7 @@ class DeterministicBacktester:
         trades: list[RawTrade] = []
         total_turnover = 0.0
         total_cost = 0.0
+        executed_decision_dates: set[str] = set()
         # Daily-close convention: selection and weights are recomputed at every
         # decision using only bars available by that decision. The approved
         # proposal governs the selection/weighting/risk policy, never a future
@@ -151,22 +154,32 @@ class DeterministicBacktester:
                         f"{protocol.seed}:{decision_date}:{symbol}".encode("utf-8")
                     ).hexdigest()
                     scored.append((score, tie_break, symbol))
-                selected = tuple(
-                    item[2]
-                    for item in sorted(scored, reverse=True)[: protocol.top_n]
-                )
-                if len(selected) != protocol.top_n:
-                    raise QuantContractError("decision date has insufficient eligible assets")
-                selected_weight = (1.0 - approved_proposal.cash_weight) / len(selected)
+                ranked_eligible = tuple(item[2] for item in sorted(scored, reverse=True))
+                decision_weights = approved_proposal.decision_weights.get(decision_date)
+                if decision_weights is None:
+                    raise QuantContractError("Risk Officer approval is missing a decision date")
+                selected = tuple(decision_weights)
+                executed_decision_dates.add(decision_date)
+                if (
+                    len(selected) != protocol.top_n
+                    or set(selected) - set(ranked_eligible)
+                    or set(selected) != set(ranked_eligible[:protocol.top_n])
+                ):
+                    raise QuantContractError(
+                        "decision date cannot execute the exact Risk Officer-approved symbols"
+                    )
                 target = {
-                    symbol: selected_weight if symbol in selected else 0.0
+                    symbol: decision_weights.get(symbol, 0.0)
                     for symbol in symbols
                 }
-                if selected_weight > risk_limit.max_position_weight + 1e-12:
+                if any(
+                    weight > risk_limit.max_position_weight + 1e-12
+                    for weight in target.values()
+                ):
                     raise QuantContractError("decision-date portfolio violates position limit")
                 sector_weights: dict[str, float] = defaultdict(float)
                 for symbol in selected:
-                    sector_weights[by_date[decision_date][symbol].sector] += selected_weight
+                    sector_weights[by_date[decision_date][symbol].sector] += target[symbol]
                 if any(value > risk_limit.max_sector_weight + 1e-12 for value in sector_weights.values()):
                     raise QuantContractError("decision-date portfolio violates sector limit")
                 turnover = 0.5 * sum(abs(target[symbol] - current_weights[symbol]) for symbol in symbols)
@@ -238,6 +251,8 @@ class DeterministicBacktester:
                 / denominator
                 for symbol in symbols
             }
+        if set(approved_proposal.decision_weights) != executed_decision_dates:
+            raise QuantContractError("Risk Officer approval contains unexpected decision dates")
         if not daily_returns or not oos_returns:
             raise QuantContractError("backtest requires non-empty full and out-of-sample windows")
         volatility = statistics.pstdev(daily_returns) * math.sqrt(protocol.annualization)

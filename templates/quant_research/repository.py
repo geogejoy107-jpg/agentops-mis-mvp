@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -236,23 +237,34 @@ class QuantRepository:
         self, domain_type: str, record_id: str, workspace_id: str, project_id: str
     ) -> Mapping[str, Any] | None:
         row = self.connection.execute(
-            """SELECT payload_json FROM quant_research_records
+            """SELECT payload_json,payload_hash FROM quant_research_records
                WHERE domain_type=? AND record_id=? AND workspace_id=? AND project_id=?
                  AND archived_at IS NULL""",
             (domain_type, record_id, workspace_id, project_id),
         ).fetchone()
-        return json.loads(row["payload_json"]) if row else None
+        if row is None:
+            return None
+        payload = json.loads(row["payload_json"])
+        if canonical_sha256(payload) != row["payload_hash"]:
+            raise QuantContractError("immutable domain record payload hash mismatch")
+        return payload
 
     def list(
         self, domain_type: str, workspace_id: str, project_id: str
     ) -> tuple[Mapping[str, Any], ...]:
         rows = self.connection.execute(
-            """SELECT payload_json FROM quant_research_records
+            """SELECT payload_json,payload_hash FROM quant_research_records
                WHERE domain_type=? AND workspace_id=? AND project_id=? AND archived_at IS NULL
                ORDER BY created_at, record_id""",
             (domain_type, workspace_id, project_id),
         ).fetchall()
-        return tuple(json.loads(row["payload_json"]) for row in rows)
+        records = []
+        for row in rows:
+            payload = json.loads(row["payload_json"])
+            if canonical_sha256(payload) != row["payload_hash"]:
+                raise QuantContractError("immutable domain record payload hash mismatch")
+            records.append(payload)
+        return tuple(records)
 
     def archive(
         self, domain_type: str, record_id: str, workspace_id: str, project_id: str
@@ -454,6 +466,8 @@ class QuantTemplateMigrationAdapter:
         self.backup_dir = backup_dir
         self.receipt_issuer = receipt_issuer
         self.authorize_command = authorize_command
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        self._recover_pending_restores()
 
     def _put_operation(
         self, operation_id: str, workspace_id: str, kind: str, payload: Mapping[str, Any]
@@ -539,16 +553,18 @@ class QuantTemplateMigrationAdapter:
     def apply_once(
         self, command: LifecycleCommand, migration_ids: Sequence[str]
     ) -> Mapping[str, Any]:
-        self._validate_command(command)
+        self._validate_command(command, {"install", "upgrade"})
         if tuple(migration_ids) != (self.MIGRATION_ID,):
             raise QuantContractError("unexpected Quant migration ids")
         transaction_id = f"quant-migration:{canonical_sha256((command.workspace_id, command.idempotency_key))[:24]}"
         prior = self._get_operation(transaction_id, command.workspace_id, "transaction")
         if prior is not None:
-            if prior["command"]["action_hash"] != command.action_hash:
+            if prior["command"] != asdict(command):
                 raise QuantContractError("migration idempotency conflict")
             return {"transaction_id": transaction_id, "readback_hash": prior["readback_hash"], "idempotent": True}
-        self._authorize(command, consume=True)
+        self._authorize(
+            command, consume=True, migration_ids=tuple(migration_ids)
+        )
         migration = self.repository.migrate()
         readback = self.readback(
             InstallationIdentity(command.workspace_id, command.template_id), migration_ids
@@ -593,20 +609,21 @@ class QuantTemplateMigrationAdapter:
         return {**payload, "readback_hash": canonical_sha256(payload)}
 
     def rollback(self, command: LifecycleCommand, backup_receipt_id: str) -> Mapping[str, Any]:
+        self._validate_command(command, {"rollback"})
         return self._restore(command, backup_receipt_id, "rollback")
 
     def restore(self, command: LifecycleCommand, backup_receipt_id: str) -> Mapping[str, Any]:
+        self._validate_command(command, {"restore"})
         return self._restore(command, backup_receipt_id, "restore")
 
     def _restore(
         self, command: LifecycleCommand, backup_receipt_id: str, operation: str
     ) -> Mapping[str, Any]:
-        self._validate_command(command)
         operation_id = f"quant-{operation}:{canonical_sha256((command.workspace_id, command.idempotency_key, backup_receipt_id))[:24]}"
         prior = self._get_operation(operation_id, command.workspace_id, "transaction")
         if prior is not None:
             if (
-                prior.get("command", {}).get("action_hash") != command.action_hash
+                prior.get("command") != asdict(command)
                 or prior.get("backup_receipt_id") != backup_receipt_id
             ):
                 raise QuantContractError("migration restore idempotency conflict")
@@ -615,7 +632,9 @@ class QuantTemplateMigrationAdapter:
                 "readback_ok": True, "idempotent": True,
                 "readback_hash": prior["readback_hash"],
             }
-        self._authorize(command, consume=True)
+        self._authorize(
+            command, consume=True, backup_receipt_id=backup_receipt_id
+        )
         backup = self._get_operation(backup_receipt_id, command.workspace_id, "backup")
         if backup is None:
             raise QuantContractError("unknown Quant backup receipt")
@@ -627,9 +646,38 @@ class QuantTemplateMigrationAdapter:
                 "SELECT * FROM quant_research_migration_operations"
             ).fetchall()
         )
-        migration = self.repository.restore_verified_backup(path, str(backup["sha256"]))
+        journal = {
+            "schema_version": "quant-restore-journal/v1",
+            "operation_id": operation_id,
+            "operation": operation,
+            "command": asdict(command),
+            "backup_receipt_id": backup_receipt_id,
+            "backup_path": str(path),
+            "backup_sha256": str(backup["sha256"]),
+            "preserved_operations": preserved_operations,
+        }
+        self._write_restore_journal(journal)
+        return self._finish_restore_from_journal(journal, recovering=False)
+
+    def _finish_restore_from_journal(
+        self, journal: Mapping[str, Any], *, recovering: bool
+    ) -> Mapping[str, Any]:
+        command = LifecycleCommand(**dict(journal["command"]))
+        operation = str(journal["operation"])
+        self._validate_command(command, {operation})
+        path = Path(str(journal["backup_path"])).resolve()
+        if self.backup_dir.resolve() not in path.parents:
+            raise QuantContractError("restore journal escaped the approved backup directory")
+        if recovering:
+            self._authorize(
+                command, consume=False,
+                backup_receipt_id=str(journal["backup_receipt_id"]),
+            )
+        migration = self.repository.restore_verified_backup(
+            path, str(journal["backup_sha256"])
+        )
         with self.repository.connection:
-            for row in preserved_operations:
+            for row in journal["preserved_operations"]:
                 self.repository.connection.execute(
                     """INSERT OR IGNORE INTO quant_research_migration_operations
                        (operation_id,workspace_id,kind,payload_json,payload_hash,created_at)
@@ -639,41 +687,115 @@ class QuantTemplateMigrationAdapter:
                         "payload_hash", "created_at",
                     )),
                 )
+            readback = self.readback(
+                InstallationIdentity(command.workspace_id, command.template_id),
+                (self.MIGRATION_ID,),
+            )
             payload = {
-                "command": asdict(command), "backup_receipt_id": backup_receipt_id,
-                "backup_sha256": backup["sha256"], "operation": operation,
-                "readback_hash": migration.readback_hash,
+                "command": asdict(command),
+                "backup_receipt_id": journal["backup_receipt_id"],
+                "backup_sha256": journal["backup_sha256"],
+                "operation": operation,
+                "readback_hash": readback["readback_hash"],
             }
             self.repository.connection.execute(
                 """INSERT OR IGNORE INTO quant_research_migration_operations
                    (operation_id,workspace_id,kind,payload_json,payload_hash,created_at)
                    VALUES(?,?,?,?,?,?)""",
-                (operation_id, command.workspace_id, "transaction", canonical_json(payload),
+                (journal["operation_id"], command.workspace_id, "transaction", canonical_json(payload),
                  canonical_sha256(payload), utc_now()),
             )
+            stored = self.repository.connection.execute(
+                """SELECT payload_hash FROM quant_research_migration_operations
+                   WHERE operation_id=? AND workspace_id=? AND kind='transaction'""",
+                (journal["operation_id"], command.workspace_id),
+            ).fetchone()
+            if stored is None or stored["payload_hash"] != canonical_sha256(payload):
+                raise QuantContractError("restore transaction idempotency conflict")
+        self._delete_restore_journal(str(journal["operation_id"]))
         return {
             "operation": operation,
-            "backup_receipt_id": backup_receipt_id,
+            "backup_receipt_id": journal["backup_receipt_id"],
             "readback_ok": self.repository.current_schema_version() == SCHEMA_VERSION,
             **asdict(migration),
+            "readback_hash": readback["readback_hash"],
         }
 
-    def _authorize(self, command: LifecycleCommand, *, consume: bool) -> None:
+    def _journal_path(self, operation_id: str) -> Path:
+        return self.backup_dir / f".quant-restore-{canonical_sha256(operation_id)}.json"
+
+    def _write_restore_journal(self, journal: Mapping[str, Any]) -> None:
+        path = self._journal_path(str(journal["operation_id"]))
+        if path.exists():
+            if dict(self._read_restore_journal(path)) != dict(journal):
+                raise QuantContractError("restore journal idempotency conflict")
+            return
+        envelope = {"journal": dict(journal), "journal_hash": canonical_sha256(journal)}
+        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(canonical_json(envelope))
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            directory = os.open(self.backup_dir, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+    def _read_restore_journal(self, path: Path) -> Mapping[str, Any]:
+        if path.is_symlink() or not path.is_file():
+            raise QuantContractError("restore journal must be a regular non-symlink file")
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        journal = envelope.get("journal")
+        if not isinstance(journal, Mapping) or envelope.get("journal_hash") != canonical_sha256(journal):
+            raise QuantContractError("restore journal hash mismatch")
+        if path != self._journal_path(str(journal.get("operation_id"))):
+            raise QuantContractError("restore journal identity mismatch")
+        return journal
+
+    def _recover_pending_restores(self) -> None:
+        for path in sorted(self.backup_dir.glob(".quant-restore-*.json")):
+            self._finish_restore_from_journal(
+                self._read_restore_journal(path), recovering=True
+            )
+
+    def _delete_restore_journal(self, operation_id: str) -> None:
+        path = self._journal_path(operation_id)
+        path.unlink(missing_ok=True)
+        directory = os.open(self.backup_dir, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+    def _authorize(
+        self, command: LifecycleCommand, *, consume: bool, **exact_binding: Any
+    ) -> None:
         result = self.authorize_command(
             workspace_id=command.workspace_id, template_id=command.template_id,
             operation=command.operation, actor_id=command.actor_id,
+            target_version=command.target_version,
             prepared_action_id=command.correlation_id,
             approval_id=command.approval_id, action_hash=command.action_hash,
             idempotency_key=command.idempotency_key, consume=consume,
+            **exact_binding,
         )
         expected = {
             "verified": True, "workspace_id": command.workspace_id,
             "template_id": command.template_id, "operation": command.operation,
             "actor_id": command.actor_id,
+            "target_version": command.target_version,
             "prepared_action_id": command.correlation_id,
             "approval_id": command.approval_id, "action_hash": command.action_hash,
             "prepared_action_status": "approved", "approval_status": "approved",
             "consume_once": consume,
+            **exact_binding,
         }
         if not isinstance(result, Mapping) or any(result.get(k) != v for k, v in expected.items()):
             raise QuantContractError("Core migration PreparedAction/Approval readback failed")
@@ -699,8 +821,10 @@ class QuantTemplateMigrationAdapter:
             raise QuantContractError("Core lifecycle receipt issuer returned wrong type")
         if (
             receipt.transaction_id != transaction_id
+            or receipt.operation != command.operation
             or receipt.readback_hash != readback_hash
             or receipt.action_hash != command.action_hash
+            or receipt.idempotency_key != command.idempotency_key
             or receipt.workspace_id != command.workspace_id
             or receipt.template_id != "quant_research"
             or receipt.approval_id != command.approval_id
@@ -712,9 +836,12 @@ class QuantTemplateMigrationAdapter:
         return receipt
 
     @staticmethod
-    def _validate_command(command: LifecycleCommand) -> None:
+    def _validate_command(
+        command: LifecycleCommand, expected_operations: set[str]
+    ) -> None:
         if (
             command.template_id != "quant_research"
+            or command.operation not in expected_operations
             or not re.fullmatch(r"[0-9a-f]{64}", command.action_hash)
             or not command.approval_id
             or not command.correlation_id.startswith("prepared_action:")

@@ -182,6 +182,7 @@ class MarketDataSnapshot:
     cutoff: str
     source_mode: str
     source_version: str
+    dataset_id: str
     request_hash: str
     content_hash: str
     row_count: int
@@ -190,6 +191,7 @@ class MarketDataSnapshot:
     quality_report_hash: str
     artifact_id: str
     created_at: str
+    runtime_output_hashes: Mapping[str, str] = field(default_factory=dict)
     official_verification_receipt_id: str | None = None
     official_verification_receipt_hash: str | None = None
     official_data_binding_hash: str | None = None
@@ -200,6 +202,18 @@ class MarketDataSnapshot:
         if self.row_count != len(self.bars) or self.row_count <= 0:
             raise QuantContractError("snapshot row_count must match non-empty bars")
         require_id(self.artifact_id, "artifact_id")
+        for output_hash in self.runtime_output_hashes.values():
+            require_sha256(output_hash, "runtime_output_hash")
+        expected_content_hash = canonical_sha256({
+            "schema_version": "quant-market-snapshot/v1",
+            "dataset_id": self.dataset_id,
+            "cutoff": self.cutoff,
+            "source_version": self.source_version,
+            "bars": self.bars,
+            "runtime_output_hashes": dict(self.runtime_output_hashes),
+        })
+        if self.content_hash != expected_content_hash:
+            raise QuantContractError("snapshot content hash does not match persisted body")
         official_values = (
             self.official_verification_receipt_id,
             self.official_verification_receipt_hash,
@@ -294,6 +308,7 @@ class PortfolioProposal:
     expected_turnover: float
     risk_budget: float
     policy_hash: str
+    decision_weights: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     risk_evaluation_id: str | None = None
 
     def __post_init__(self) -> None:
@@ -302,6 +317,21 @@ class PortfolioProposal:
             raise QuantContractError("position and cash weights must sum to one")
         for field_name in ("cash_weight", "expected_turnover", "risk_budget"):
             require_finite(getattr(self, field_name), field_name)
+        for decision_date, weights in self.decision_weights.items():
+            try:
+                datetime.fromisoformat(decision_date)
+            except ValueError as exc:
+                raise QuantContractError("decision weight date is invalid") from exc
+            if not weights:
+                raise QuantContractError("decision weights cannot be empty")
+            for symbol, weight in weights.items():
+                if not symbol:
+                    raise QuantContractError("decision weight symbol is required")
+                require_finite(weight, "decision_weight")
+                if not 0 <= weight <= 1:
+                    raise QuantContractError("decision weight must be between zero and one")
+            if abs(sum(weights.values()) + self.cash_weight - 1.0) > 1e-9:
+                raise QuantContractError("decision weights and cash must sum to one")
         require_sha256(self.policy_hash, "policy_hash")
 
 

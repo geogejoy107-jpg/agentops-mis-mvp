@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import hashlib
+import json
 import tempfile
 import threading
 from dataclasses import replace
@@ -226,6 +227,51 @@ class ServiceTests(unittest.TestCase):
                 repository=repository, evidence=evidence, runtime=make_runtime(),
                 governance=WrongRuntimeModel(), memory=make_memory(),
             ).run(request=request, provider=make_provider())
+
+    def test_persisted_snapshot_tamper_fails_storage_and_content_hashes(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        request = make_request(workflow_id="qwf_snapshot_body_tamper")
+        service = QuantResearchService(
+            repository=repository, evidence=evidence, runtime=make_runtime(),
+            governance=FakeGovernance(), memory=make_memory(),
+        )
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="snapshot_persisted",
+            )
+        row = repository.connection.execute(
+            """SELECT record_id,payload_json,payload_hash
+               FROM quant_research_records WHERE domain_type='MarketDataSnapshot'"""
+        ).fetchone()
+        payload = json.loads(row["payload_json"])
+        payload["bars"][0]["close"] *= 7
+        payload["bars"][0]["adjusted_close"] *= 7
+        tampered_json = json.dumps(
+            payload, ensure_ascii=False, allow_nan=False, sort_keys=True,
+            separators=(",", ":"),
+        )
+        repository.connection.execute(
+            """UPDATE quant_research_records SET payload_json=?
+               WHERE domain_type='MarketDataSnapshot'""",
+            (tampered_json,),
+        )
+        repository.connection.commit()
+        with self.assertRaisesRegex(QuantContractError, "payload hash mismatch"):
+            repository.get(
+                "MarketDataSnapshot", row["record_id"],
+                request.core.workspace_id, request.core.project_id,
+            )
+
+        repository.connection.execute(
+            """UPDATE quant_research_records SET payload_hash=?
+               WHERE domain_type='MarketDataSnapshot'""",
+            (canonical_sha256(payload),),
+        )
+        repository.connection.commit()
+        with self.assertRaisesRegex(QuantContractError, "snapshot content hash"):
+            service.run(request=request, provider=make_provider())
 
     def test_migration_backup_and_safe_rollback(self) -> None:
         repository = make_repository()

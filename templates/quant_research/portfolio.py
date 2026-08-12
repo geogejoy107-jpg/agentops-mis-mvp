@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import defaultdict
+from datetime import date, datetime, timezone
+import hashlib
 from typing import Mapping, Sequence
 
 from .models import (
@@ -71,6 +73,7 @@ def construct_portfolio(
     risk_budget: float,
     runtime_output_hash: str | None = None,
     prior_weights: Mapping[str, float] | None = None,
+    decision_weights: Mapping[str, Mapping[str, float]] | None = None,
 ) -> PortfolioProposal:
     if top_n <= 0 or len(candidates) < top_n:
         raise QuantContractError("top_n exceeds candidate count")
@@ -103,6 +106,7 @@ def construct_portfolio(
         "top_n": top_n,
         "cash_weight": cash_weight,
         "risk_budget": risk_budget,
+        "decision_weights": decision_weights or {},
         "portfolio_constructor_output_hash": runtime_output_hash,
     }
     return PortfolioProposal(
@@ -117,7 +121,66 @@ def construct_portfolio(
         expected_turnover=expected_turnover,
         risk_budget=risk_budget,
         policy_hash=canonical_sha256(policy),
+        decision_weights={
+            key: dict(value) for key, value in (decision_weights or {}).items()
+        },
     )
+
+
+def build_point_in_time_decision_weights(
+    *, snapshot: MarketDataSnapshot, start_date: str, end_date: str,
+    lookback_sessions: int, rebalance_every: int, top_n: int,
+    cash_weight: float, seed: int,
+) -> Mapping[str, Mapping[str, float]]:
+    """Build the exact per-decision allocation using only pre-trade inputs."""
+
+    by_date: dict[str, dict[str, object]] = defaultdict(dict)
+    for bar in snapshot.bars:
+        if start_date <= bar.session_date <= end_date and bar.in_universe:
+            by_date[bar.session_date][bar.symbol] = bar
+    dates = sorted(by_date)
+    schedule: dict[str, Mapping[str, float]] = {}
+    for index in range(lookback_sessions + 1, len(dates) - 1):
+        if index != lookback_sessions + 1 and (
+            index - lookback_sessions - 1
+        ) % rebalance_every:
+            continue
+        trade_date = dates[index]
+        decision_date = dates[index - 1]
+        lookback_date = dates[index - 1 - lookback_sessions]
+        scored: list[tuple[float, str, str]] = []
+        eligible = sorted(
+            set(by_date[decision_date])
+            & set(by_date[lookback_date])
+            & set(by_date[trade_date])
+        )
+        trade_open = datetime.combine(
+            date.fromisoformat(trade_date), datetime.min.time(), tzinfo=timezone.utc
+        )
+        for symbol in eligible:
+            decision_bar = by_date[decision_date][symbol]
+            lookback_bar = by_date[lookback_date][symbol]
+            available = tuple(
+                datetime.fromisoformat(bar.available_at.replace("Z", "+00:00"))
+                for bar in (decision_bar, lookback_bar)
+            )
+            if any(value.tzinfo is None or value.astimezone(timezone.utc) >= trade_open for value in available):
+                raise QuantContractError("future leakage: signal input was unavailable before trade")
+            score = decision_bar.adjusted_close / lookback_bar.adjusted_close - 1.0
+            tie_break = hashlib.sha256(
+                f"{seed}:{decision_date}:{symbol}".encode("utf-8")
+            ).hexdigest()
+            scored.append((score, tie_break, symbol))
+        selected = tuple(
+            item[2] for item in sorted(scored, reverse=True)[:top_n]
+        )
+        if len(selected) != top_n:
+            raise QuantContractError("decision date has insufficient eligible assets")
+        weight = (1.0 - cash_weight) / top_n
+        schedule[decision_date] = {symbol: weight for symbol in selected}
+    if not schedule:
+        raise QuantContractError("portfolio requires a non-empty decision schedule")
+    return schedule
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +194,7 @@ class RiskAssessment:
 def assess_portfolio_risk(
     proposal: PortfolioProposal,
     limit: RiskLimit,
+    snapshot: MarketDataSnapshot | None = None,
 ) -> RiskAssessment:
     violations: list[str] = []
     for position in proposal.positions:
@@ -148,6 +212,34 @@ def assess_portfolio_risk(
         violations.append("min_cash_weight")
     if proposal.risk_budget > limit.max_risk_budget + 1e-12:
         violations.append("max_risk_budget")
+    previous: Mapping[str, float] = {}
+    for decision_date, weights in sorted(proposal.decision_weights.items()):
+        if any(weight > limit.max_position_weight + 1e-12 for weight in weights.values()):
+            violations.append(f"decision_max_position_weight:{decision_date}")
+        decision_sectors: dict[str, float] = defaultdict(float)
+        sector_by_symbol = (
+            {
+                bar.symbol: bar.sector for bar in snapshot.bars
+                if bar.session_date == decision_date and bar.in_universe
+            }
+            if snapshot is not None else
+            {position.symbol: position.sector for position in proposal.positions}
+        )
+        for symbol, weight in weights.items():
+            if symbol not in sector_by_symbol:
+                violations.append(f"decision_missing_sector:{decision_date}:{symbol}")
+                continue
+            decision_sectors[sector_by_symbol[symbol]] += weight
+        if any(value > limit.max_sector_weight + 1e-12 for value in decision_sectors.values()):
+            violations.append(f"decision_max_sector_weight:{decision_date}")
+        symbols = set(previous) | set(weights)
+        turnover = 0.5 * sum(
+            abs(weights.get(symbol, 0.0) - previous.get(symbol, 0.0))
+            for symbol in symbols
+        )
+        if turnover > limit.max_turnover + 1e-12:
+            violations.append(f"decision_max_turnover:{decision_date}")
+        previous = weights
     stress_losses = {
         "market_down_10pct": -0.10 * (1.0 - proposal.cash_weight),
         "largest_position_down_30pct": -0.30 * max(

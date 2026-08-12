@@ -16,6 +16,18 @@ business/outbox atomicity, lifecycle authorization, restore ledger durability,
 complete runtime restart bindings, pre-side-effect budgets, explicit cache/
 refresh, and nine-role parameter consumption.
 
+The subsequent strict-review remediation replaces static historical portfolio
+replay with a Risk Officer-bound allocation schedule for every decision date.
+Each schedule is recomputed and checked from data available before the next
+trade, and the backtester executes the exact approved symbols and asymmetric
+weights. Immutable repository reads now rehash stored JSON and reconstructed
+snapshots rehash their full market-data body. Migration apply/restore/rollback
+methods are bound to their exact approved operation and inputs. Restore uses a
+hash-bound, fsync-persisted recovery journal outside the overwritten database;
+fault injection after database overwrite proves that a restarted adapter
+restores both the domain database and its migration ledger without consuming a
+second approval.
+
 This is not a production-complete line release. External gates remain:
 
 - approved official BDCI/target stock pool and market data;

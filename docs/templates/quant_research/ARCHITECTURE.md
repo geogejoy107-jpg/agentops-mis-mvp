@@ -50,10 +50,11 @@ memory or audit ledger.
 - Cache keys are content hashes and immutable; no silent refresh is allowed.
 - The signal at decision `t-1` uses only rows available before trade date `t`.
 - Universe membership is point-in-time, not reconstructed from survivors.
-- The deterministic engine consumes the exact Risk Officer-approved selection,
-  weighting and risk policy, then recomputes constituents at every decision date
-  using only information available at that date. Future snapshot rows cannot
-  change an earlier rebalance.
+- The deterministic engine recomputes candidates at every decision date using
+  only information available before the next trade, binds that complete
+  per-decision allocation schedule into the Risk Officer-approved proposal, and
+  then executes the exact approved symbols and weights. Future snapshot rows
+  cannot change an earlier rebalance.
 - Protocol includes snapshot/cutoff, costs, slippage, calendar cadence,
   benchmark, seed and out-of-sample start; its canonical hash is immutable.
 - Every reported metric binds to an Artifact and an Evaluation.
@@ -61,13 +62,17 @@ memory or audit ledger.
 
 ## Recovery and migration
 
-The domain schema stores canonical JSON plus hash in workspace/project-scoped rows.
+The domain schema stores canonical JSON plus hash in workspace/project-scoped
+rows and rehashes every record read. Snapshot reconstruction independently
+rehashes the full market-data body rather than trusting its declared hash.
 Workflow checkpoints are versioned and hash-verified. Every business record,
 archive, and phase event is appended
 through an injected MIS Core transactional-outbox port in the active domain
 transaction; this template owns no outbox table, claim worker, retry state or
 DLQ authority. Retry uses Core/evidence idempotency keys and immutable domain
 IDs. The migration adapter implements the frozen `TemplateMigrationPort` and
-persists backup/transaction bindings so receipt and restore survive a process
-restart; Core issues and is authoritative for LifecycleReceipt. Memory is
+persists backup/transaction bindings plus an fsync-backed external recovery
+journal so receipt, restore, and the post-backup operation ledger survive a
+process exit after database overwrite; Core issues and is authoritative for
+LifecycleReceipt. Memory is
 candidate-only with source refs and explicit stale/superseded transitions.

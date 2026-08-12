@@ -2,6 +2,18 @@
 
 Initial domain schema version: `1`; template version: `1.0.0`.
 
+Restore and rollback accept only a `LifecycleCommand` whose Core-approved
+operation, workspace/template identity, target version, actor, action hash,
+idempotency key, PreparedAction and Approval exactly match the invoked method
+and selected backup receipt.
+
+Before overwriting SQLite, the adapter fsyncs a hash-bound recovery journal in
+the approved backup directory. The journal contains the exact command, backup
+hash and pre-restore migration ledger. On restart, Core revalidates the already
+approved action without consuming it again, the hash-verified backup is replayed
+idempotently, the ledger is restored, and only then is the journal removed and
+the directory fsynced.
+
 The manifest binds `001_quant_research_v1.sql` by SHA-256. Shared lifecycle must
 call `QuantTemplateMigrationAdapter`, make a verified SQLite backup when upgrading
 existing state, execute once, read back schema version/row counts/hash, and use

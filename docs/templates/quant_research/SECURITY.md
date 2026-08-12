@@ -2,8 +2,9 @@
 
 - Workspace/project/run IDs are validated and every repository read is jointly
   workspace/project-scoped.
-- Domain records are immutable and hash-bound; checkpoint state is hash-verified
-  and optimistically versioned.
+- Domain records are immutable and hash-bound, every read rehashes stored JSON,
+  reconstructed snapshots rehash their complete market-data body, and checkpoint
+  state is hash-verified and optimistically versioned.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
   credentials are denied. Secrets are opaque external references only.
 - Import row counts are bounded. CSV schema, numeric finiteness, duplicates,
@@ -15,6 +16,9 @@
   self-reported signature flags, forged signatures and revoked receipts fail.
 - External import is high risk and requires Core Approval. Broker order
   execution is critical/default deny and the entrypoint always raises.
+- Migration methods require exact operation/action/input binding. Restore writes
+  and fsyncs a hash-bound recovery journal before database overwrite and asks
+  Core to revalidate the already approved action during crash recovery.
 - Memory remains candidate-only. Raw prompts, responses, transcripts, customer
   data and credentials are omitted from domain/evidence records.
 - Report claims require 100% Artifact binding. Receipt hashes cover snapshot,

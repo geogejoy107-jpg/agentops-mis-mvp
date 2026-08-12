@@ -534,6 +534,7 @@ class SnapshotBuilder:
             cutoff=request.cutoff,
             source_mode=result.receipt.source_mode,
             source_version=result.receipt.source_version,
+            dataset_id=request.dataset_id,
             request_hash=result.receipt.request_hash,
             content_hash=content_hash,
             row_count=len(ordered),
@@ -542,6 +543,7 @@ class SnapshotBuilder:
             quality_report_hash=canonical_sha256(quality),
             artifact_id=artifact_id,
             created_at=result.receipt.fetched_at,
+            runtime_output_hashes=dict(runtime_output_hashes or {}),
             official_verification_receipt_id=(
                 str(trusted_verification["verification_receipt_id"]) if verification else None
             ),

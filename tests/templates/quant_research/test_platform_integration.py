@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import sqlite3
 import tempfile
@@ -130,8 +130,21 @@ class PlatformIntegrationTests(unittest.TestCase):
                 restored_repository, backup_dir=Path(temp), receipt_issuer=issue,
                 authorize_command=authorize_migration,
             )
-            self.assertTrue(restored.restore(command, backup["backup_receipt_id"])["readback_ok"])
-            self.assertTrue(restored.restore(command, backup["backup_receipt_id"])["readback_ok"])
+            restore_command = replace(
+                command, operation="restore", idempotency_key="quant:migration:restore",
+                action_hash="c" * 64, approval_id="approval:quant-restore",
+                correlation_id="prepared_action:quant-restore",
+            )
+            with self.assertRaisesRegex(QuantContractError, "invalid governed"):
+                restored.restore(command, backup["backup_receipt_id"])
+            with self.assertRaisesRegex(QuantContractError, "invalid governed"):
+                restored.rollback(restore_command, backup["backup_receipt_id"])
+            self.assertTrue(restored.restore(
+                restore_command, backup["backup_receipt_id"]
+            )["readback_ok"])
+            self.assertTrue(restored.restore(
+                restore_command, backup["backup_receipt_id"]
+            )["readback_ok"])
             self.assertGreaterEqual(restored.repository.connection.execute(
                 "SELECT COUNT(*) FROM quant_research_migration_operations"
             ).fetchone()[0], 2)
@@ -142,6 +155,66 @@ class PlatformIntegrationTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(QuantContractError, "PreparedAction/Approval"):
                 denied.apply_once(replace(command, idempotency_key="denied"), [denied.MIGRATION_ID])
+
+    def test_restore_journal_recovers_ledger_after_post_overwrite_crash(self) -> None:
+        def authorize_migration(**values):
+            return {
+                "verified": True, "prepared_action_status": "approved",
+                "approval_status": "approved", "consume_once": values["consume"],
+                **values,
+            }
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            database = root / "quant-domain.sqlite3"
+            repository = QuantRepository(sqlite3.connect(database))
+            adapter = QuantTemplateMigrationAdapter(
+                repository, backup_dir=root, receipt_issuer=lambda **_: None,
+                authorize_command=authorize_migration,
+            )
+            repository.migrate()
+            identity = InstallationIdentity("workspace-a", "quant_research")
+            backup = adapter.backup(identity)
+            command = LifecycleCommand(
+                operation="restore", workspace_id="workspace-a",
+                template_id="quant_research", target_version="1.0.0",
+                idempotency_key="quant:restore:crash", action_hash="d" * 64,
+                actor_id="operator:a", approval_id="approval:restore:crash",
+                correlation_id="prepared_action:restore:crash",
+            )
+            original_restore = repository.restore_verified_backup
+
+            def crash_after_overwrite(path, expected_sha256):
+                original_restore(path, expected_sha256)
+                raise RuntimeError("simulated crash after database overwrite")
+
+            repository.restore_verified_backup = crash_after_overwrite
+            with self.assertRaisesRegex(RuntimeError, "simulated crash"):
+                adapter.restore(command, backup["backup_receipt_id"])
+            self.assertTrue(tuple(root.glob(".quant-restore-*.json")))
+            repository.connection.close()
+
+            restarted_repository = QuantRepository(sqlite3.connect(database))
+            restarted = QuantTemplateMigrationAdapter(
+                restarted_repository, backup_dir=root, receipt_issuer=lambda **_: None,
+                authorize_command=lambda **values: {
+                    "verified": True, "prepared_action_status": "approved",
+                    "approval_status": "approved", "consume_once": False,
+                    **values,
+                },
+            )
+            operation_id = "quant-restore:" + canonical_sha256((
+                command.workspace_id, command.idempotency_key,
+                backup["backup_receipt_id"],
+            ))[:24]
+            recovered = restarted._get_operation(
+                operation_id, command.workspace_id, "transaction"
+            )
+            self.assertEqual(recovered["command"], asdict(command))
+            self.assertFalse(tuple(root.glob(".quant-restore-*.json")))
+            self.assertTrue(restarted.restore(
+                command, backup["backup_receipt_id"]
+            )["idempotent"])
 
     def test_api_routes_are_callable_and_cli_dispatches_same_operations(self) -> None:
         repository = make_repository()

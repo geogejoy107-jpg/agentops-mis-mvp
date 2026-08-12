@@ -36,6 +36,7 @@ from .memory import QuantMemoryPolicy
 from .runtime import AGENT_ROLES
 from .portfolio import (
     assess_portfolio_risk,
+    build_point_in_time_decision_weights,
     construct_portfolio,
     materialize_risk_decision,
     rank_candidates,
@@ -609,17 +610,31 @@ class QuantResearchService:
             version = self._checkpoint(request, "research_persisted", state, version)
             self._interrupt("research_persisted", interrupt_after_phase)
 
+        decision_weights = build_point_in_time_decision_weights(
+            snapshot=snapshot, start_date=request.backtest_start_date,
+            end_date=request.backtest_end_date,
+            lookback_sessions=int(runtime_parameters["signal_lookback_sessions"]),
+            rebalance_every=int(runtime_parameters["rebalance_every"]),
+            top_n=int(runtime_parameters["portfolio_top_n"]),
+            cash_weight=float(runtime_parameters["cash_weight"]),
+            seed=int(runtime_parameters["seed"]),
+        )
+        latest_weights = decision_weights[sorted(decision_weights)[-1]]
+        proposal_candidates = tuple(
+            item for item in candidates if item.symbol in latest_weights
+        )
         proposal = construct_portfolio(
             proposal_id=f"qpp_{canonical_sha256((request.workflow_id, snapshot.snapshot_id, 'portfolio'))[:24]}",
             workspace_id=request.core.workspace_id,
             project_id=request.core.project_id,
             run_id=request.core.run_id,
-            candidates=candidates,
+            candidates=proposal_candidates,
             snapshot=snapshot,
             top_n=int(runtime_parameters["portfolio_top_n"]),
             cash_weight=float(runtime_parameters["cash_weight"]),
             risk_budget=float(runtime_parameters["risk_budget"]),
             runtime_output_hash=role_outputs["portfolio_constructor"],
+            decision_weights=decision_weights,
         )
         if not state.get("portfolio_persisted"):
             for position in proposal.positions:
@@ -629,7 +644,9 @@ class QuantResearchService:
             version = self._checkpoint(request, "portfolio_persisted", state, version)
             self._interrupt("portfolio_persisted", interrupt_after_phase)
 
-        assessment = assess_portfolio_risk(proposal, request.risk_limit)
+        assessment = assess_portfolio_risk(
+            proposal, request.risk_limit, snapshot=snapshot
+        )
         risk_runtime_output = runtime_structured_outputs["risk_officer"]
         if (
             risk_runtime_output.get("decision") != "approve"
@@ -1046,6 +1063,7 @@ class QuantResearchService:
             cutoff=payload["cutoff"],
             source_mode=payload["source_mode"],
             source_version=payload["source_version"],
+            dataset_id=payload["dataset_id"],
             request_hash=payload["request_hash"],
             content_hash=payload["content_hash"],
             row_count=payload["row_count"],
@@ -1054,6 +1072,7 @@ class QuantResearchService:
             quality_report_hash=payload["quality_report_hash"],
             artifact_id=payload["artifact_id"],
             created_at=payload["created_at"],
+            runtime_output_hashes=dict(payload.get("runtime_output_hashes", {})),
             official_verification_receipt_id=payload.get("official_verification_receipt_id"),
             official_verification_receipt_hash=payload.get("official_verification_receipt_hash"),
             official_data_binding_hash=payload.get("official_data_binding_hash"),
