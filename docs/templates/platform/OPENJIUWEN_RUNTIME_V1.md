@@ -23,7 +23,10 @@ Approval to an exact action hash. Before contacting the provider, Core consumes
 the PreparedAction and commits a durable resume-intent token derived from the
 runtime request, checkpoint, action hash and Approval. Provider resume and
 reconcile receipts must echo that token; crash recovery is reconcile-only and
-never sends resume twice. Runtime
+never sends resume twice. Reconcile and cancel persistence use a bounded
+database owner lease: an active owner cannot be overwritten, while an expired
+owner is recovered through token-bound reconcile without re-sending cancel.
+Runtime
 receipts store only identifiers, references, counts, costs, latency, state, and
 hashes.
 

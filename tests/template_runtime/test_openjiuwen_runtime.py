@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 import sqlite3
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -25,6 +26,7 @@ class FakeProvider:
         self.raw = False
         self.resume_calls = 0
         self.reconcile_calls = 0
+        self.cancel_calls = 0
 
     def start(self, request):
         if self.raw:
@@ -52,6 +54,7 @@ class FakeProvider:
         }
 
     def cancel(self, runtime_request_id):
+        self.cancel_calls += 1
         return {"state": "cancelled"}
 
     def reconcile(self, runtime_request_id, resume_intent_token=None):
@@ -115,6 +118,31 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
         )
         service.initialize()
         return service
+
+    @staticmethod
+    def file_service(database: Path, provider: FakeProvider) -> OpenJiuwenRuntimeService:
+        conn = sqlite3.connect(database, timeout=10)
+        conn.row_factory = sqlite3.Row
+        service = OpenJiuwenRuntimeService(
+            conn,
+            provider=provider,
+            version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
+            python_version_probe=lambda: (3, 11),
+        )
+        service.initialize()
+        return service
+
+    def prepare_file_resume(self, database: Path, provider: FakeProvider) -> None:
+        service = self.file_service(database, provider)
+        service.start(runtime_request())
+        service.interrupt("runtime_request_1", "checkpoint")
+        service.wait_for_approval(
+            "runtime_request_1",
+            action_hash="b" * 64,
+            checkpoint_ref="checkpoint_1",
+            tool_call_id="tool_1",
+        )
+        service.conn.close()
 
     def test_missing_provider_is_unavailable_and_never_false_success(self) -> None:
         service = self.service(provider=None)
@@ -378,6 +406,252 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 ("consumed", "dispatched", RuntimeState.RESUMING.value),
             )
             writer.close()
+
+    def test_late_resume_cannot_overwrite_concurrent_retry_reconciliation(self) -> None:
+        class BlockingProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.resume_entered = threading.Event()
+                self.release_resume = threading.Event()
+
+            def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
+                self.resume_entered.set()
+                self.release_resume.wait(10)
+                return super().resume(
+                    runtime_request_id, checkpoint_ref, resume_intent_token
+                )
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = BlockingProvider()
+            self.prepare_file_resume(database, provider)
+            results: list = []
+            errors: list[BaseException] = []
+
+            def original_resume():
+                service = self.file_service(database, provider)
+                try:
+                    results.append(service.resume(
+                        "runtime_request_1", "checkpoint_1", "b" * 64,
+                        approval_id="approval_1",
+                    ))
+                except BaseException as exc:
+                    errors.append(exc)
+                finally:
+                    service.conn.close()
+
+            thread = threading.Thread(target=original_resume)
+            thread.start()
+            self.assertTrue(provider.resume_entered.wait(10))
+            retry = self.file_service(database, provider)
+            reconciled = retry.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            provider.release_resume.set()
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(errors, [])
+            latest = retry.latest_receipt("runtime_request_1")
+            self.assertEqual((reconciled.state, latest.state), (RuntimeState.RUNNING,) * 2)
+            self.assertEqual(results[0].receipt_hash, latest.receipt_hash)
+            self.assertEqual((provider.resume_calls, provider.reconcile_calls), (1, 1))
+            self.assertEqual(
+                retry.conn.execute(
+                    "SELECT status FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "finalized",
+            )
+            retry.conn.close()
+
+    def test_late_resume_cannot_overwrite_concurrent_cancel(self) -> None:
+        class BlockingProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.resume_entered = threading.Event()
+                self.release_resume = threading.Event()
+
+            def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
+                self.resume_entered.set()
+                self.release_resume.wait(10)
+                return super().resume(
+                    runtime_request_id, checkpoint_ref, resume_intent_token
+                )
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = BlockingProvider()
+            self.prepare_file_resume(database, provider)
+            results: list = []
+
+            def original_resume():
+                service = self.file_service(database, provider)
+                try:
+                    results.append(service.resume(
+                        "runtime_request_1", "checkpoint_1", "b" * 64,
+                        approval_id="approval_1",
+                    ))
+                finally:
+                    service.conn.close()
+
+            thread = threading.Thread(target=original_resume)
+            thread.start()
+            self.assertTrue(provider.resume_entered.wait(10))
+            canceller = self.file_service(database, provider)
+            cancel_hash = canonical_json_sha256(
+                {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
+            )
+            cancelled = canceller.cancel("runtime_request_1", cancel_hash)
+            provider.release_resume.set()
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+            latest = canceller.latest_receipt("runtime_request_1")
+            self.assertEqual((cancelled.state, latest.state), (RuntimeState.CANCELLED,) * 2)
+            self.assertEqual(results[0].receipt_hash, latest.receipt_hash)
+            self.assertEqual(provider.resume_calls, 1)
+            self.assertEqual(
+                canceller.conn.execute(
+                    "SELECT status FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "cancelled",
+            )
+            canceller.conn.close()
+
+    def test_concurrent_reconcilers_have_one_provider_owner(self) -> None:
+        class BlockingProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.block_reconcile = False
+                self.reconcile_entered = threading.Event()
+                self.release_reconcile = threading.Event()
+
+            def reconcile(self, runtime_request_id, resume_intent_token=None):
+                if self.block_reconcile:
+                    self.reconcile_entered.set()
+                    self.release_reconcile.wait(10)
+                return super().reconcile(runtime_request_id, resume_intent_token)
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = BlockingProvider()
+            self.prepare_file_resume(database, provider)
+            initial = self.file_service(database, provider)
+            initial.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            initial.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='dispatched',owner_token=NULL"""
+            )
+            initial.conn.execute(
+                """UPDATE template_runtime_requests_v1
+                   SET state='resuming' WHERE runtime_request_id='runtime_request_1'"""
+            )
+            initial.conn.commit()
+            initial.conn.close()
+            provider.block_reconcile = True
+            results: list = []
+
+            def first_reconcile():
+                service = self.file_service(database, provider)
+                try:
+                    results.append(service.reconcile("runtime_request_1"))
+                finally:
+                    service.conn.close()
+
+            thread = threading.Thread(target=first_reconcile)
+            thread.start()
+            self.assertTrue(provider.reconcile_entered.wait(10))
+            follower = self.file_service(database, provider)
+            follower_receipt = follower.reconcile("runtime_request_1")
+            self.assertEqual(provider.reconcile_calls, 0)
+            provider.release_reconcile.set()
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+            latest = follower.latest_receipt("runtime_request_1")
+            self.assertEqual((results[0].state, latest.state), (RuntimeState.RUNNING,) * 2)
+            self.assertEqual(follower_receipt.state, RuntimeState.RUNNING)
+            self.assertEqual(provider.reconcile_calls, 1)
+            self.assertEqual(
+                follower.conn.execute(
+                    "SELECT status FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "finalized",
+            )
+            follower.conn.close()
+
+    def test_expired_reconcile_claim_is_recovered_after_process_restart(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = FakeProvider()
+            self.prepare_file_resume(database, provider)
+            service = self.file_service(database, provider)
+            service.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            service.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='reconciling',owner_token='dead-process',
+                       owner_lease_expires_at='1970-01-01T00:00:00Z'"""
+            )
+            service.conn.execute(
+                """UPDATE template_runtime_requests_v1 SET state='reconciling'
+                   WHERE runtime_request_id='runtime_request_1'"""
+            )
+            service.conn.commit()
+            service.conn.close()
+
+            restarted = self.file_service(database, provider)
+            recovered = restarted.reconcile("runtime_request_1")
+            self.assertEqual(recovered.state, RuntimeState.RUNNING)
+            self.assertEqual(provider.reconcile_calls, 1)
+            self.assertEqual(
+                tuple(restarted.conn.execute(
+                    """SELECT status,owner_token,owner_lease_expires_at
+                       FROM template_runtime_resume_intents_v1"""
+                ).fetchone()),
+                ("finalized", None, None),
+            )
+            restarted.conn.close()
+
+    def test_expired_cancel_claim_reconciles_without_relaunching_cancel(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = FakeProvider()
+            self.prepare_file_resume(database, provider)
+            service = self.file_service(database, provider)
+            service.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            service.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='canceling',owner_token='dead-process',
+                       owner_lease_expires_at='1970-01-01T00:00:00Z'"""
+            )
+            service.conn.commit()
+            service.conn.close()
+
+            restarted = self.file_service(database, provider)
+            recovered = restarted.reconcile("runtime_request_1")
+            self.assertEqual(recovered.state, RuntimeState.RUNNING)
+            self.assertEqual(provider.cancel_calls, 0)
+            self.assertEqual(provider.reconcile_calls, 1)
+            cancel_hash = canonical_json_sha256(
+                {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
+            )
+            replay = restarted.cancel("runtime_request_1", cancel_hash)
+            self.assertEqual(replay.receipt_hash, recovered.receipt_hash)
+            self.assertEqual(provider.cancel_calls, 0)
+            self.assertEqual(
+                restarted.conn.execute(
+                    "SELECT status FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "cancel_reconciled",
+            )
+            restarted.conn.close()
 
     def test_approval_wait_and_resume_require_exact_runtime_state(self) -> None:
         service = self.service(provider=FakeProvider())
