@@ -126,6 +126,27 @@ def _runtime_output_matches(role: str, output: Any) -> bool:
     return all(output.get(key) == value for key, value in expected.items())
 
 
+def _core_authority_binding(
+    request: "QuantResearchRequest", action_hash: str
+) -> Mapping[str, str]:
+    """Immutable authority consumed when the workflow is first initialized."""
+
+    return {
+        "schema_version": "quant-core-authority-binding/v1",
+        "workspace_id": request.core.workspace_id,
+        "project_id": request.core.project_id,
+        "identity_id": request.core.identity_id,
+        "permission_id": request.core.permission_id,
+        "task_id": request.core.task_id,
+        "plan_id": request.core.plan_id,
+        "run_id": request.core.run_id,
+        "prepared_action_id": request.core.prepared_action_id,
+        "approval_id": request.core.approval_id,
+        "action_hash": action_hash,
+        "code_commit": request.code_commit,
+    }
+
+
 class WorkflowInterrupted(RuntimeError):
     """Intentional interruption used to prove checkpoint/restart behavior."""
 
@@ -237,6 +258,22 @@ class QuantResearchService:
     ) -> QuantResearchResult:
         started = time.monotonic()
         action_hash = canonical_sha256(request)
+        authority_binding = _core_authority_binding(request, action_hash)
+        checkpoint = (
+            self.repository.load_checkpoint(
+                request.workflow_id, request.core.workspace_id, request.core.project_id
+            )
+            if self.repository.current_schema_version() > 0 else None
+        )
+        if checkpoint and (
+            checkpoint["project_id"] != request.core.project_id
+            or checkpoint["run_id"] != request.core.run_id
+        ):
+            raise QuantContractError("workflow checkpoint is bound to another Core context")
+        if checkpoint and checkpoint["state"].get("core_authority_binding") != authority_binding:
+            raise QuantContractError(
+                "workflow checkpoint Core authority binding differs from the consumed action"
+            )
         budget = self.governance.reserve_budget(
             workspace_id=request.core.workspace_id, project_id=request.core.project_id,
             run_id=request.core.run_id, max_cost_usd=request.max_cost_usd,
@@ -255,17 +292,6 @@ class QuantResearchService:
             budget.get(key) != value for key, value in expected_budget.items()
         ):
             raise QuantContractError("MIS Core budget reservation failed")
-        checkpoint = (
-            self.repository.load_checkpoint(
-                request.workflow_id, request.core.workspace_id, request.core.project_id
-            )
-            if self.repository.current_schema_version() > 0 else None
-        )
-        if checkpoint and (
-            checkpoint["project_id"] != request.core.project_id
-            or checkpoint["run_id"] != request.core.run_id
-        ):
-            raise QuantContractError("workflow checkpoint is bound to another Core context")
         consume_action = checkpoint is None
         context = self.governance.verify_execution_context(
             workspace_id=request.core.workspace_id, project_id=request.core.project_id,
@@ -304,6 +330,8 @@ class QuantResearchService:
         self.repository.migrate()
         version = int(checkpoint["version"]) if checkpoint else 0
         state = dict(checkpoint["state"]) if checkpoint else {}
+        if not checkpoint:
+            state["core_authority_binding"] = dict(authority_binding)
         prefix = f"quant_research:{request.core.run_id}:{request.workflow_id}"
         if not checkpoint:
             version = self._checkpoint(request, "initialized", state, version)
@@ -665,6 +693,7 @@ class QuantResearchService:
                 snapshot_artifact_id=snapshot.artifact_id,
                 risk_runtime_receipt_id=risk_receipt_id,
                 risk_runtime_output_hash=risk_output_hash,
+                idempotency_prefix=prefix,
             )
             if (
                 proposal.proposal_id != computed_proposal.proposal_id
@@ -731,6 +760,7 @@ class QuantResearchService:
                 proposal_hash=proposal.proposal_hash,
                 proposal_artifact_id=proposal_artifact_id,
                 risk_decision_id=risk_decision.decision_id,
+                risk_decision_hash=risk_decision.risk_decision_hash,
                 risk_evaluation_id=risk_eval_id,
             )
             version = self._checkpoint(request, "risk_passed", state, version)
@@ -748,6 +778,7 @@ class QuantResearchService:
             proposal_id=proposal.proposal_id,
             proposal_hash=proposal.proposal_hash,
             risk_decision_id=risk_decision.decision_id,
+            risk_decision_hash=risk_decision.risk_decision_hash,
             risk_evaluation_id=risk_decision.evaluation_id,
             start_date=request.backtest_start_date,
             end_date=request.backtest_end_date,
@@ -782,6 +813,7 @@ class QuantResearchService:
                 "proposal_id": proposal.proposal_id,
                 "proposal_hash": proposal.proposal_hash,
                 "risk_decision_id": risk_decision.decision_id,
+                "risk_decision_hash": risk_decision.risk_decision_hash,
                 "risk_evaluation_id": risk_decision.evaluation_id,
                 "equity_curve": computation.equity_curve,
                 "benchmark_curve": computation.benchmark_curve,
@@ -796,6 +828,7 @@ class QuantResearchService:
                 "proposal_id": proposal.proposal_id,
                 "proposal_hash": proposal.proposal_hash,
                 "risk_decision_id": risk_decision.decision_id,
+                "risk_decision_hash": risk_decision.risk_decision_hash,
                 "cost_bps": request.transaction_cost_bps,
                 "slippage_bps": request.slippage_bps,
                 "source_mode": snapshot.source_mode,
@@ -825,6 +858,8 @@ class QuantResearchService:
             artifact_ids=(backtest_artifact_id,),
             metadata={
                 "deterministic_hash": computation.deterministic_hash,
+                "proposal_hash": proposal.proposal_hash,
+                "risk_decision_hash": risk_decision.risk_decision_hash,
                 "oos_observation_count": len(computation.out_of_sample_returns),
                 "realized_violation_count": len(realized_violations),
                 "future_leakage_guard": True,
@@ -870,6 +905,7 @@ class QuantResearchService:
             backtest=backtest,
             snapshot_hash=snapshot.content_hash,
             proposal_hash=proposal.proposal_hash,
+            risk_decision_hash=risk_decision.risk_decision_hash,
             evidence=self.evidence,
             limitations=limitations,
             idempotency_prefix=prefix,
@@ -918,6 +954,7 @@ class QuantResearchService:
                 "proposal_id": proposal.proposal_id,
                 "proposal_hash": proposal.proposal_hash,
                 "risk_decision_id": risk_decision.decision_id,
+                "risk_decision_hash": risk_decision.risk_decision_hash,
                 "source_mode": snapshot.source_mode,
                 "official_data_integration_pass": (
                     snapshot.source_mode == "official"
@@ -980,6 +1017,7 @@ class QuantResearchService:
             "portfolio_id": proposal.proposal_id,
             "proposal_hash": proposal.proposal_hash,
             "risk_decision_id": risk_decision.decision_id,
+            "risk_decision_hash": risk_decision.risk_decision_hash,
             "risk_evaluation_id": risk_eval_id,
             "backtest_run_id": backtest.backtest_run_id,
             "report_id": report.report_id,
@@ -1024,6 +1062,7 @@ class QuantResearchService:
             portfolio_id=proposal.proposal_id,
             proposal_hash=proposal.proposal_hash,
             risk_decision_id=risk_decision.decision_id,
+            risk_decision_hash=risk_decision.risk_decision_hash,
             risk_evaluation_id=risk_eval_id,
             backtest_run_id=backtest.backtest_run_id,
             report_id=report.report_id,
@@ -1170,10 +1209,11 @@ class QuantResearchService:
         snapshot_artifact_id: str,
         risk_runtime_receipt_id: str,
         risk_runtime_output_hash: str,
+        idempotency_prefix: str,
     ) -> tuple[PortfolioProposal, RiskDecision]:
         required = (
             "proposal_id", "proposal_hash", "proposal_artifact_id",
-            "risk_decision_id", "risk_evaluation_id",
+            "risk_decision_id", "risk_decision_hash", "risk_evaluation_id",
         )
         if any(not isinstance(state.get(key), str) or not state[key] for key in required):
             raise QuantContractError("risk checkpoint binding is incomplete")
@@ -1224,6 +1264,7 @@ class QuantResearchService:
             "proposal_id": proposal.proposal_id,
             "proposal_hash": proposal.proposal_hash,
             "risk_decision_id": decision.decision_id,
+            "risk_decision_hash": decision.risk_decision_hash,
             "risk_evaluation_id": decision.evaluation_id,
         }
         if any(state.get(key) != value for key, value in expected.items()):
@@ -1252,6 +1293,60 @@ class QuantResearchService:
             or decision.policy_hash != assessment.policy_hash
         ):
             raise QuantContractError("durable Risk Officer decision readback is not exact")
+        expected_decision = materialize_risk_decision(
+            proposal=proposal,
+            assessment=assessment,
+            evaluation_id=decision.evaluation_id,
+            risk_officer_agent_id="quant_research.risk_officer",
+            runtime_receipt_id=risk_runtime_receipt_id,
+            runtime_output_hash=risk_runtime_output_hash,
+        )
+        if decision != expected_decision or decision.decision_id != decision.deterministic_id:
+            raise QuantContractError(
+                "durable Risk Officer decision hash or deterministic identity is invalid"
+            )
+        anchored_artifact_id = self._create_artifact(
+            run_id=run_id,
+            kind="quant_portfolio_proposal",
+            content_hash=proposal.proposal_hash,
+            content=proposal.execution_payload,
+            summary="Exact pre-approval portfolio proposal and decision schedule.",
+            metadata={
+                "proposal_id": proposal.proposal_id,
+                "proposal_hash": proposal.proposal_hash,
+                "snapshot_id": proposal.snapshot_id,
+                "workspace_id": proposal.workspace_id,
+                "project_id": proposal.project_id,
+                "run_id": proposal.run_id,
+            },
+            idempotency_key=f"{idempotency_prefix}:portfolio_proposal_artifact",
+        )
+        if anchored_artifact_id != state["proposal_artifact_id"]:
+            raise QuantContractError(
+                "Core proposal Artifact immutable idempotency anchor differs from checkpoint"
+            )
+        anchored_evaluation_id = self._create_evaluation(
+            run_id=run_id,
+            evaluator="quant_research.risk_officer/v1",
+            passed=assessment.passed,
+            summary="Pre-backtest concentration, sector, turnover, cash and stress policy evaluated.",
+            artifact_ids=(snapshot_artifact_id, anchored_artifact_id),
+            metadata={
+                "proposal_id": proposal.proposal_id,
+                "proposal_hash": proposal.proposal_hash,
+                "workspace_id": proposal.workspace_id,
+                "project_id": proposal.project_id,
+                "policy_hash": assessment.policy_hash,
+                "violation_count": len(assessment.violations),
+                "stress_scenario_count": len(assessment.stress_losses),
+                "risk_officer_required": True,
+            },
+            idempotency_key=f"{idempotency_prefix}:risk_officer",
+        )
+        if anchored_evaluation_id != decision.evaluation_id:
+            raise QuantContractError(
+                "Core risk Evaluation immutable idempotency anchor differs from decision"
+            )
         artifact = self.evidence.read_artifact(
             artifact_id=str(state["proposal_artifact_id"]),
             run_id=run_id,

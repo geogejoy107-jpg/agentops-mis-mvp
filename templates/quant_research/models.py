@@ -419,6 +419,35 @@ class RiskDecision:
         require_sha256(self.runtime_output_hash, "runtime_output_hash")
         require_sha256(self.policy_hash, "policy_hash")
 
+    @property
+    def decision_payload(self) -> Mapping[str, Any]:
+        """Canonical governed risk-approval body; ``decision_id`` is derived."""
+
+        return {
+            "schema_version": "quant-risk-decision/v1",
+            "workspace_id": self.workspace_id,
+            "project_id": self.project_id,
+            "run_id": self.run_id,
+            "proposal_id": self.proposal_id,
+            "proposal_hash": self.proposal_hash,
+            "passed": self.passed,
+            "violations": self.violations,
+            "stress_losses": dict(self.stress_losses),
+            "evaluation_id": self.evaluation_id,
+            "risk_officer_agent_id": self.risk_officer_agent_id,
+            "runtime_receipt_id": self.runtime_receipt_id,
+            "runtime_output_hash": self.runtime_output_hash,
+            "policy_hash": self.policy_hash,
+        }
+
+    @property
+    def risk_decision_hash(self) -> str:
+        return canonical_sha256(self.decision_payload)
+
+    @property
+    def deterministic_id(self) -> str:
+        return f"qrd_{self.risk_decision_hash[:24]}"
+
 
 @dataclass(frozen=True, slots=True)
 class BacktestProtocol:
@@ -431,6 +460,7 @@ class BacktestProtocol:
     proposal_id: str
     proposal_hash: str
     risk_decision_id: str
+    risk_decision_hash: str
     risk_evaluation_id: str
     start_date: str
     end_date: str
@@ -466,6 +496,7 @@ class BacktestProtocol:
         for output_hash in self.runtime_output_hashes:
             require_sha256(output_hash, "runtime_output_hash")
         require_sha256(self.proposal_hash, "proposal_hash")
+        require_sha256(self.risk_decision_hash, "risk_decision_hash")
 
     @property
     def protocol_hash(self) -> str:
@@ -516,6 +547,7 @@ class BacktestRun:
     proposal_id: str
     proposal_hash: str
     risk_decision_id: str
+    risk_decision_hash: str
     status: str
     source_mode: str
     risk_evaluation_id: str
@@ -531,7 +563,9 @@ class BacktestRun:
             "snapshot_id", "proposal_id", "risk_decision_id", "risk_evaluation_id",
         ):
             require_id(getattr(self, name), name)
-        for name in ("protocol_hash", "proposal_hash", "receipt_hash"):
+        for name in (
+            "protocol_hash", "proposal_hash", "risk_decision_hash", "receipt_hash",
+        ):
             require_sha256(getattr(self, name), name)
 
 
@@ -549,6 +583,7 @@ class InvestmentClaim:
     snapshot_hash: str
     protocol_hash: str
     proposal_hash: str
+    risk_decision_hash: str
     limitations: tuple[str, ...]
     status: str = "evidence_bound"
 
@@ -556,6 +591,7 @@ class InvestmentClaim:
         require_sha256(self.snapshot_hash, "snapshot_hash")
         require_sha256(self.protocol_hash, "protocol_hash")
         require_sha256(self.proposal_hash, "proposal_hash")
+        require_sha256(self.risk_decision_hash, "risk_decision_hash")
 
 
 @dataclass(frozen=True, slots=True)
@@ -569,12 +605,14 @@ class QuantReport:
     metric_artifact_bindings: Mapping[str, str]
     report_artifact_id: str
     proposal_hash: str
+    risk_decision_hash: str
     evidence_coverage: float
     disclaimer: str
     limitations: tuple[str, ...]
 
     def __post_init__(self) -> None:
         require_sha256(self.proposal_hash, "proposal_hash")
+        require_sha256(self.risk_decision_hash, "risk_decision_hash")
         if self.evidence_coverage != 1.0:
             raise QuantContractError("report evidence coverage must equal 1.0")
         if not self.disclaimer:
@@ -602,6 +640,7 @@ class QuantReceipt:
     portfolio_id: str
     proposal_hash: str
     risk_decision_id: str
+    risk_decision_hash: str
     risk_evaluation_id: str
     backtest_run_id: str
     report_id: str
@@ -631,7 +670,10 @@ class QuantReceipt:
             "task_id", "plan_id", "run_id", "prepared_action_id", "approval_id",
         ):
             require_id(getattr(self, name), name)
-        for name in ("snapshot_hash", "protocol_hash", "proposal_hash", "receipt_hash"):
+        for name in (
+            "snapshot_hash", "protocol_hash", "proposal_hash",
+            "risk_decision_hash", "receipt_hash",
+        ):
             require_sha256(getattr(self, name), name)
         if len(self.runtime_receipt_ids) != 9 or len(self.runtime_output_hashes) != 9:
             raise QuantContractError("Quant receipt requires all nine runtime role receipts and outputs")

@@ -28,6 +28,7 @@ def build_claims_and_report(
     backtest: BacktestRun,
     snapshot_hash: str,
     proposal_hash: str,
+    risk_decision_hash: str,
     evidence: MisEvidencePort,
     limitations: Sequence[str],
     idempotency_prefix: str,
@@ -47,6 +48,8 @@ def build_claims_and_report(
             "metric_count": len(backtest.metrics),
             "snapshot_hash": snapshot_hash,
             "protocol_hash": backtest.protocol_hash,
+            "proposal_hash": proposal_hash,
+            "risk_decision_hash": risk_decision_hash,
             "raw_content_omitted": True,
         },
         idempotency_key=f"{idempotency_prefix}:claim_gate",
@@ -82,6 +85,7 @@ def build_claims_and_report(
             snapshot_hash=snapshot_hash,
             protocol_hash=backtest.protocol_hash,
             proposal_hash=proposal_hash,
+            risk_decision_hash=risk_decision_hash,
             limitations=tuple(limitations),
         )
         for metric in backtest.metrics
@@ -95,6 +99,7 @@ def build_claims_and_report(
         "snapshot_hash": snapshot_hash,
         "protocol_hash": backtest.protocol_hash,
         "proposal_hash": proposal_hash,
+        "risk_decision_hash": risk_decision_hash,
         "claims": claims,
         "bindings": bindings,
         "disclaimer": RESEARCH_DISCLAIMER,
@@ -114,6 +119,7 @@ def build_claims_and_report(
             "snapshot_hash": snapshot_hash,
             "protocol_hash": backtest.protocol_hash,
             "proposal_hash": proposal_hash,
+            "risk_decision_hash": risk_decision_hash,
             "research_only": True,
             "live_trading": False,
         },
@@ -145,6 +151,7 @@ def build_claims_and_report(
         metric_artifact_bindings=bindings,
         report_artifact_id=report_artifact_id,
         proposal_hash=proposal_hash,
+        risk_decision_hash=risk_decision_hash,
         evidence_coverage=1.0,
         disclaimer=RESEARCH_DISCLAIMER,
         limitations=tuple(limitations),
@@ -161,6 +168,8 @@ def validate_report_consistency(
     metric_by_name = {metric.name: metric for metric in backtest.metrics}
     if report.proposal_hash != backtest.proposal_hash:
         raise QuantContractError("report proposal hash does not match backtest")
+    if report.risk_decision_hash != backtest.risk_decision_hash:
+        raise QuantContractError("report risk decision hash does not match backtest")
     if set(report.claim_ids) != set(claim_by_id):
         raise QuantContractError("report claim ids do not match generated claims")
     if set(report.metric_artifact_bindings) != set(metric_by_name):
@@ -173,3 +182,5 @@ def validate_report_consistency(
             raise QuantContractError("report artifact binding does not match claim")
         if claim.proposal_hash != backtest.proposal_hash:
             raise QuantContractError("claim proposal hash does not match backtest")
+        if claim.risk_decision_hash != backtest.risk_decision_hash:
+            raise QuantContractError("claim risk decision hash does not match backtest")

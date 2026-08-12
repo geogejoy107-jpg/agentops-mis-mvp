@@ -82,3 +82,13 @@ binds that hash, proposal ID, workspace/project/run scope, Evaluation, runtime
 receipt and runtime output. Restart must read both records from durable storage,
 verify the Core proposal Artifact and risk Evaluation, and match governed
 recomputation before backtest execution.
+
+`RiskDecision` additionally defines a canonical `risk_decision_hash` over its
+complete governed body; its ID is derived from that hash. The hash is carried by
+the checkpoint, protocol, backtest computation/Artifact/Evaluation/record,
+claims/report Artifact, completion Audit and final receipt. Restart re-declares
+the exact proposal Artifact and risk Evaluation through their original fixed
+Core idempotency keys. Core must return the originally created IDs, preventing a
+locally synchronized replacement Evaluation or Artifact from rebinding approval.
+The checkpoint also freezes the complete initially consumed Core authority tuple
+and request action hash; resume requires exact equality before governance calls.

@@ -9,6 +9,14 @@
   or Evaluation ID. The same proposal hash is required by RiskDecision,
   protocol, backtest, report, audit and final receipt; restart performs durable
   record plus Core Artifact/Evaluation readback before any execution.
+- The complete RiskDecision has its own canonical hash and deterministic ID,
+  propagated through checkpoint, protocol, backtest, report, audit and receipt.
+  Restart replays the original fixed Core Artifact/Evaluation idempotency keys
+  and requires the original IDs, so synchronized local DB/checkpoint rewrites
+  cannot substitute new Core evidence.
+- The initialized checkpoint freezes workspace/project/identity/permission/task/
+  plan/run, PreparedAction, Approval, action hash and code commit. Resume rejects
+  any replacement authority tuple before another governance or domain action.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
   credentials are denied. Secrets are opaque external references only.
 - Import row counts are bounded. CSV schema, numeric finiteness, duplicates,

@@ -60,6 +60,7 @@ def snapshot_and_protocol(*, cost: float = 10.0, slippage: float = 5.0):
         snapshot_id=snapshot.snapshot_id, cutoff=snapshot.cutoff,
         proposal_id=proposal.proposal_id, proposal_hash=proposal.proposal_hash,
         risk_decision_id=decision.decision_id,
+        risk_decision_hash=decision.risk_decision_hash,
         risk_evaluation_id=decision.evaluation_id,
         start_date=request.backtest_start_date, end_date=request.backtest_end_date,
         lookback_sessions=request.signal_lookback_sessions,
@@ -107,11 +108,35 @@ def approve_and_bind(snapshot, protocol, proposal, risk_limit):
         proposal_id=proposal.proposal_id,
         proposal_hash=proposal.proposal_hash,
         risk_decision_id=decision.decision_id,
+        risk_decision_hash=decision.risk_decision_hash,
         risk_evaluation_id=decision.evaluation_id,
     )
 
 
 class BacktestTests(unittest.TestCase):
+    def test_risk_decision_hash_covers_all_governed_fields_and_derives_id(self) -> None:
+        decision = snapshot_and_protocol()[-1]
+        mutations = (
+            replace(decision, workspace_id="other-workspace"),
+            replace(decision, project_id="other-project"),
+            replace(decision, run_id="other-run"),
+            replace(decision, proposal_id="other-proposal"),
+            replace(decision, proposal_hash="b" * 64),
+            replace(decision, passed=False),
+            replace(decision, violations=("max_position",)),
+            replace(decision, stress_losses={**decision.stress_losses, "new": -0.01}),
+            replace(decision, evaluation_id="other-evaluation"),
+            replace(decision, risk_officer_agent_id="other-risk-officer"),
+            replace(decision, runtime_receipt_id="other-runtime-receipt"),
+            replace(decision, runtime_output_hash="c" * 64),
+            replace(decision, policy_hash="d" * 64),
+        )
+        self.assertEqual(decision.decision_id, decision.deterministic_id)
+        self.assertTrue(all(
+            item.risk_decision_hash != decision.risk_decision_hash
+            for item in mutations
+        ))
+
     def test_deterministic_rerun_and_oos(self) -> None:
         values = snapshot_and_protocol()
         first = compute(DeterministicBacktester(), values)

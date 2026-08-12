@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from collections import defaultdict
 from datetime import date, datetime, timezone
 import hashlib
@@ -270,8 +270,8 @@ def materialize_risk_decision(
     runtime_receipt_id: str,
     runtime_output_hash: str,
 ) -> RiskDecision:
-    return RiskDecision(
-        decision_id=f"qrd_{canonical_sha256((proposal.proposal_id, proposal.proposal_hash, assessment.policy_hash))[:24]}",
+    decision = RiskDecision(
+        decision_id="qrd_pending_hash_derivation",
         workspace_id=proposal.workspace_id,
         project_id=proposal.project_id,
         run_id=proposal.run_id,
@@ -286,3 +286,4 @@ def materialize_risk_decision(
         runtime_output_hash=runtime_output_hash,
         policy_hash=assessment.policy_hash,
     )
+    return replace(decision, decision_id=decision.deterministic_id)

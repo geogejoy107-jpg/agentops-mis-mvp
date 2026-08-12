@@ -33,6 +33,30 @@ def make_service(repository, evidence):
     )
 
 
+def rewrite_checkpoint_state(repository, request, updates):
+    row = repository.connection.execute(
+        """SELECT state_json FROM quant_research_workflow_checkpoints
+           WHERE workflow_id=? AND workspace_id=? AND project_id=?""",
+        (request.workflow_id, request.core.workspace_id, request.core.project_id),
+    ).fetchone()
+    state = json.loads(row["state_json"])
+    state.update(updates)
+    state_json = json.dumps(
+        state, ensure_ascii=False, allow_nan=False, sort_keys=True,
+        separators=(",", ":"),
+    )
+    repository.connection.execute(
+        """UPDATE quant_research_workflow_checkpoints
+           SET state_json=?,state_hash=?
+           WHERE workflow_id=? AND workspace_id=? AND project_id=?""",
+        (
+            state_json, canonical_sha256(state), request.workflow_id,
+            request.core.workspace_id, request.core.project_id,
+        ),
+    )
+    repository.connection.commit()
+
+
 class ServiceTests(unittest.TestCase):
     def test_full_reference_flow_is_evidence_complete_but_not_real_gate(self) -> None:
         evidence = FakeEvidence()
@@ -55,10 +79,30 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(result.portfolio.proposal_hash, result.receipt.proposal_hash)
         self.assertEqual(result.backtest.proposal_hash, result.receipt.proposal_hash)
         self.assertEqual(result.backtest.risk_decision_id, result.receipt.risk_decision_id)
+        self.assertEqual(result.backtest.risk_decision_hash, result.receipt.risk_decision_hash)
+        backtest_artifact = next(
+            values for values in evidence.ids.values()
+            if values.get("kind") == "quant_backtest"
+        )
+        self.assertEqual(
+            backtest_artifact["content"]["risk_decision_hash"],
+            result.receipt.risk_decision_hash,
+        )
+        backtest_evaluation = next(
+            values for values in evidence.ids.values()
+            if values.get("evaluator") == "quant_research.backtest_reviewer/v1"
+        )
+        self.assertEqual(
+            backtest_evaluation["metadata"]["risk_decision_hash"],
+            result.receipt.risk_decision_hash,
+        )
         checkpoint = repository.load_checkpoint(
             "qwf_reference", "local-demo", "proj_quant"
         )
         self.assertEqual(checkpoint["state"]["proposal_hash"], result.receipt.proposal_hash)
+        self.assertEqual(
+            checkpoint["state"]["risk_decision_hash"], result.receipt.risk_decision_hash
+        )
         proposal_artifact = evidence.ids[checkpoint["state"]["proposal_artifact_id"]]
         self.assertEqual(proposal_artifact["content_hash"], result.receipt.proposal_hash)
         risk_evaluation = evidence.ids[result.receipt.risk_evaluation_id]
@@ -68,6 +112,12 @@ class ServiceTests(unittest.TestCase):
             "QuantReport", result.receipt.report_id, "local-demo", "proj_quant"
         )
         self.assertEqual(report["proposal_hash"], result.receipt.proposal_hash)
+        self.assertEqual(report["risk_decision_hash"], result.receipt.risk_decision_hash)
+        completion_audit = evidence.ids[result.receipt.audit_ids[0]]
+        self.assertEqual(
+            completion_audit["metadata"]["risk_decision_hash"],
+            result.receipt.risk_decision_hash,
+        )
         self.assertEqual(repository.load_checkpoint(
             "qwf_reference", "local-demo", "proj_quant"
         )["phase"], "receipt_persisted")
@@ -416,7 +466,149 @@ class ServiceTests(unittest.TestCase):
             ),
         )
         repository.connection.commit()
-        with self.assertRaisesRegex(QuantContractError, "durable Risk Officer"):
+        with self.assertRaisesRegex(QuantContractError, "durable risk approval|durable Risk Officer"):
+            service.run(request=request, provider=make_provider())
+
+    def test_restart_rejects_replacement_core_authority_tuple(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        governance = FakeGovernance()
+        request = make_request(workflow_id="qwf_authority_replacement")
+        service = QuantResearchService(
+            repository=repository, evidence=evidence, runtime=make_runtime(),
+            governance=governance, memory=make_memory(),
+        )
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="risk_passed",
+            )
+        replacement = replace(
+            request,
+            core=replace(
+                request.core,
+                prepared_action_id="prepared_action:replacement",
+                approval_id="approval:replacement",
+            ),
+        )
+        with self.assertRaisesRegex(QuantContractError, "Core authority binding"):
+            service.run(request=replacement, provider=make_provider())
+        self.assertEqual(len(governance.execution_calls), 1)
+        binding = repository.load_checkpoint(
+            request.workflow_id, request.core.workspace_id, request.core.project_id
+        )["state"]["core_authority_binding"]
+        self.assertEqual(binding["approval_id"], request.core.approval_id)
+        self.assertEqual(binding["prepared_action_id"], request.core.prepared_action_id)
+
+    def test_restart_rejects_rehashed_evaluation_rebinding(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        request = make_request(workflow_id="qwf_evaluation_rebinding")
+        service = make_service(repository, evidence)
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="risk_passed",
+            )
+        checkpoint = repository.load_checkpoint(
+            request.workflow_id, request.core.workspace_id, request.core.project_id
+        )
+        old_evaluation_id = checkpoint["state"]["risk_evaluation_id"]
+        values = dict(evidence.ids[old_evaluation_id])
+        values["idempotency_key"] = "qwf_evaluation_rebinding:substitute"
+        new_evaluation_id = evidence.create_evaluation(**values)
+
+        proposal_row = repository.connection.execute(
+            "SELECT payload_json FROM quant_research_records WHERE domain_type='PortfolioProposal'"
+        ).fetchone()
+        proposal = json.loads(proposal_row["payload_json"])
+        proposal["risk_evaluation_id"] = new_evaluation_id
+        decision_row = repository.connection.execute(
+            "SELECT payload_json FROM quant_research_records WHERE domain_type='RiskDecision'"
+        ).fetchone()
+        decision = json.loads(decision_row["payload_json"])
+        decision["evaluation_id"] = new_evaluation_id
+        decision_body = {
+            "schema_version": "quant-risk-decision/v1",
+            **{
+                key: decision[key] for key in (
+                    "workspace_id", "project_id", "run_id", "proposal_id",
+                    "proposal_hash", "passed", "violations", "stress_losses",
+                    "evaluation_id", "risk_officer_agent_id", "runtime_receipt_id",
+                    "runtime_output_hash", "policy_hash",
+                )
+            },
+        }
+        rebound_hash = canonical_sha256(decision_body)
+        decision["decision_id"] = f"qrd_{rebound_hash[:24]}"
+        repository.connection.execute(
+            """UPDATE quant_research_records SET payload_json=?,payload_hash=?
+               WHERE domain_type='PortfolioProposal'""",
+            (
+                json.dumps(proposal, ensure_ascii=False, allow_nan=False,
+                           sort_keys=True, separators=(",", ":")),
+                canonical_sha256(proposal),
+            ),
+        )
+        repository.connection.execute(
+            """UPDATE quant_research_records
+               SET record_id=?,payload_json=?,payload_hash=?
+               WHERE domain_type='RiskDecision'""",
+            (
+                decision["decision_id"],
+                json.dumps(decision, ensure_ascii=False, allow_nan=False,
+                           sort_keys=True, separators=(",", ":")),
+                canonical_sha256(decision),
+            ),
+        )
+        repository.connection.commit()
+        rewrite_checkpoint_state(
+            repository, request,
+            {"risk_evaluation_id": new_evaluation_id,
+             "risk_decision_hash": rebound_hash,
+             "risk_decision_id": decision["decision_id"]},
+        )
+        with self.assertRaisesRegex(
+            QuantContractError, "Evaluation immutable idempotency anchor"
+        ):
+            service.run(request=request, provider=make_provider())
+
+    def test_restart_rejects_arbitrary_risk_decision_id_fork(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        request = make_request(workflow_id="qwf_risk_identity_fork")
+        service = make_service(repository, evidence)
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="risk_passed",
+            )
+        row = repository.connection.execute(
+            """SELECT workspace_id,project_id,run_id,payload_json,created_at
+               FROM quant_research_records WHERE domain_type='RiskDecision'"""
+        ).fetchone()
+        payload = json.loads(row["payload_json"])
+        payload["decision_id"] = "qrd_arbitrary_identity_fork"
+        payload_json = json.dumps(
+            payload, ensure_ascii=False, allow_nan=False, sort_keys=True,
+            separators=(",", ":"),
+        )
+        repository.connection.execute(
+            """INSERT INTO quant_research_records
+               (domain_type,record_id,workspace_id,project_id,run_id,payload_json,payload_hash,created_at)
+               VALUES ('RiskDecision',?,?,?,?,?,?,?)""",
+            (
+                payload["decision_id"], row["workspace_id"], row["project_id"],
+                row["run_id"], payload_json, canonical_sha256(payload), row["created_at"],
+            ),
+        )
+        repository.connection.commit()
+        rewrite_checkpoint_state(
+            repository, request, {"risk_decision_id": payload["decision_id"]}
+        )
+        with self.assertRaisesRegex(
+            QuantContractError, "decision hash or deterministic identity"
+        ):
             service.run(request=request, provider=make_provider())
 
     def test_migration_backup_and_safe_rollback(self) -> None:
@@ -507,6 +699,7 @@ class ServiceTests(unittest.TestCase):
             run_id="run_quant_reference", backtest=result.backtest,
             snapshot_hash=result.snapshot.content_hash, evidence=evidence,
             proposal_hash=result.portfolio.proposal_hash,
+            risk_decision_hash=result.receipt.risk_decision_hash,
             limitations=("research-only",), idempotency_prefix="claim-tamper",
         )
         poisoned = (replace(claims[0], metric_value=claims[0].metric_value + 1.0), *claims[1:])

@@ -49,6 +49,7 @@ class BacktestComputation:
     proposal_id: str
     proposal_hash: str
     risk_decision_id: str
+    risk_decision_hash: str
     risk_evaluation_id: str
     deterministic_hash: str
 
@@ -93,6 +94,7 @@ class DeterministicBacktester:
             or protocol.proposal_id != approved_proposal.proposal_id
             or protocol.proposal_hash != proposal_hash
             or protocol.risk_decision_id != risk_decision.decision_id
+            or protocol.risk_decision_hash != risk_decision.risk_decision_hash
             or protocol.risk_evaluation_id != risk_decision.evaluation_id
         ):
             raise QuantContractError("backtest requires the exact Risk Officer-approved proposal")
@@ -293,6 +295,7 @@ class DeterministicBacktester:
             "proposal_id": approved_proposal.proposal_id,
             "proposal_hash": proposal_hash,
             "risk_decision_id": risk_decision.decision_id,
+            "risk_decision_hash": risk_decision.risk_decision_hash,
             "risk_evaluation_id": risk_decision.evaluation_id,
             "equity_curve": equity_curve,
             "benchmark_curve": benchmark_curve,
@@ -309,6 +312,7 @@ class DeterministicBacktester:
             proposal_id=approved_proposal.proposal_id,
             proposal_hash=proposal_hash,
             risk_decision_id=risk_decision.decision_id,
+            risk_decision_hash=risk_decision.risk_decision_hash,
             risk_evaluation_id=risk_decision.evaluation_id,
             deterministic_hash=canonical_sha256(payload),
         )
@@ -367,6 +371,7 @@ class DeterministicBacktester:
             "proposal_id": protocol.proposal_id,
             "proposal_hash": computation.proposal_hash,
             "risk_decision_id": risk_decision.decision_id,
+            "risk_decision_hash": risk_decision.risk_decision_hash,
             "risk_evaluation_id": risk_decision.evaluation_id,
             "computation_hash": computation.deterministic_hash,
             "artifact_id": artifact_id,
@@ -383,6 +388,7 @@ class DeterministicBacktester:
             proposal_id=protocol.proposal_id,
             proposal_hash=computation.proposal_hash,
             risk_decision_id=risk_decision.decision_id,
+            risk_decision_hash=risk_decision.risk_decision_hash,
             status="completed",
             source_mode=source_mode,
             risk_evaluation_id=risk_decision.evaluation_id,

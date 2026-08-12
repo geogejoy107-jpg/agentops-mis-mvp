@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from template_runtime.protocols import TemplateSDKPort
@@ -59,6 +63,46 @@ class SDKIntegrationTests(unittest.TestCase):
             self.assertEqual(snapshot[field], sorted(item["id"] for item in manifest[field]))
         self.assertEqual(snapshot["memory"], ["quant_research.memory_policy.default"])
         self.assertFalse(result["canonical"])
+
+    def test_real_c0_frozen_registry_mounts_exact_quant_objects(self) -> None:
+        c0_root_text = os.environ.get("AGENTOPS_C0_TEMPLATE_RUNTIME_ROOT")
+        if not c0_root_text:
+            self.skipTest("set AGENTOPS_C0_TEMPLATE_RUNTIME_ROOT for the real C0 SDK gate")
+        c0_root = Path(c0_root_text).resolve()
+        self.assertTrue((c0_root / "template_runtime/sdk.py").is_file())
+        script = r'''
+import json
+from pathlib import Path
+
+from template_runtime.sdk import TemplateEntrypointRegistry
+from templates.quant_research.integration import MANIFEST_PATH, mount_quant_template_exact
+
+manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+result = mount_quant_template_exact(TemplateEntrypointRegistry(), manifest)
+assert result["contract_version"] == "template-sdk/v1"
+assert result["mis_core_authority_duplicated"] is False
+assert result["quant_allowlist_size"] == 18
+assert len(result["mount_hash"]) == 64
+assert len(result["mounted"]) == 40
+
+drift = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+drift["workflows"][0]["entrypoint"] = "templates.quant_research.untrusted:run"
+try:
+    mount_quant_template_exact(TemplateEntrypointRegistry(), drift)
+except ValueError as exc:
+    assert "startup allowlist" in str(exc)
+else:
+    raise AssertionError("manifest-controlled executable drift was accepted")
+print("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS")
+'''
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = os.pathsep.join((str(c0_root), str(ROOT)))
+        completed = subprocess.run(
+            [sys.executable, "-W", "error", "-c", script], cwd="/tmp",
+            env=environment, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS", completed.stdout)
 
 
 if __name__ == "__main__":

@@ -36,6 +36,17 @@ report, audit and QuantReceipt all carry the same proposal hash. Restart reads
 the approved proposal and decision from durable storage and revalidates Core
 evidence; approval-after-substitution and same-ID body rewrites fail closed.
 
+The restart hardening follow-up freezes the initially consumed Core authority
+tuple and action hash, introduces a full canonical `risk_decision_hash` with a
+deterministic decision ID, and propagates it through every downstream evidence
+surface. Recovery also replays the original fixed proposal Artifact and risk
+Evaluation idempotency keys and requires Core to return their first immutable
+IDs. Regression tests reject replacement Approval/PreparedAction, synchronized
+Evaluation/local-record/checkpoint rebinding, and arbitrary RiskDecision ID
+forks. A separate exact-mount gate runs the Quant allowlist through C0's real
+`TemplateEntrypointRegistry`/`TemplateSDK`; shared router/AppShell deployment
+remains an external C0 release gate.
+
 This is not a production-complete line release. External gates remain:
 
 - approved official BDCI/target stock pool and market data;
