@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
+from weakref import WeakKeyDictionary
 
 from .errors import CareerError, ErrorCode, IntegrationUnavailable
 from .evaluators import evaluate_future_isolation
@@ -39,6 +40,9 @@ OFFICIAL_GATE_STATUS = "NOT_AVAILABLE"
 OFFICIAL_COMPOSITION_PURPOSE = "career.official_simulator.composition"
 OFFICIAL_BRIDGE_CONTRACT = "career-official-bridge/v1"
 _EXECUTABLE_SUFFIXES = {".py", ".so", ".pyd", ".dylib"}
+_TEST_COMPOSITION_VERIFIERS: WeakKeyDictionary[
+    "VerifiedOfficialSimulatorComposition", CoreReceiptVerifierPort
+] = WeakKeyDictionary()
 
 
 def _sha256_file(path: Path) -> str:
@@ -73,6 +77,24 @@ def _require_c0_verifier(verifier: CoreReceiptVerifierPort) -> CoreReceiptVerifi
     return configured
 
 
+def _fresh_c0_verifier() -> CoreReceiptVerifierPort:
+    """Create one exact operator-configured verifier for one verification."""
+
+    try:
+        from template_runtime.trust import (
+            TrustedCoreReceiptVerifier,
+            build_core_receipt_verifier,
+        )
+        verifier = build_core_receipt_verifier(required=True)
+    except (ImportError, RuntimeError) as exc:
+        raise IntegrationUnavailable("C0 public-key receipt verifier is unavailable") from exc
+    if type(verifier) is not TrustedCoreReceiptVerifier or set(vars(verifier)) != {
+        "path", "openssl",
+    }:
+        raise IntegrationUnavailable("C0 receipt verifier instance is not exact")
+    return verifier
+
+
 def refresh_production_official_composition(
     composition: "VerifiedOfficialSimulatorComposition",
 ) -> "VerifiedOfficialSimulatorComposition":
@@ -87,13 +109,13 @@ def refresh_production_official_composition(
             "official composition must be an unmodified sealed Career composition"
         )
     return VerifiedOfficialSimulatorComposition.from_core_receipt(
-        verifier=_require_c0_verifier(composition._verifier),
+        verifier=_fresh_c0_verifier(),
         payload=composition._payload,
         proof=composition._proof,
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class VerifiedOfficialSimulatorComposition:
     """C0-verified immutable identity for one official simulator composition."""
 
@@ -107,7 +129,6 @@ class VerifiedOfficialSimulatorComposition:
     bridge_contract: str
     verification_receipt_hash: str
     trust_store_hash: str
-    _verifier: CoreReceiptVerifierPort
     _payload: Mapping[str, Any]
     _proof: Mapping[str, Any]
 
@@ -117,6 +138,18 @@ class VerifiedOfficialSimulatorComposition:
 
     @classmethod
     def from_core_receipt(
+        cls,
+        *,
+        verifier: CoreReceiptVerifierPort,
+        payload: Mapping[str, Any],
+        proof: Mapping[str, Any],
+    ) -> "VerifiedOfficialSimulatorComposition":
+        return cls._from_receipt(
+            verifier=_require_c0_verifier(verifier), payload=payload, proof=proof,
+        )
+
+    @classmethod
+    def _from_receipt(
         cls,
         *,
         verifier: CoreReceiptVerifierPort,
@@ -160,8 +193,7 @@ class VerifiedOfficialSimulatorComposition:
             or bindings["version"] in {"unknown", "latest", "NOT_AVAILABLE"}
         ):
             raise IntegrationUnavailable("official simulator composition receipt is incomplete")
-        trusted_verifier = _require_c0_verifier(verifier)
-        verification = trusted_verifier.verify(
+        verification = verifier.verify(
             payload,
             proof,
             purpose=OFFICIAL_COMPOSITION_PURPOSE,
@@ -188,14 +220,14 @@ class VerifiedOfficialSimulatorComposition:
             bridge_contract=str(bindings["bridge_contract"]),
             verification_receipt_hash=str(verification["verification_receipt_hash"]),
             trust_store_hash=str(verification["trust_store_hash"]),
-            _verifier=trusted_verifier,
             _payload=dict(payload),
             _proof=dict(proof),
         )
 
     def reverify(self) -> None:
-        verified = type(self).from_core_receipt(
-            verifier=self._verifier, payload=self._payload, proof=self._proof,
+        verifier = _TEST_COMPOSITION_VERIFIERS.get(self) or _fresh_c0_verifier()
+        verified = type(self)._from_receipt(
+            verifier=verifier, payload=self._payload, proof=self._proof,
         )
         if (
             verified.distribution != self.distribution
@@ -227,8 +259,9 @@ class VerifiedOfficialSimulatorComposition:
         structural object that merely returns ``verified: true``.
         """
 
-        self.reverify()
-        verification = self._verifier.verify(
+        type(self).reverify(self)
+        verifier = _TEST_COMPOSITION_VERIFIERS.get(self) or _fresh_c0_verifier()
+        verification = verifier.verify(
             payload,
             proof,
             purpose=purpose,
@@ -245,6 +278,21 @@ class VerifiedOfficialSimulatorComposition:
         ):
             raise IntegrationUnavailable("Core receipt cryptographic verification failed")
         return verification
+
+
+def create_test_official_composition(
+    *,
+    verifier: CoreReceiptVerifierPort,
+    payload: Mapping[str, Any],
+    proof: Mapping[str, Any],
+) -> VerifiedOfficialSimulatorComposition:
+    """Build an explicitly non-production composition with injected test trust."""
+
+    composition = VerifiedOfficialSimulatorComposition._from_receipt(
+        verifier=verifier, payload=payload, proof=proof,
+    )
+    _TEST_COMPOSITION_VERIFIERS[composition] = verifier
+    return composition
 
 
 def _bounded(value: int, minimum: int = 0, maximum: int = 100) -> int:
@@ -693,7 +741,7 @@ class OfficialCareerSimulatorAdapter:
     ):
         if type(composition) is not VerifiedOfficialSimulatorComposition:
             raise IntegrationUnavailable("C0-verified official simulator composition is required")
-        composition.reverify()
+        type(composition).reverify(composition)
         module_name = composition.module_name
         try:
             module = importlib.import_module(module_name)

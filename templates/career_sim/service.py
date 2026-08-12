@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import fmean
 from typing import Any, Mapping, Sequence
+from weakref import WeakKeyDictionary
 
 from template_runtime.contracts import validate_event_envelope
 from template_runtime.protocols import TransactionalOutboxPort
@@ -33,6 +34,22 @@ from .trust import (
 )
 
 _CORE_REF_RE = re.compile(r"^[a-z][a-z0-9_]*:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+_PRODUCTION_TRUST = object()
+_SERVICE_TRUST: WeakKeyDictionary["CareerSimService", object] = WeakKeyDictionary()
+_SERVICE_COMPOSITIONS: WeakKeyDictionary[
+    "CareerSimService", VerifiedOfficialSimulatorComposition | None
+] = WeakKeyDictionary()
+
+
+def _service_trust(service: "CareerSimService") -> CoreReceiptVerifierPort:
+    """Resolve trust from private module state, never instance attributes."""
+
+    trust = _SERVICE_TRUST.get(service)
+    if trust is None:
+        raise IntegrationUnavailable("C0 receipt verifier is required for governed Career operations")
+    if trust is _PRODUCTION_TRUST:
+        return build_production_core_receipt_verifier()
+    return trust  # type: ignore[return-value]
 
 
 @dataclass(frozen=True)
@@ -84,14 +101,16 @@ class CareerSimService:
         core_port: MisCorePort | None = None,
         outbox_port: TransactionalOutboxPort | None = None,
         official_composition: VerifiedOfficialSimulatorComposition | None = None,
-        core_receipt_verifier: CoreReceiptVerifierPort | None = None,
     ):
         self.store = store
         self.core_port = core_port
         self.outbox_port = outbox_port
-        self.official_composition = official_composition
-        self.core_receipt_verifier = official_composition or core_receipt_verifier
+        _SERVICE_COMPOSITIONS[self] = official_composition
         self._executors: dict[str, CareerSimulatorExecutor] = {}
+
+    @property
+    def official_composition(self) -> VerifiedOfficialSimulatorComposition | None:
+        return _SERVICE_COMPOSITIONS.get(self)
 
     def install(self) -> MigrationReceipt:
         return self.store.migrate()
@@ -108,21 +127,15 @@ class CareerSimService:
             )
         return self.outbox_port
 
-    def _trust(self) -> CoreReceiptVerifierPort:
-        if self.core_receipt_verifier is None:
-            raise IntegrationUnavailable("C0 receipt verifier is required for governed Career operations")
-        return self.core_receipt_verifier
-
     def require_production_trust(self) -> None:
+        if _SERVICE_TRUST.get(self) is not _PRODUCTION_TRUST:
+            raise IntegrationUnavailable("Career production service requires private fresh C0 trust")
         if self.official_composition is not None:
-            self.official_composition = refresh_production_official_composition(
+            _SERVICE_COMPOSITIONS[self] = refresh_production_official_composition(
                 self.official_composition
             )
-            self.core_receipt_verifier = self.official_composition
             return
-        self.core_receipt_verifier = require_production_core_receipt_verifier(
-            self._trust()
-        )
+        require_production_core_receipt_verifier(_service_trust(self))
 
     def _read_core(
         self, kind: str, reference: str, workspace_id: str,
@@ -136,7 +149,7 @@ class CareerSimService:
             "workspace_id": workspace_id,
         }
         verified = verify_core_envelope(
-            self._trust(), self._core().read_authority(kind, reference, workspace_id=workspace_id),
+            _service_trust(self), self._core().read_authority(kind, reference, workspace_id=workspace_id),
             purpose=AUTHORITY_PURPOSE, expected_bindings=expected_bindings,
         )
         return require_readback(
@@ -158,7 +171,7 @@ class CareerSimService:
             "workspace_id": permission.workspace_id,
             "decision": "allow",
         }
-        decision = verify_core_envelope(self._trust(), self._core().authorize(
+        decision = verify_core_envelope(_service_trust(self), self._core().authorize(
             identity_id=permission.core_identity_id,
             permission_id=permission.core_permission_id,
             action=action,
@@ -403,7 +416,7 @@ class CareerSimService:
             "policy_hash": profile.runtime_policy_hash,
         }
         runtime_receipt = verify_core_envelope(
-            self._trust(),
+            _service_trust(self),
             self._core().read_runtime_receipt(
                 runtime_receipt_id,
                 run_id=core_run_id,
@@ -614,7 +627,7 @@ class CareerSimService:
         audit_id = str(payload.get("audit_id") or "") if isinstance(payload, Mapping) else ""
         self._validate_core_ref(audit_id, "audit")
         verified = verify_core_envelope(
-            self._trust(), raw_review, purpose=MEMORY_REVIEW_PURPOSE,
+            _service_trust(self), raw_review, purpose=MEMORY_REVIEW_PURPOSE,
             expected_bindings={**expected, "audit_id": audit_id},
             require_receipt_hash=True,
         )
@@ -669,7 +682,7 @@ class CareerSimService:
             raise CareerError(ErrorCode.HASH_MISMATCH, "PreparedAction signed receipt is required")
         prepared_id = str(prepared_payload.get("prepared_action_id") or "")
         prepared = verify_core_envelope(
-            self._trust(), raw_prepared, purpose=PREPARED_ACTION_PURPOSE,
+            _service_trust(self), raw_prepared, purpose=PREPARED_ACTION_PURPOSE,
             expected_bindings={
                 "workspace_id": permission.workspace_id, "episode_id": episode_id,
                 "month": month, "run_id": core_run_id, "action_hash": action_hash,
@@ -897,12 +910,32 @@ def create_service(
     outbox_port: TransactionalOutboxPort | None = None,
     official_composition: VerifiedOfficialSimulatorComposition | None = None,
 ) -> CareerSimService:
-    verifier = official_composition or build_production_core_receipt_verifier()
     service = CareerSimService(
         CareerStore(database_path), core_port=core_port, outbox_port=outbox_port,
-        official_composition=official_composition, core_receipt_verifier=verifier,
+        official_composition=official_composition,
     )
+    _SERVICE_TRUST[service] = _PRODUCTION_TRUST
     service.require_production_trust()
+    return service
+
+
+def create_test_service(
+    store: CareerStore,
+    *,
+    core_receipt_verifier: CoreReceiptVerifierPort,
+    core_port: MisCorePort | None = None,
+    outbox_port: TransactionalOutboxPort | None = None,
+    official_composition: VerifiedOfficialSimulatorComposition | None = None,
+) -> CareerSimService:
+    """Build an explicitly non-production service with injected test trust."""
+
+    service = CareerSimService(
+        store,
+        core_port=core_port,
+        outbox_port=outbox_port,
+        official_composition=official_composition,
+    )
+    _SERVICE_TRUST[service] = core_receipt_verifier
     return service
 
 

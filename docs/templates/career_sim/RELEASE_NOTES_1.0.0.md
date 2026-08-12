@@ -26,8 +26,9 @@ export exact C0 object `aa667fcc012a5eed4a6e823741d8867f750417a1` with
 
 Corrective re-review hardening also removes the receipt-verifier parameter from
 production service/workflow factories, replaces mounted trust with a fresh C0
-operator-configured verifier, rejects exact-class instance monkeypatches and
-same-path lookalikes, and moves MemoryReview readback to the purpose-separated
+operator-configured verifier per verification without retaining it on the
+service, rejects post-factory/post-mount instance mutation and same-path
+lookalikes, and moves MemoryReview readback to the purpose-separated
 `payload + proof + receipt_hash` C0 Ed25519 contract with complete authority
 bindings.
 

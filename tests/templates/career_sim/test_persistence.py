@@ -16,8 +16,8 @@ from templates.career_sim.service import (
     ADMIN_PERMISSION,
     READ_PERMISSION,
     RUN_PERMISSION,
-    CareerSimService,
     PermissionContext,
+    create_test_service,
 )
 from templates.career_sim.store import CareerStore
 import templates.career_sim.store as store_module
@@ -34,7 +34,7 @@ class PersistenceTests(unittest.TestCase):
         self.store = CareerStore(self.root / "career.db")
         self.authority = TestReceiptAuthority()
         self.core = FakeMisCorePort(receipt_signer=self.authority.sign)
-        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
+        self.service = self.build_test_service(self.store)
         self.migration = self.service.install()
         self.permission = PermissionContext(
             "workspace-a",
@@ -51,6 +51,12 @@ class PersistenceTests(unittest.TestCase):
             core_plan_id="plan:career",
             core_run_id="run:career",
             core_project_id="project:career",
+        )
+
+    def build_test_service(self, store):
+        return create_test_service(
+            store, core_port=self.core, outbox_port=self.core,
+            core_receipt_verifier=self.authority,
         )
 
     def tearDown(self):
@@ -123,7 +129,7 @@ class PersistenceTests(unittest.TestCase):
             stop_after_month=24,
         )
         self.assertEqual(first.month, 24)
-        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
+        restarted = self.build_test_service(CareerStore(self.store.path))
         restored = restarted.resume(self.snapshot.episode_id, permission=self.permission)
         self.assertEqual(restored.state_hash, first.state_hash)
         final = restarted.run_to_completion(
@@ -159,7 +165,7 @@ class PersistenceTests(unittest.TestCase):
             idempotency_key="durable:one",
             core_run_id="run:career",
         )
-        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
+        restarted = self.build_test_service(CareerStore(self.store.path))
         second_snapshot, second_receipt = restarted.step(
             self.snapshot.episode_id,
             action,
@@ -172,8 +178,19 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(len(self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")), 1)
 
     def test_concurrent_stale_writers_allow_exactly_one(self):
-        service_a = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
-        service_b = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
+        def receipt_round_trip(index):
+            payload = {"workspace_id": "workspace-a", "round": index}
+            envelope = self.authority.sign(payload, "career.core.authority")
+            return self.authority.verify(
+                envelope["payload"], envelope["proof"],
+                purpose="career.core.authority", expected_bindings=payload,
+            )["verified"]
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertTrue(all(pool.map(receipt_round_trip, range(64))))
+
+        service_a = self.build_test_service(CareerStore(self.store.path))
+        service_b = self.build_test_service(CareerStore(self.store.path))
         obs_a = service_a.observe(self.snapshot.episode_id, permission=self.permission)
         obs_b = service_b.observe(self.snapshot.episode_id, permission=self.permission)
         action_a = ExplainableCareerPolicy().decide(obs_a)
@@ -306,10 +323,7 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(pending["delivery_status"], "pending")
         self.assertEqual(len(self.core.outbox), 1)
 
-        restarted = CareerSimService(
-            CareerStore(self.store.path), core_port=self.core, outbox_port=self.core,
-            core_receipt_verifier=self.authority,
-        )
+        restarted = self.build_test_service(CareerStore(self.store.path))
         reconciled = restarted.reconcile_outbox(permission=self.permission)
         self.assertEqual(len(reconciled), 1)
         rebound = restarted.store.steps(

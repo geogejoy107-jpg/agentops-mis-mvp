@@ -28,10 +28,13 @@ class TestReceiptAuthority:
         self._temporary.cleanup()
 
     def sign(self, payload, purpose):
-        message, signature = self.root / "message.json", self.root / "signature.bin"
-        message.write_text(json.dumps({"purpose": purpose, "payload": dict(payload)}, sort_keys=True, separators=(",", ":")), encoding="utf-8")
-        subprocess.run((self.openssl, "pkeyutl", "-sign", "-inkey", str(self.private), "-rawin", "-in", str(message), "-out", str(signature)), check=True, capture_output=True)
-        return {"payload": dict(payload), "proof": {"algorithm": "ed25519", "key_id": "career-test", "purpose": purpose, "payload_sha256": content_hash(payload), "value": base64.b64encode(signature.read_bytes()).decode("ascii")}}
+        with tempfile.TemporaryDirectory(prefix="sign-", dir=self.root) as directory:
+            root = Path(directory)
+            message, signature = root / "message.json", root / "signature.bin"
+            message.write_text(json.dumps({"purpose": purpose, "payload": dict(payload)}, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+            subprocess.run((self.openssl, "pkeyutl", "-sign", "-inkey", str(self.private), "-rawin", "-in", str(message), "-out", str(signature)), check=True, capture_output=True)
+            value = base64.b64encode(signature.read_bytes()).decode("ascii")
+        return {"payload": dict(payload), "proof": {"algorithm": "ed25519", "key_id": "career-test", "purpose": purpose, "payload_sha256": content_hash(payload), "value": value}}
 
     def envelope(self, payload, purpose):
         signed = self.sign(payload, purpose)
@@ -45,10 +48,12 @@ class TestReceiptAuthority:
     def verify(self, payload, proof, *, purpose, expected_bindings):
         if self.revoked or proof.get("purpose") != purpose or proof.get("payload_sha256") != content_hash(payload) or any(payload.get(k) != v for k, v in expected_bindings.items()):
             raise ValueError("untrusted receipt")
-        message, signature = self.root / "verify.json", self.root / "verify.bin"
-        message.write_text(json.dumps({"purpose": purpose, "payload": dict(payload)}, sort_keys=True, separators=(",", ":")), encoding="utf-8")
-        signature.write_bytes(base64.b64decode(proof.get("value", ""), validate=True))
-        result = subprocess.run((self.openssl, "pkeyutl", "-verify", "-pubin", "-inkey", str(self.public), "-rawin", "-in", str(message), "-sigfile", str(signature)), capture_output=True)
+        with tempfile.TemporaryDirectory(prefix="verify-", dir=self.root) as directory:
+            root = Path(directory)
+            message, signature = root / "message.json", root / "signature.bin"
+            message.write_text(json.dumps({"purpose": purpose, "payload": dict(payload)}, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+            signature.write_bytes(base64.b64decode(proof.get("value", ""), validate=True))
+            result = subprocess.run((self.openssl, "pkeyutl", "-verify", "-pubin", "-inkey", str(self.public), "-rawin", "-in", str(message), "-sigfile", str(signature)), capture_output=True)
         if result.returncode:
             raise ValueError("bad signature")
         evidence = {"verified": True, "purpose": purpose, "revocation_checked": True, "payload_sha256": content_hash(payload)}

@@ -23,6 +23,7 @@ from templates.career_sim.simulator import (
     OfficialCareerSimulatorAdapter,
     ReferenceCareerSimulator,
     VerifiedOfficialSimulatorComposition,
+    create_test_official_composition,
 )
 
 
@@ -73,10 +74,9 @@ class SimulatorTests(unittest.TestCase):
                     "trust_store_hash": "b" * 64,
                 }
 
-        with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
-            return VerifiedOfficialSimulatorComposition.from_core_receipt(
-                verifier=Verifier(), payload=payload, proof={"opaque": True},
-            )
+        return create_test_official_composition(
+            verifier=Verifier(), payload=payload, proof={"opaque": True},
+        )
 
     def test_official_composition_requires_opaque_verifier_and_rechecks_binding(self):
         class ForgedComposition(VerifiedOfficialSimulatorComposition):
@@ -91,9 +91,8 @@ class SimulatorTests(unittest.TestCase):
             OfficialCareerSimulatorAdapter(composition=object.__new__(ForgedComposition))
         composition = self._composition("missing_verified_distribution")
         object.__setattr__(composition, "version", "tampered")
-        with patch("templates.career_sim.simulator._require_c0_verifier", lambda verifier: verifier):
-            with self.assertRaises(IntegrationUnavailable):
-                OfficialCareerSimulatorAdapter(composition=composition)
+        with self.assertRaises(IntegrationUnavailable):
+            OfficialCareerSimulatorAdapter(composition=composition)
 
     @classmethod
     def _bind_module(cls, module, bridge):

@@ -84,7 +84,7 @@ provenance:
   meaning: unbuilt candidate sentinel; not a source claim
   c0_dependency_commit: aa667fcc012a5eed4a6e823741d8867f750417a1
   c0_export_rule: exact object must exist and be exported with git archive; sibling index must be clean, while mutable sibling HEAD/worktree is never imported
-  production_verifier_rule: service/workflow factories accept no caller verifier; mount replaces trust with a fresh operator-configured exact C0 instance and rejects instance monkeypatches/lookalikes
+  production_verifier_rule: service/workflow factories accept no caller verifier and retain none on the returned service; every governed verification obtains fresh exact C0 trust through module-private state, while production mount rejects test-only injection and post-factory attributes cannot alter trust
   release_requirement: governed packager stamps exact reviewed commit and recomputes manifest integrity in the release artifact
 docs:
   - ACCEPTANCE_MATRIX.md

@@ -19,9 +19,12 @@
   Purposes and full operation bindings are separated; revocation is checked on
   every verification. Structural callbacks and truth booleans fail closed.
 - Production service/workflow factories do not accept a caller-selected receipt
-  verifier. Exact-class instance monkeypatches and same-path lookalikes are
-  rejected; mounted services use a fresh operator-configured C0 verifier, and
-  official compositions are rebuilt with that fresh trust before use.
+  verifier or retain one on the returned service. Every governed verification
+  obtains fresh operator-configured exact C0 trust through module-private
+  state; post-factory/post-mount instance mutation and same-path lookalikes
+  cannot influence production verification. Explicit test-only injection
+  cannot pass production mount. Official compositions follow the same fresh
+  verification rule.
 - This package introduces no dependency and no secret/environment template.
 
 Shared AppShell auth/session/CSRF, Template signature trust, runtime tool

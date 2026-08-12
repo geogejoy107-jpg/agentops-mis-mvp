@@ -43,6 +43,7 @@ from templates.career_sim.service import (
     CareerSimService,
     PermissionContext,
     create_service,
+    create_test_service,
 )
 from templates.career_sim.simulator import ReferenceCareerSimulator
 from templates.career_sim.store import CareerStore, CareerTemplateMigrationAdapter, MIGRATION_ID
@@ -60,7 +61,10 @@ class GovernanceTests(unittest.TestCase):
         self.authority = TestReceiptAuthority()
         self.core = FakeMisCorePort(receipt_signer=self.authority.sign)
         self.store = CareerStore(Path(self.temp.name) / "career.db")
-        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
+        self.service = create_test_service(
+            self.store, core_port=self.core, outbox_port=self.core,
+            core_receipt_verifier=self.authority,
+        )
         self.service.install()
         self.permission = PermissionContext(
             "workspace-a", "identity:operator", frozenset({READ_PERMISSION, RUN_PERMISSION, ADMIN_PERMISSION})
@@ -159,7 +163,7 @@ class GovernanceTests(unittest.TestCase):
 
     def test_unsigned_structural_core_cannot_grant_authority_or_actions(self):
         forged = FakeMisCorePort()
-        service = CareerSimService(
+        service = create_test_service(
             CareerStore(Path(self.temp.name) / "forged.db"), core_port=forged,
             outbox_port=forged, core_receipt_verifier=self.authority,
         )
@@ -172,16 +176,20 @@ class GovernanceTests(unittest.TestCase):
             )
         self.assertEqual(service.store.list_episodes(workspace_id="workspace-a"), ())
 
-    def test_production_mount_rejects_monkeypatched_or_same_path_fake_verifier(self):
+    def test_production_factory_and_mount_ignore_caller_verifier_mutation(self):
         root = Path(__file__).resolve().parents[3]
         script = r'''
 import json, os, tempfile
 from pathlib import Path
+from template_runtime.sdk import TemplateSDK
 from template_runtime.trust import TrustedCoreReceiptVerifier
 from templates.career_sim.errors import IntegrationUnavailable
-from templates.career_sim.fixtures import FakeMisCorePort
+from templates.career_sim.fixtures import FakeMisCorePort, reference_profile
 from templates.career_sim.integration import mount_career_template
-from templates.career_sim.service import CareerSimService, create_service
+from templates.career_sim.service import (
+ ADMIN_PERMISSION,READ_PERMISSION,RUN_PERMISSION,PermissionContext,
+ create_service,create_test_service,
+)
 from templates.career_sim.store import CareerStore
 with tempfile.TemporaryDirectory() as d:
  root=Path(d); trust=root/'trust.json'
@@ -191,23 +199,45 @@ with tempfile.TemporaryDirectory() as d:
  forged=TrustedCoreReceiptVerifier(trust)
  forged.verify=lambda *args,**kwargs:{'verified':True,'purpose':kwargs['purpose'],'revocation_checked':True,'verification_receipt_hash':'a'*64}
  same_path_fake=type('SamePathFake',(),{'path':configured.path,'openssl':configured.openssl,'verify':forged.verify})()
- for index,verifier in enumerate((forged,same_path_fake)):
-  core=FakeMisCorePort()
-  service=CareerSimService(CareerStore(root/f'bad-{index}.db'),core_port=core,outbox_port=core,core_receipt_verifier=verifier)
-  try: mount_career_template(type('SDK',(),{})(),service=service)
-  except IntegrationUnavailable: pass
-  else: raise AssertionError('caller-selected verifier reached production mount')
- service=CareerSimService(CareerStore(root/'clean.db'),core_receipt_verifier=configured)
- service.require_production_trust()
- assert service.core_receipt_verifier is not configured
- assert set(vars(service.core_receipt_verifier))=={'path','openssl'}
  try: create_service(str(root/'injected.db'),core_receipt_verifier=configured)
  except TypeError: pass
  else: raise AssertionError('production factory accepted caller verifier')
+ core=FakeMisCorePort()
+ test_service=create_test_service(
+  CareerStore(root/'test-only.db'),core_port=core,outbox_port=core,
+  core_receipt_verifier=same_path_fake,
+ )
+ try: mount_career_template(type('SDK',(),{})(),service=test_service)
+ except IntegrationUnavailable: pass
+ else: raise AssertionError('test-only trust reached production mount')
+ service=create_service(str(root/'career.db'),core_port=core,outbox_port=core)
+ assert 'core_receipt_verifier' not in vars(service)
+ service.core_receipt_verifier=forged
+ service._trust=lambda:forged
+ try: service.official_composition=object()
+ except AttributeError: pass
+ else: raise AssertionError('caller replaced production official composition')
+ manifest=json.loads((Path(os.environ['CAREER_ROOT'])/'templates/career_sim/manifest.json').read_text())
+ mount_career_template(TemplateSDK(manifest),service=service)
+ service.install()
+ permission=PermissionContext(
+  'workspace-a','identity:operator',
+  frozenset({READ_PERMISSION,RUN_PERMISSION,ADMIN_PERMISSION}),
+ )
+ try:
+  service.create_episode(
+   permission=permission,profile=reference_profile(),seed=1,
+   episode_id='cep_aaaaaaaaaaaaaaaaaaaaaaaa',
+   core_project_id='project:career',core_task_id='task:career',
+   core_plan_id='plan:career',core_run_id='run:career',
+  )
+ except ValueError: pass
+ else: raise AssertionError('post-factory verifier mutation authorized unsigned receipts')
 '''
         with self.frozen_c0_tree() as staged_tree:
             env = dict(os.environ)
             env["PYTHONPATH"] = os.pathsep.join((str(staged_tree), str(root)))
+            env["CAREER_ROOT"] = str(root)
             completed = subprocess.run(
                 [sys.executable, "-P", "-c", script], cwd="/tmp", env=env,
                 text=True, capture_output=True, check=False,
@@ -858,7 +888,10 @@ with tempfile.TemporaryDirectory() as d:
  assert composition.distribution_sha256==payload['distribution_sha256']
  fresh_service=create_service(str(root/'official-service.db'),official_composition=composition)
  assert fresh_service.official_composition is not composition
- assert fresh_service.core_receipt_verifier is fresh_service.official_composition
+ assert 'core_receipt_verifier' not in vars(fresh_service)
+ fresh_composition=fresh_service.official_composition
+ object.__setattr__(fresh_composition,'verify',lambda *args,**kwargs:{'verified':True})
+ object.__setattr__(fresh_composition,'reverify',lambda:None)
  monkeypatched=VerifiedOfficialSimulatorComposition.from_core_receipt(
   verifier=build_core_receipt_verifier(required=True),payload=payload,proof=proof,
  )
@@ -872,7 +905,7 @@ with tempfile.TemporaryDirectory() as d:
   return {'payload':value,'proof':{'algorithm':'ed25519','key_id':'career-root','purpose':purpose,'payload_sha256':canonical_json_sha256(value),'value':base64.b64encode(signature.read_bytes()).decode()}}
  core=FakeMisCorePort(receipt_signer=signed)
  service=create_service(str(root/'career.db'),core_port=core,outbox_port=core)
- assert type(service.core_receipt_verifier).__name__=='TrustedCoreReceiptVerifier'
+ assert 'core_receipt_verifier' not in vars(service)
  for purpose in (
   AUTHORITY_PURPOSE,AUTHORIZATION_PURPOSE,RUNTIME_RECEIPT_PURPOSE,
   PREPARED_ACTION_PURPOSE,LIFECYCLE_AUTHORIZATION_PURPOSE,
@@ -880,7 +913,7 @@ with tempfile.TemporaryDirectory() as d:
  ):
   bindings={'workspace_id':'workspace-a','receipt_path':purpose}
   assert verify_core_envelope(
-   service.core_receipt_verifier,signed(bindings,purpose),
+   build_core_receipt_verifier(required=True),signed(bindings,purpose),
    purpose=purpose,expected_bindings=bindings,
   )['verification']['verified'] is True
  service.install()
@@ -920,8 +953,8 @@ with tempfile.TemporaryDirectory() as d:
   def read_official_receipt(self,receipt_id,*,expected): return signed(monthly_payload,OFFICIAL_MONTHLY_RECEIPT_PURPOSE)
   def read_official_acceptance_terminal(self,receipt_id,*,expected): return signed(terminal_payload,OFFICIAL_TERMINAL_RECEIPT_PURPOSE)
  port=Port()
- assert _trusted_official_receipt(port,composition,{'official_receipt_id':'official-1'},expected=monthly_expected)['verified'] is True
- assert _trusted_terminal_acceptance(port,composition,'terminal-1',expected=terminal_expected)['verified'] is True
+ assert _trusted_official_receipt(port,fresh_composition,{'official_receipt_id':'official-1'},expected=monthly_expected)['verified'] is True
+ assert _trusted_terminal_acceptance(port,fresh_composition,'terminal-1',expected=terminal_expected)['verified'] is True
 '''
         with self.frozen_c0_tree() as staged_tree:
             env = dict(os.environ)

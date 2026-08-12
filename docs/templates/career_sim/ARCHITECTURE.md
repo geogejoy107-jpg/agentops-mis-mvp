@@ -77,11 +77,13 @@ Official composition is created only from the concrete verifier returned by
 C0's `build_core_receipt_verifier` composition boundary, which verifies an
 Ed25519 proof with the operator-configured, revocable public-key trust store.
 The production Career service/workflow factory has no caller-verifier
-parameter. Production mount replaces any pre-existing clean verifier instance
-with a fresh C0-configured instance and rejects instance monkeypatches or
-same-path structural objects before registering handlers. Caller-provided
-official compositions are likewise rejected if modified and rebuilt from their
-signed payload/proof with a fresh configured verifier before use.
+parameter and does not expose or retain a verifier/provider on the service.
+Each governed verification obtains a fresh exact C0-configured verifier through
+module-private state, so instance attributes added after factory return or
+mount cannot change production trust. Test injection uses an explicit
+non-production factory that production mount rejects. Caller-provided official
+compositions are likewise rejected if modified and rebuilt from their signed
+payload/proof; each composition verification obtains fresh configured trust.
 Adapter construction obtains a fresh configured verifier and rechecks the
 proof. The signed payload binds the
 distribution name, import module, exact version, bridge contract, entry-module

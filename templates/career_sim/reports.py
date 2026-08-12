@@ -48,7 +48,8 @@ def _trusted_official_receipt(
         "issuer_type": "official_simulator",
         "official_distribution_verified": True,
     }
-    verification = composition.verify(
+    verification = type(composition).verify(
+        composition,
         payload,
         proof,
         purpose=OFFICIAL_MONTHLY_RECEIPT_PURPOSE,
@@ -79,7 +80,8 @@ def _trusted_terminal_acceptance(
         "receipt_status": "final",
         "issuer_type": "mis_core",
     }
-    verification = composition.verify(
+    verification = type(composition).verify(
+        composition,
         payload,
         proof,
         purpose=OFFICIAL_TERMINAL_RECEIPT_PURPOSE,
