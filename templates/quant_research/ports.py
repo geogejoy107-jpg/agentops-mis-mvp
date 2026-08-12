@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Protocol, Sequence
 
-from template_runtime.protocols import RuntimeReceipt
+from template_runtime.protocols import RuntimeReceipt, TransactionalOutboxPort
 
 
 class MisEvidencePort(Protocol):
@@ -66,6 +66,8 @@ class MisGovernancePort(Protocol):
         *,
         workspace_id: str,
         project_id: str,
+        identity_id: str,
+        permission_id: str,
         task_id: str,
         plan_id: str,
         run_id: str,
@@ -83,6 +85,7 @@ class MisGovernancePort(Protocol):
         receipt_id: str,
         provider_id: str,
         dataset_id: str,
+        request_hash: str,
         response_sha256: str,
         source_version: str,
         license: str,
@@ -91,7 +94,9 @@ class MisGovernancePort(Protocol):
     ) -> Mapping[str, Any]: ...
 
     def verify_runtime_receipt(
-        self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str
+        self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str,
+        expected_role: str, expected_request_id: str, provider: str, model: str,
+        policy_hash: str
     ) -> Mapping[str, Any]: ...
 
     def verify_runtime_reference(
@@ -101,6 +106,14 @@ class MisGovernancePort(Protocol):
         workspace_id: str,
         run_id: str,
         output_hash: str,
+    ) -> Mapping[str, Any]: ...
+
+
+class MisCoreOutboxPort(TransactionalOutboxPort, Protocol):
+    """Core-owned outbox used from the repository's active domain transaction."""
+
+    def append_domain_event_in_transaction(
+        self, *, connection: Any, event: Mapping[str, Any]
     ) -> Mapping[str, Any]: ...
 
 

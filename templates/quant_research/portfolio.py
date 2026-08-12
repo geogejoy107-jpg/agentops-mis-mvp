@@ -69,6 +69,7 @@ def construct_portfolio(
     top_n: int,
     cash_weight: float,
     risk_budget: float,
+    runtime_output_hash: str | None = None,
     prior_weights: Mapping[str, float] | None = None,
 ) -> PortfolioProposal:
     if top_n <= 0 or len(candidates) < top_n:
@@ -102,6 +103,7 @@ def construct_portfolio(
         "top_n": top_n,
         "cash_weight": cash_weight,
         "risk_budget": risk_budget,
+        "portfolio_constructor_output_hash": runtime_output_hash,
     }
     return PortfolioProposal(
         proposal_id=proposal_id,
@@ -172,6 +174,8 @@ def materialize_risk_decision(
     assessment: RiskAssessment,
     evaluation_id: str,
     risk_officer_agent_id: str,
+    runtime_receipt_id: str,
+    runtime_output_hash: str,
 ) -> RiskDecision:
     return RiskDecision(
         decision_id=f"qrd_{canonical_sha256((proposal.proposal_id, assessment.policy_hash))[:24]}",
@@ -180,5 +184,7 @@ def materialize_risk_decision(
         stress_losses=assessment.stress_losses,
         evaluation_id=evaluation_id,
         risk_officer_agent_id=risk_officer_agent_id,
+        runtime_receipt_id=runtime_receipt_id,
+        runtime_output_hash=runtime_output_hash,
         policy_hash=assessment.policy_hash,
     )

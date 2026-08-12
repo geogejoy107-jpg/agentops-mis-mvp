@@ -18,7 +18,7 @@ from templates.quant_research.service import QuantResearchService, WorkflowInter
 
 from tests.templates.quant_research.support import (
     FakeEvidence, FakeGovernance, make_provider, make_repository, make_request,
-    make_runtime,
+    make_runtime, make_memory,
 )
 
 
@@ -28,6 +28,7 @@ def make_service(repository, evidence):
         evidence=evidence,
         runtime=make_runtime(),
         governance=FakeGovernance(),
+        memory=make_memory(),
     )
 
 
@@ -59,6 +60,7 @@ class ServiceTests(unittest.TestCase):
         service = QuantResearchService(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=governance,
+            memory=make_memory(),
         )
         request = make_request(workflow_id="qwf_restart")
         with self.assertRaises(WorkflowInterrupted):
@@ -253,6 +255,7 @@ class ServiceTests(unittest.TestCase):
             QuantResearchService(
                 repository=make_repository(), evidence=FakeEvidence(),
                 runtime=make_runtime(), governance=FakeGovernance(),
+                memory=make_memory(),
             ).run(request=request, provider=provider)
 
 

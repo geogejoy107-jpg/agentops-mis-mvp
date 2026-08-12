@@ -4,7 +4,9 @@ repository: geogejoy107-jpg/agentops-mis-mvp
 branch: feature/template-quant-research-v1
 base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
 implementation_source_commit: 484d9dd1145135a4fc7714d621566d6af6fb37e8
-head_commit: populated_by_C0_from_exact_git_readback
+reviewed_corrective_commit: cb56af49b8662792c5c75910d536e22ec88723ee
+fix_parent_commit: cb56af49b8662792c5c75910d536e22ec88723ee
+fix_commit: pending_local_commit_reported_in_delivery
 pr: null
 target_branch: integration/template-platform-v1
 manifest_version: 1.0.0
@@ -31,7 +33,7 @@ real_integrations:
     status: blocked_external
     receipt: null
 tests:
-  passed: [manifest_profile, domain_models, snapshot_hash, cutoff, data_integrity, point_in_time_membership, no_lookahead, costs_slippage_ledger, approved_portfolio_consumption, constraints, deterministic_backtest, stale_data, out_of_sample, restart_runtime_revalidation, transactional_outbox, frozen_migration_port, evidence_body_readback, report_consistency, callable_api_cli, memory_lifecycle, malicious_adapter_rejection, security_scope]
+  passed: [manifest_profile, domain_models, snapshot_hash, cutoff, trusted_official_receipt_fail_closed, data_integrity, point_in_time_membership, no_lookahead, costs_slippage_ledger, approved_portfolio_consumption, constraints, nine_role_output_binding, runtime_receipt_binding, deterministic_backtest, stale_data, out_of_sample, restart_runtime_revalidation, core_transactional_outbox_atomicity, persistent_restart_safe_migration, frozen_migration_port, evidence_body_readback, report_consistency, authorized_callable_api_cli, memory_lifecycle, malicious_adapter_rejection, security_scope]
   failed: []
   skipped: [official_data_e2e, real_openjiuwen_team, shared_router_mount, shared_ui_browser_e2e, cross_template_release]
 security_review: self_review_passed_independent_c0_review_pending
@@ -46,7 +48,11 @@ docs: [ARCHITECTURE.md, API_CLI_UI.md, OPERATOR_GUIDE.md, SECURITY.md, MIGRATION
 operations: [provider_configuration, snapshot_freshness, backup_restore, failure_runbook]
 artifacts: []
 memory_candidates: []
-change_requests: [CHANGE_REQUEST_C0_MOUNT.md]
+change_requests:
+  - local_request_doc: CHANGE_REQUEST_C0_MOUNT.md
+    governed_change_request_id: null
+    governed_receipt_id: null
+    status: local_unsubmitted
 known_product_boundaries: [research_only, live_trading_false, broker_order_execution_deny]
-remaining_work: [approved_official_data, real_snapshot_and_backtest, real_openjiuwen_team, C0_shared_integration, independent_review, draft_PR]
+remaining_work: [approved_official_data, real_snapshot_and_backtest, real_openjiuwen_team, C0_shared_integration, governed_change_request_submission, independent_review, draft_PR]
 canonical: false

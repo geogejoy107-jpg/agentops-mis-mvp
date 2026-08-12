@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import re
 from typing import Mapping
 
 from template_runtime.protocols import OpenJiuwenRuntimePort, RuntimeReceipt, RuntimeRequest, RuntimeState
@@ -52,6 +53,16 @@ class QuantRuntimeCoordinator:
                 raise QuantContractError(f"runtime role {role} did not complete with structured output")
             if receipt.error_code is not None:
                 raise QuantContractError(f"runtime role {role} returned {receipt.error_code.value}")
+            if (
+                receipt.runtime_request_id != request.runtime_request_id
+                or receipt.provider != request.provider
+                or receipt.model != request.model
+                or receipt.output_schema_version != "quant-agent-output/v1"
+                or not re.fullmatch(r"[0-9a-f]{64}", receipt.receipt_hash)
+                or receipt.cost_usd < 0
+                or min(receipt.input_tokens, receipt.output_tokens, receipt.reasoning_tokens) < 0
+            ):
+                raise QuantContractError(f"runtime role {role} receipt binding is invalid")
             receipts.append(receipt)
             if role == "risk_officer":
                 risk_officer_completed = True

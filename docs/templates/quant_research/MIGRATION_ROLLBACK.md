@@ -6,7 +6,10 @@ The manifest binds `001_quant_research_v1.sql` by SHA-256. Shared lifecycle must
 call `QuantTemplateMigrationAdapter`, make a verified SQLite backup when upgrading
 existing state, execute once, read back schema version/row counts/hash, and use
 the injected Core issuer for LifecycleReceipt. The adapter does not mint fake
-Core Artifact/Audit/Run identities. Rollback of a fresh empty install drops the domain tables.
+Core Artifact/Audit/Run identities. Backup and migration transaction bindings
+are persisted in the domain database and hash-verified after reopening the
+process; in-memory state is never the recovery authority. Rollback of a fresh
+empty install drops the domain tables.
 Rollback refuses any non-empty history; restore the verified backup or archive
 through the Core lifecycle instead.
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import sqlite3
 from typing import Any
 
@@ -12,7 +13,8 @@ from templates.quant_research.ports import MisEvidencePort, MisGovernancePort
 from templates.quant_research.providers import DataRequest, DelimitedFileProvider
 from templates.quant_research.repository import QuantRepository
 from templates.quant_research.runtime import QuantRuntimeCoordinator
-from templates.quant_research.service import QuantResearchRequest
+from templates.quant_research.memory import QuantMemoryPolicy
+from templates.quant_research.service import QuantResearchRequest, ROLE_OUTPUT_CONTRACTS
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -99,23 +101,58 @@ class FakeGovernance(MisGovernancePort):
             "plan_verified": True,
             "run_status": "running",
             "permission_decision": "allow",
+            "task_project_id": values["project_id"],
+            "plan_task_id": values["task_id"],
+            "run_plan_id": values["plan_id"],
+            "run_project_id": values["project_id"],
+            "run_identity_id": values["identity_id"],
+            "permission_identity_id": values["identity_id"],
         }
 
     def verify_official_data_receipt(self, **values: Any):
+        binding = canonical_sha256(values)
         return {
             "verified": self.official_allowed,
+            "verifier_id": "mis_core.trusted_data_receipt_verifier",
+            "trust_store": "mis_core",
+            "signature_verified": self.official_allowed,
             **values,
             "revocation_checked": True,
             "revoked": False,
+            "request_hash": values["request_hash"],
+            "data_binding_hash": binding,
+            "verification_receipt_id": "verification:official-data",
+            "verification_receipt_hash": canonical_sha256({"binding": binding}),
         }
 
-    def verify_runtime_receipt(self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str):
+    def verify_runtime_receipt(self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str, **expected):
+        role = expected["expected_role"]
+        directive_key, directive_value = ROLE_OUTPUT_CONTRACTS[role]
+        structured_output = {
+            "schema_version": "quant-agent-output/v1",
+            "role": role,
+            directive_key: directive_value,
+        }
+        output_hash = canonical_sha256(structured_output)
         return {
             "verified": receipt.state is RuntimeState.COMPLETED,
             "runtime_receipt_id": receipt.runtime_receipt_id,
+            "runtime_request_id": expected["expected_request_id"],
+            "role": role,
             "run_id": run_id,
             "output_ref": receipt.output_ref,
-            "output_hash": canonical_sha256({"output_ref": receipt.output_ref}),
+            "provider": expected["provider"],
+            "model": expected["model"],
+            "policy_hash": expected["policy_hash"],
+            "upstream_version": receipt.upstream_version,
+            "output_schema_version": receipt.output_schema_version,
+            "receipt_hash": receipt.receipt_hash,
+            "signature_verified": True,
+            "trust_store": "mis_core",
+            "revocation_checked": True,
+            "revoked": False,
+            "output_hash": output_hash,
+            "structured_output": structured_output,
         }
 
     def verify_runtime_reference(self, **values: Any):
@@ -159,8 +196,64 @@ def make_runtime() -> QuantRuntimeCoordinator:
     return QuantRuntimeCoordinator(FakeRuntime())
 
 
-def make_repository() -> QuantRepository:
-    return QuantRepository(sqlite3.connect(":memory:"))
+class FakeCoreOutbox:
+    def __init__(self, *, fail_readback: bool = False) -> None:
+        self.fail_readback = fail_readback
+
+    def append_domain_event_in_transaction(self, *, connection, event):
+        if not connection.in_transaction:
+            raise AssertionError("domain transaction not active")
+        payload = dict(event)
+        key = event["idempotency_key"]
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS mis_core_outbox_test_double(
+               idempotency_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL,
+               payload_hash TEXT NOT NULL)"""
+        )
+        payload_json = json.dumps(payload, sort_keys=True)
+        connection.execute(
+            "INSERT OR IGNORE INTO mis_core_outbox_test_double VALUES(?,?,?)",
+            (key, payload_json, event["payload_hash"]),
+        )
+        stored = connection.execute(
+            "SELECT payload_json FROM mis_core_outbox_test_double WHERE idempotency_key=?",
+            (key,),
+        ).fetchone()[0]
+        if stored != payload_json:
+            raise AssertionError("Core outbox idempotency conflict")
+        if self.fail_readback:
+            return {"verified": False}
+        return {
+            "verified": True, "owner": "mis_core",
+            "workspace_id": event["workspace_id"],
+            "idempotency_key": key, "correlation_id": event["correlation_id"],
+            "sequence": event["sequence"], "payload_hash": event["payload_hash"],
+            "event_id": "core-event:" + canonical_sha256(payload)[:24],
+        }
+
+
+class FakeMemoryCore:
+    def __init__(self) -> None:
+        self.values: dict[str, dict[str, Any]] = {}
+    def propose_candidate(self, **values):
+        candidate_id = "memory-candidate:" + canonical_sha256(values)[:24]
+        self.values[candidate_id] = {"candidate_id": candidate_id, "verified": True, **values}
+        return candidate_id
+    def read_candidate(self, *, candidate_id, workspace_id): return self.values[candidate_id]
+    def mark_stale_or_superseded(self, **values):
+        return {"verified": True, "candidate_id": values["candidate_id"],
+                "workspace_id": values["workspace_id"],
+                "status": "superseded" if values["superseded_by"] else "stale"}
+
+
+def make_repository(*, core_outbox=None) -> QuantRepository:
+    return QuantRepository(
+        sqlite3.connect(":memory:"), core_outbox=core_outbox or FakeCoreOutbox()
+    )
+
+
+def make_memory() -> QuantMemoryPolicy:
+    return QuantMemoryPolicy(FakeMemoryCore())
 
 
 def make_provider(path: Path = FIXTURE) -> DelimitedFileProvider:
@@ -177,6 +270,8 @@ def make_request(*, workflow_id: str = "qwf_reference", transaction_cost_bps: fl
     core = CoreRefs(
         workspace_id="local-demo",
         project_id="proj_quant",
+        identity_id="identity:quant_operator",
+        permission_id="permission:quant_execute",
         task_id="tsk_tpl_v1_quant_20260810",
         plan_id="plan_10933c0f5db7c407",
         run_id="run_quant_reference",

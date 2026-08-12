@@ -15,10 +15,10 @@ from template_runtime.protocols import (
     InstallationIdentity,
     LifecycleCommand,
     LifecycleReceipt,
-    OutboxRecord,
 )
 
 from .models import QuantContractError, as_record, canonical_json, canonical_sha256, utc_now
+from .ports import MisCoreOutboxPort
 
 
 SCHEMA_VERSION = 1
@@ -43,8 +43,11 @@ class MigrationReceipt:
 
 
 class QuantRepository:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self, connection: sqlite3.Connection, *, core_outbox: MisCoreOutboxPort | None = None
+    ) -> None:
         self.connection = connection
+        self.core_outbox = core_outbox
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys=ON")
         self.connection.execute("PRAGMA busy_timeout=5000")
@@ -283,8 +286,7 @@ class QuantRepository:
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (workflow_id, workspace_id, project_id, run_id, phase, state_json, state_hash, version, utc_now()),
                 )
-                self._append_outbox_conn(
-                    self.connection,
+                self._append_core_event(
                     {
                         "workspace_id": workspace_id,
                         "event_type": "quant_research.workflow.phase_changed",
@@ -307,8 +309,7 @@ class QuantRepository:
                     workflow_id, expected_version,
                 ),
             )
-            self._append_outbox_conn(
-                self.connection,
+            self._append_core_event(
                 {
                     "workspace_id": workspace_id,
                     "event_type": "quant_research.workflow.phase_changed",
@@ -320,78 +321,34 @@ class QuantRepository:
             )
             return version
 
-    @staticmethod
-    def _row_to_outbox(row: sqlite3.Row) -> OutboxRecord:
-        return OutboxRecord(
-            outbox_id=row["outbox_id"], workspace_id=row["workspace_id"],
-            template_id=row["template_id"], event_id=row["event_id"],
-            event_type=row["event_type"], schema_version=row["schema_version"],
-            idempotency_key=row["idempotency_key"], correlation_id=row["correlation_id"],
-            sequence=row["sequence"], payload_hash=row["payload_hash"], status=row["status"],
-            attempts=row["attempts"], next_attempt_at=row["next_attempt_at"],
-        )
-
-    def _append_outbox_conn(self, conn: sqlite3.Connection, event: Mapping[str, Any]) -> OutboxRecord:
-        event_id = f"qevt_{canonical_sha256(event)[:24]}"
-        outbox_id = f"qout_{canonical_sha256((event_id, event['idempotency_key']))[:24]}"
-        conn.execute(
-            """INSERT OR IGNORE INTO quant_research_outbox
-               (outbox_id,workspace_id,template_id,event_id,event_type,schema_version,
-                idempotency_key,correlation_id,sequence,payload_hash,status,attempts)
-               VALUES(?,?,'quant_research',?,?,'template-event/v1',?,?,?,?, 'pending',0)""",
-            (outbox_id,event["workspace_id"],event_id,event["event_type"],event["idempotency_key"],
-             event["correlation_id"],int(event["sequence"]),event["payload_hash"]),
-        )
-        row = conn.execute("SELECT * FROM quant_research_outbox WHERE idempotency_key=?", (event["idempotency_key"],)).fetchone()
-        if row is None or row["payload_hash"] != event["payload_hash"]:
-            raise QuantContractError("outbox idempotency conflict")
-        return self._row_to_outbox(row)
-
-    def append_in_transaction(self, event: Mapping[str, Any]) -> OutboxRecord:
+    def _append_core_event(self, event: Mapping[str, Any]) -> Mapping[str, Any]:
+        if self.core_outbox is None:
+            raise QuantContractError("MIS Core transactional outbox is required")
         if not self.connection.in_transaction:
-            raise QuantContractError("outbox append requires an active domain transaction")
-        return self._append_outbox_conn(self.connection, event)
-
-    def claim(self, consumer_id: str, limit: int) -> Sequence[OutboxRecord]:
-        if not consumer_id or limit < 1:
-            raise QuantContractError("valid consumer and positive limit required")
-        with self.connection:
-            rows = self.connection.execute(
-                "SELECT * FROM quant_research_outbox WHERE status IN ('pending','failed') ORDER BY correlation_id,sequence LIMIT ?",
-                (min(limit, 1000),),
-            ).fetchall()
-            for row in rows:
-                self.connection.execute("UPDATE quant_research_outbox SET status='claimed',attempts=attempts+1 WHERE outbox_id=?", (row["outbox_id"],))
-        return tuple(self._row_to_outbox(self.connection.execute("SELECT * FROM quant_research_outbox WHERE outbox_id=?", (row["outbox_id"],)).fetchone()) for row in rows)
-
-    def acknowledge(self, outbox_id: str, delivery_receipt_hash: str) -> None:
-        if not re.fullmatch(r"[0-9a-f]{64}", delivery_receipt_hash):
-            raise QuantContractError("delivery receipt must be sha256")
-        with self.connection:
-            changed = self.connection.execute("UPDATE quant_research_outbox SET status='delivered',delivery_receipt_hash=? WHERE outbox_id=? AND status='claimed'", (delivery_receipt_hash,outbox_id)).rowcount
-        if changed != 1: raise QuantContractError("outbox acknowledge requires claimed record")
-
-    def fail(self, outbox_id: str, error_code: str, retryable: bool) -> None:
-        status = "failed" if retryable else "dead_letter"
-        with self.connection:
-            changed = self.connection.execute("UPDATE quant_research_outbox SET status=?,error_code=? WHERE outbox_id=? AND status='claimed'", (status,error_code,outbox_id)).rowcount
-        if changed != 1: raise QuantContractError("outbox failure requires claimed record")
-
-    def replay(self, outbox_id: str, idempotency_key: str) -> OutboxRecord:
-        with self.connection:
-            row = self.connection.execute("SELECT * FROM quant_research_outbox WHERE outbox_id=?", (outbox_id,)).fetchone()
-            if row is None or row["status"] not in {"delivered","dead_letter"}: raise QuantContractError("only terminal outbox records can replay")
-            event = dict(row); event["idempotency_key"] = idempotency_key; event["sequence"] = int(row["sequence"])+1_000_000
-            return self._append_outbox_conn(self.connection,event)
-
-    def dead_letter(self, outbox_id: str, reason: str) -> None:
-        with self.connection:
-            changed=self.connection.execute("UPDATE quant_research_outbox SET status='dead_letter',error_code=? WHERE outbox_id=? AND status!='delivered'",(reason,outbox_id)).rowcount
-        if changed != 1: raise QuantContractError("outbox record cannot be dead-lettered")
+            raise QuantContractError("Core outbox append requires the active domain transaction")
+        readback = self.core_outbox.append_domain_event_in_transaction(
+            connection=self.connection,
+            event={"template_id": "quant_research", "schema_version": "template-event/v1", **event},
+        )
+        expected = {
+            "verified": True,
+            "owner": "mis_core",
+            "workspace_id": event["workspace_id"],
+            "idempotency_key": event["idempotency_key"],
+            "correlation_id": event["correlation_id"],
+            "sequence": int(event["sequence"]),
+            "payload_hash": event["payload_hash"],
+        }
+        if not isinstance(readback, Mapping) or any(readback.get(k) != v for k, v in expected.items()):
+            raise QuantContractError("MIS Core transactional outbox readback failed")
+        return readback
 
     def row_counts(self) -> Mapping[str, int]:
         counts: dict[str, int] = {}
-        for table in ("quant_research_records", "quant_research_workflow_checkpoints", "quant_research_outbox"):
+        for table in (
+            "quant_research_records", "quant_research_workflow_checkpoints",
+            "quant_research_migration_operations",
+        ):
             exists = self.connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
             ).fetchone()
@@ -433,8 +390,45 @@ class QuantTemplateMigrationAdapter:
         self.repository = repository
         self.backup_dir = backup_dir
         self.receipt_issuer = receipt_issuer
-        self._backups: dict[str, tuple[Path, str]] = {}
-        self._transactions: dict[str, tuple[LifecycleCommand, str]] = {}
+
+    def _put_operation(
+        self, operation_id: str, workspace_id: str, kind: str, payload: Mapping[str, Any]
+    ) -> None:
+        payload_json = canonical_json(payload)
+        payload_hash = canonical_sha256(payload)
+        with self.repository.connection:
+            self.repository.connection.execute(
+                """INSERT OR IGNORE INTO quant_research_migration_operations
+                   (operation_id,workspace_id,kind,payload_json,payload_hash,created_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (operation_id, workspace_id, kind, payload_json, payload_hash, utc_now()),
+            )
+            row = self.repository.connection.execute(
+                "SELECT kind,payload_hash FROM quant_research_migration_operations WHERE operation_id=? AND workspace_id=?",
+                (operation_id, workspace_id),
+            ).fetchone()
+            if row is None or row["kind"] != kind or row["payload_hash"] != payload_hash:
+                raise QuantContractError("migration operation idempotency conflict")
+
+    def _get_operation(
+        self, operation_id: str, workspace_id: str, kind: str
+    ) -> Mapping[str, Any] | None:
+        exists = self.repository.connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='quant_research_migration_operations'"
+        ).fetchone()
+        if exists is None:
+            return None
+        row = self.repository.connection.execute(
+            """SELECT payload_json,payload_hash FROM quant_research_migration_operations
+               WHERE operation_id=? AND workspace_id=? AND kind=?""",
+            (operation_id, workspace_id, kind),
+        ).fetchone()
+        if row is None:
+            return None
+        payload = json.loads(row["payload_json"])
+        if canonical_sha256(payload) != row["payload_hash"]:
+            raise QuantContractError("migration operation hash mismatch")
+        return payload
 
     @staticmethod
     def _validate_identity(identity: InstallationIdentity) -> None:
@@ -466,7 +460,12 @@ class QuantTemplateMigrationAdapter:
         migration = self.repository.backup(path)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         backup_receipt_id = f"qmb_{canonical_sha256((identity.workspace_id, digest))[:24]}"
-        self._backups[backup_receipt_id] = (path, digest)
+        self._put_operation(
+            backup_receipt_id,
+            identity.workspace_id,
+            "backup",
+            {"path": str(path.resolve()), "sha256": digest},
+        )
         return {
             "backup_receipt_id": backup_receipt_id,
             "backup_sha256": digest,
@@ -480,18 +479,23 @@ class QuantTemplateMigrationAdapter:
         if tuple(migration_ids) != (self.MIGRATION_ID,):
             raise QuantContractError("unexpected Quant migration ids")
         transaction_id = f"quant-migration:{canonical_sha256((command.workspace_id, command.idempotency_key))[:24]}"
-        prior = self._transactions.get(transaction_id)
+        prior = self._get_operation(transaction_id, command.workspace_id, "transaction")
         if prior is not None:
-            if prior[0].action_hash != command.action_hash:
+            if prior["command"]["action_hash"] != command.action_hash:
                 raise QuantContractError("migration idempotency conflict")
-            return {"transaction_id": transaction_id, "readback_hash": prior[1], "idempotent": True}
+            return {"transaction_id": transaction_id, "readback_hash": prior["readback_hash"], "idempotent": True}
         migration = self.repository.migrate()
         readback = self.readback(
             InstallationIdentity(command.workspace_id, command.template_id), migration_ids
         )
         if readback["readback_ok"] is not True:
             raise QuantContractError("migration readback failed")
-        self._transactions[transaction_id] = (command, str(readback["readback_hash"]))
+        self._put_operation(
+            transaction_id,
+            command.workspace_id,
+            "transaction",
+            {"command": asdict(command), "readback_hash": str(readback["readback_hash"])},
+        )
         return {"transaction_id": transaction_id, **asdict(migration)}
 
     def readback(
@@ -508,13 +512,17 @@ class QuantTemplateMigrationAdapter:
             and row is not None
             and row["checksum"] == SCHEMA_CHECKSUM
         )
+        domain_counts = {
+            key: value for key, value in self.repository.row_counts().items()
+            if key != "quant_research_migration_operations"
+        }
         payload = {
             "workspace_id": identity.workspace_id,
             "template_id": identity.template_id,
             "migration_ids": requested,
             "schema_version": self.repository.current_schema_version(),
             "checksum": row["checksum"] if row else None,
-            "row_counts": self.repository.row_counts(),
+            "row_counts": domain_counts,
             "readback_ok": readback_ok,
         }
         return {**payload, "readback_hash": canonical_sha256(payload)}
@@ -529,10 +537,13 @@ class QuantTemplateMigrationAdapter:
         self, command: LifecycleCommand, backup_receipt_id: str, operation: str
     ) -> Mapping[str, Any]:
         self._validate_command(command)
-        backup = self._backups.get(backup_receipt_id)
+        backup = self._get_operation(backup_receipt_id, command.workspace_id, "backup")
         if backup is None:
             raise QuantContractError("unknown Quant backup receipt")
-        migration = self.repository.restore_verified_backup(*backup)
+        path = Path(str(backup["path"])).resolve()
+        if self.backup_dir.resolve() not in path.parents:
+            raise QuantContractError("backup receipt escaped the approved backup directory")
+        migration = self.repository.restore_verified_backup(path, str(backup["sha256"]))
         return {
             "operation": operation,
             "backup_receipt_id": backup_receipt_id,
@@ -541,22 +552,34 @@ class QuantTemplateMigrationAdapter:
         }
 
     def receipt(self, transaction_id: str, readback_hash: str) -> LifecycleReceipt:
-        item = self._transactions.get(transaction_id)
-        if item is None or item[1] != readback_hash:
+        row = self.repository.connection.execute(
+            """SELECT workspace_id,payload_json,payload_hash FROM quant_research_migration_operations
+               WHERE operation_id=? AND kind='transaction'""",
+            (transaction_id,),
+        ).fetchone()
+        if row is None:
             raise QuantContractError("migration transaction/readback binding failed")
+        item = json.loads(row["payload_json"])
+        if canonical_sha256(item) != row["payload_hash"] or item["readback_hash"] != readback_hash:
+            raise QuantContractError("migration transaction/readback binding failed")
+        command = LifecycleCommand(**item["command"])
         receipt = self.receipt_issuer(
             transaction_id=transaction_id,
             readback_hash=readback_hash,
-            command=item[0],
+            command=command,
         )
         if not isinstance(receipt, LifecycleReceipt):
             raise QuantContractError("Core lifecycle receipt issuer returned wrong type")
         if (
             receipt.transaction_id != transaction_id
             or receipt.readback_hash != readback_hash
-            or receipt.action_hash != item[0].action_hash
-            or receipt.workspace_id != item[0].workspace_id
+            or receipt.action_hash != command.action_hash
+            or receipt.workspace_id != command.workspace_id
             or receipt.template_id != "quant_research"
+            or receipt.approval_id != command.approval_id
+            or not receipt.receipt_hash
+            or not receipt.audit_id
+            or not receipt.artifact_ids
         ):
             raise QuantContractError("Core lifecycle receipt readback mismatch")
         return receipt

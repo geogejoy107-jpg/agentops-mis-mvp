@@ -70,6 +70,8 @@ def require_finite(value: float, field_name: str) -> None:
 class CoreRefs:
     workspace_id: str
     project_id: str
+    identity_id: str
+    permission_id: str
     task_id: str
     plan_id: str
     run_id: str
@@ -78,7 +80,8 @@ class CoreRefs:
 
     def __post_init__(self) -> None:
         for name in (
-            "workspace_id", "project_id", "task_id", "plan_id", "run_id",
+            "workspace_id", "project_id", "identity_id", "permission_id",
+            "task_id", "plan_id", "run_id",
             "prepared_action_id", "approval_id",
         ):
             require_id(getattr(self, name), name)
@@ -179,6 +182,9 @@ class MarketDataSnapshot:
     quality_report_hash: str
     artifact_id: str
     created_at: str
+    official_verification_receipt_id: str | None = None
+    official_verification_receipt_hash: str | None = None
+    official_data_binding_hash: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("request_hash", "content_hash", "quality_report_hash"):
@@ -186,6 +192,18 @@ class MarketDataSnapshot:
         if self.row_count != len(self.bars) or self.row_count <= 0:
             raise QuantContractError("snapshot row_count must match non-empty bars")
         require_id(self.artifact_id, "artifact_id")
+        official_values = (
+            self.official_verification_receipt_id,
+            self.official_verification_receipt_hash,
+            self.official_data_binding_hash,
+        )
+        if self.source_mode == "official":
+            if not all(official_values):
+                raise QuantContractError("official snapshot requires trusted verification evidence")
+            require_sha256(str(self.official_verification_receipt_hash), "official_verification_receipt_hash")
+            require_sha256(str(self.official_data_binding_hash), "official_data_binding_hash")
+        elif any(official_values):
+            raise QuantContractError("non-official snapshot cannot carry official verification evidence")
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,7 +216,12 @@ class ResearchThesis:
     hypothesis: str
     snapshot_id: str
     cutoff: str
+    runtime_output_hashes: Mapping[str, str] = field(default_factory=dict)
     status: str = "candidate"
+
+    def __post_init__(self) -> None:
+        for output_hash in self.runtime_output_hashes.values():
+            require_sha256(output_hash, "runtime_output_hash")
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,7 +319,13 @@ class RiskDecision:
     stress_losses: Mapping[str, float]
     evaluation_id: str
     risk_officer_agent_id: str
+    runtime_receipt_id: str
+    runtime_output_hash: str
     policy_hash: str
+
+    def __post_init__(self) -> None:
+        require_id(self.runtime_receipt_id, "runtime_receipt_id")
+        require_sha256(self.runtime_output_hash, "runtime_output_hash")
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,6 +347,7 @@ class BacktestProtocol:
     annualization: int
     seed: int
     out_of_sample_start: str
+    runtime_output_hashes: tuple[str, ...] = ()
     survivorship_policy: str = "point_in_time_membership"
     lookahead_policy: str = "available_at_lte_decision_time"
 
@@ -332,6 +362,8 @@ class BacktestProtocol:
                 raise QuantContractError(f"{name} cannot be negative")
         if self.benchmark != "equal_weight":
             raise QuantContractError("v1 supports only the explicit equal_weight benchmark")
+        for output_hash in self.runtime_output_hashes:
+            require_sha256(output_hash, "runtime_output_hash")
 
     @property
     def protocol_hash(self) -> str:
@@ -432,6 +464,8 @@ class QuantReceipt:
     receipt_id: str
     workspace_id: str
     project_id: str
+    identity_id: str
+    permission_id: str
     task_id: str
     plan_id: str
     run_id: str
@@ -453,6 +487,11 @@ class QuantReceipt:
     source_mode: str
     provider_integration_receipt_id: str | None
     runtime_receipt_ids: tuple[str, ...]
+    runtime_output_hashes: tuple[str, ...]
+    memory_candidate_ids: tuple[str, ...]
+    official_verification_receipt_id: str | None
+    official_verification_receipt_hash: str | None
+    official_data_binding_hash: str | None
     official_data_integration_pass: bool
     real_backtest_pass: bool
     runtime_integration_pass: bool
@@ -462,8 +501,28 @@ class QuantReceipt:
     created_at: str = field(default_factory=utc_now)
 
     def __post_init__(self) -> None:
+        for name in (
+            "workspace_id", "project_id", "identity_id", "permission_id",
+            "task_id", "plan_id", "run_id", "prepared_action_id", "approval_id",
+        ):
+            require_id(getattr(self, name), name)
         for name in ("snapshot_hash", "protocol_hash", "receipt_hash"):
             require_sha256(getattr(self, name), name)
+        if len(self.runtime_receipt_ids) != 9 or len(self.runtime_output_hashes) != 9:
+            raise QuantContractError("Quant receipt requires all nine runtime role receipts and outputs")
+        for output_hash in self.runtime_output_hashes:
+            require_sha256(output_hash, "runtime_output_hash")
+        if not self.memory_candidate_ids:
+            raise QuantContractError("Quant receipt requires a governed memory candidate")
+        if self.official_data_integration_pass:
+            if self.source_mode != "official" or not all((
+                self.official_verification_receipt_id,
+                self.official_verification_receipt_hash,
+                self.official_data_binding_hash,
+            )):
+                raise QuantContractError("official success requires trusted data verification evidence")
+            require_sha256(str(self.official_verification_receipt_hash), "official_verification_receipt_hash")
+            require_sha256(str(self.official_data_binding_hash), "official_data_binding_hash")
         if self.live_trading:
             raise QuantContractError("live trading is forbidden")
         for group_name in ("artifact_ids", "evaluation_ids", "audit_ids"):

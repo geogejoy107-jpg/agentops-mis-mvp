@@ -5,7 +5,8 @@ truthful provider abstraction; immutable snapshot/cutoff/lineage/cache; data
 quality; research/signal/ranking; portfolio and risk policy; deterministic
 cost/slippage backtest; point-in-time/no-lookahead/OOS guards; trades/metrics;
 100% evidence-bound claims/report; QuantReceipt; hashed restart checkpoints;
-migration/backup/rollback and transactional outbox; shared runtime/evidence
+migration/backup/rollback with restart-safe bindings; injected MIS Core
+transactional outbox with no template-owned worker/state; shared runtime/evidence
 readback ports; callable API handlers and CLI-to-API dispatch; UI declarations;
 security/operations docs and reference E2E.
 

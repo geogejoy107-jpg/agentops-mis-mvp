@@ -30,6 +30,7 @@ def build_claims_and_report(
     evidence: MisEvidencePort,
     limitations: Sequence[str],
     idempotency_prefix: str,
+    report_writer_output_hash: str | None = None,
 ) -> tuple[tuple[InvestmentClaim, ...], QuantReport, tuple[str, ...]]:
     if not backtest.metrics:
         raise QuantContractError("cannot report a backtest without metrics")
@@ -94,6 +95,7 @@ def build_claims_and_report(
         "bindings": bindings,
         "disclaimer": RESEARCH_DISCLAIMER,
         "limitations": tuple(limitations),
+        "report_writer_output_hash": report_writer_output_hash,
     }
     report_hash = canonical_sha256(report_payload)
     report_artifact_id = evidence.create_artifact(

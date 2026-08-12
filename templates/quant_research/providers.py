@@ -70,6 +70,7 @@ class OfficialDataReceiptVerifier(Protocol):
         receipt_id: str,
         provider_id: str,
         dataset_id: str,
+        request_hash: str,
         response_sha256: str,
         source_version: str,
         license: str,
@@ -270,8 +271,10 @@ class SnapshotBuilder:
         artifact_id: str,
         official_verifier: OfficialDataReceiptVerifier | None = None,
         run_id: str | None = None,
+        runtime_output_hashes: Mapping[str, str] | None = None,
     ) -> tuple[MarketDataSnapshot, DataQualityReport]:
         result = provider.fetch(request)
+        verification: Mapping[str, object] | None = None
         if result.receipt.source_mode != source.source_mode:
             raise QuantContractError("provider receipt source mode does not match source declaration")
         if result.receipt.dataset_id != source.dataset_id:
@@ -287,6 +290,7 @@ class SnapshotBuilder:
                 receipt_id=source.official_receipt_id,
                 provider_id=result.receipt.provider_id,
                 dataset_id=result.receipt.dataset_id,
+                request_hash=result.receipt.request_hash,
                 response_sha256=result.receipt.response_hash,
                 source_version=result.receipt.source_version,
                 license=result.receipt.license,
@@ -295,6 +299,9 @@ class SnapshotBuilder:
             )
             expected = {
                 "verified": True,
+                "verifier_id": "mis_core.trusted_data_receipt_verifier",
+                "trust_store": "mis_core",
+                "signature_verified": True,
                 "receipt_id": source.official_receipt_id,
                 "provider_id": result.receipt.provider_id,
                 "dataset_id": result.receipt.dataset_id,
@@ -305,11 +312,30 @@ class SnapshotBuilder:
                 "run_id": run_id or "",
                 "revocation_checked": True,
                 "revoked": False,
+                "request_hash": result.receipt.request_hash,
+                "data_binding_hash": canonical_sha256({
+                    "receipt_id": source.official_receipt_id,
+                    "provider_id": result.receipt.provider_id,
+                    "dataset_id": result.receipt.dataset_id,
+                    "request_hash": result.receipt.request_hash,
+                    "response_sha256": result.receipt.response_hash,
+                    "source_version": result.receipt.source_version,
+                    "license": result.receipt.license,
+                    "workspace_id": universe.workspace_id,
+                    "run_id": run_id or "",
+                }),
             }
             if not isinstance(verification, Mapping) or any(
                 verification.get(key) != value for key, value in expected.items()
             ):
                 raise QuantContractError("official MIS integration receipt verification failed")
+            if (
+                not isinstance(verification.get("verification_receipt_id"), str)
+                or not verification.get("verification_receipt_id")
+                or not isinstance(verification.get("verification_receipt_hash"), str)
+                or len(str(verification.get("verification_receipt_hash"))) != 64
+            ):
+                raise QuantContractError("official verification receipt is missing or invalid")
         if request.max_rows < 1 or len(result.bars) > request.max_rows:
             raise QuantContractError("provider result exceeds the bounded row limit")
         cutoff = _parse_rfc3339(request.cutoff)
@@ -405,6 +431,7 @@ class SnapshotBuilder:
             "cutoff": request.cutoff,
             "source_version": result.receipt.source_version,
             "bars": ordered,
+            "runtime_output_hashes": dict(runtime_output_hashes or {}),
         }
         content_hash = canonical_sha256(content_payload)
         snapshot_id = f"qsn_{content_hash[:24]}"
@@ -433,6 +460,15 @@ class SnapshotBuilder:
             quality_report_hash=canonical_sha256(quality),
             artifact_id=artifact_id,
             created_at=result.receipt.fetched_at,
+            official_verification_receipt_id=(
+                str(verification["verification_receipt_id"]) if verification else None
+            ),
+            official_verification_receipt_hash=(
+                str(verification["verification_receipt_hash"]) if verification else None
+            ),
+            official_data_binding_hash=(
+                str(verification["data_binding_hash"]) if verification else None
+            ),
         )
         return snapshot, quality
 

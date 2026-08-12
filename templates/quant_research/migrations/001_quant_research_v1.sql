@@ -32,21 +32,11 @@ CREATE TABLE IF NOT EXISTS quant_research_workflow_checkpoints (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (workspace_id, workflow_id)
 );
-CREATE TABLE IF NOT EXISTS quant_research_outbox (
-    outbox_id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS quant_research_migration_operations (
+    operation_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL,
-    template_id TEXT NOT NULL CHECK(template_id='quant_research'),
-    event_id TEXT NOT NULL UNIQUE,
-    event_type TEXT NOT NULL,
-    schema_version TEXT NOT NULL,
-    idempotency_key TEXT NOT NULL UNIQUE,
-    correlation_id TEXT NOT NULL,
-    sequence INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('backup','transaction')),
+    payload_json TEXT NOT NULL,
     payload_hash TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('pending','claimed','delivered','failed','dead_letter')),
-    attempts INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at TEXT,
-    delivery_receipt_hash TEXT,
-    error_code TEXT,
-    UNIQUE(workspace_id, correlation_id, sequence)
+    created_at TEXT NOT NULL
 );

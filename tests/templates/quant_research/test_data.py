@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from templates.quant_research.models import QuantContractError
+from templates.quant_research.models import QuantContractError, canonical_sha256
 from templates.quant_research.cache import ContentAddressedCache
 from templates.quant_research.providers import (
     HttpsOfficialProvider,
@@ -192,6 +192,36 @@ class DataLayerTests(unittest.TestCase):
                     "revoked": False,
                 }
 
+        with self.assertRaisesRegex(QuantContractError, "verification failed"):
+            SnapshotBuilder().build(
+                provider=provider, request=request.data_request, source=source,
+                universe=replace(
+                    request.universe,
+                    membership_by_session={
+                        session: request.universe.symbols
+                        for session in request.data_request.trading_calendar
+                    },
+                ),
+                artifact_id="art_self_asserted_official",
+                official_verifier=ExactVerifier(), run_id=request.core.run_id,
+            )
+
+        class TrustedCoreVerifier:
+            def verify_official_data_receipt(self, **values):
+                binding = canonical_sha256(values)
+                return {
+                    "verified": True,
+                    "verifier_id": "mis_core.trusted_data_receipt_verifier",
+                    "trust_store": "mis_core",
+                    "signature_verified": True,
+                    **values,
+                    "revocation_checked": True,
+                    "revoked": False,
+                    "data_binding_hash": binding,
+                    "verification_receipt_id": "verification:official-data",
+                    "verification_receipt_hash": canonical_sha256({"binding": binding}),
+                }
+
         snapshot, _ = SnapshotBuilder().build(
             provider=provider, request=request.data_request, source=source,
             universe=replace(
@@ -202,7 +232,7 @@ class DataLayerTests(unittest.TestCase):
                 },
             ),
             artifact_id="art_verified_official",
-            official_verifier=ExactVerifier(),
+            official_verifier=TrustedCoreVerifier(),
             run_id=request.core.run_id,
         )
         self.assertEqual(snapshot.source_mode, "official")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import unittest
 
 from template_runtime.protocols import (
@@ -71,6 +72,15 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(QuantContractError, "risk_officer"):
             QuantRuntimeCoordinator(runtime).run_team(request())
         self.assertNotIn("backtest_reviewer", runtime.roles)
+
+    def test_runtime_receipt_must_exactly_bind_request_provider_model_schema_and_hash(self) -> None:
+        class WrongBinding(FakeRuntime):
+            def start(self, runtime_request):
+                receipt = super().start(runtime_request)
+                return replace(receipt, provider="unexpected_provider")
+
+        with self.assertRaisesRegex(QuantContractError, "receipt binding"):
+            QuantRuntimeCoordinator(WrongBinding()).run_team(request())
 
 
 if __name__ == "__main__":

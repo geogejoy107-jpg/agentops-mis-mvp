@@ -1,6 +1,11 @@
 # Change Request — mount Quant callable registrations in C0
 
-Status: open shared-integration request; no shared files changed by C3.
+Status: local unsubmitted request document; no governed ChangeRequest or receipt
+exists, and no shared files were changed by C3.
+
+- Governed ChangeRequest ID: `null`
+- Governed receipt ID: `null`
+- MIS write: not authorized / not performed
 
 The Quant package now exports concrete registrations instead of descriptors:
 

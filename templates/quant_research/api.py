@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
-from .models import QuantContractError
+from .models import QuantContractError, canonical_sha256
 from .repository import QuantRepository
 
 
@@ -128,18 +128,59 @@ def register_api_routes(
             raise QuantContractError("broker order execution must remain denied")
         if not isinstance(payload.get("idempotency_key"), str) or not payload["idempotency_key"]:
             raise QuantContractError("Quant API action requires idempotency_key")
+        permission_name = ACTION_PERMISSIONS[action_name]
+        action_hash = canonical_sha256({
+            "schema_version": "quant-api-action/v1",
+            "workspace_id": workspace_id,
+            "project_id": project_id,
+            "run_id": run_id,
+            "action": action_name,
+            "permission": permission_name,
+            "payload": dict(payload),
+        })
+        permission = authorize(
+            workspace_id=workspace_id,
+            project_id=project_id,
+            run_id=run_id,
+            permission=permission_name,
+            action=action_name,
+            action_hash=action_hash,
+        )
+        permission_required = {
+            "decision": "allow", "readback_ok": True,
+            "workspace_id": workspace_id, "project_id": project_id,
+            "run_id": run_id, "permission": permission_name,
+            "action": action_name, "action_hash": action_hash,
+        }
+        if not isinstance(permission, Mapping) or any(
+            permission.get(key) != value for key, value in permission_required.items()
+        ):
+            raise QuantContractError("Core mutation permission readback failed")
         prepared = prepare_action(
             workspace_id=workspace_id,
             project_id=project_id,
             run_id=run_id,
             action=action_name,
-            permission=ACTION_PERMISSIONS[action_name],
+            permission=permission_name,
+            action_hash=action_hash,
             payload=dict(payload),
             idempotency_key=payload.get("idempotency_key"),
         )
-        required = {"workspace_id": workspace_id, "project_id": project_id,
-                    "run_id": run_id, "action": action_name, "status": "prepared"}
-        if any(prepared.get(key) != value for key, value in required.items()):
+        required = {
+            "workspace_id": workspace_id, "project_id": project_id,
+            "run_id": run_id, "action": action_name, "status": "prepared",
+            "permission": permission_name, "permission_decision": "allow",
+            "action_hash": action_hash, "approval_status": "pending",
+            "readback_ok": True,
+        }
+        if (
+            not isinstance(prepared, Mapping)
+            or any(prepared.get(key) != value for key, value in required.items())
+            or not isinstance(prepared.get("prepared_action_id"), str)
+            or not prepared.get("prepared_action_id")
+            or not isinstance(prepared.get("approval_id"), str)
+            or not prepared.get("approval_id")
+        ):
             raise QuantContractError("Core prepared-action readback failed")
         return {"status": "ready", "items": (dict(prepared),),
                 "next_action": "Approve the prepared action in MIS Core."}

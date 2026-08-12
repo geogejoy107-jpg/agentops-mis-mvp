@@ -32,8 +32,9 @@ approved provider / immutable import
   -> QuantReceipt linked to Core Run/Artifact/Evaluation/Audit
 ```
 
-The nine-agent team uses only the shared `OpenJiuwenRuntimePort`; every receipt
-and structured-output hash is read back through Core, including after restart.
+The nine-agent team uses only the shared `OpenJiuwenRuntimePort`; every receipt,
+role-specific structured decision and output hash is read back through Core and
+bound into the phase it governs, including after restart.
 Missing or degraded runtime fails closed. A Backtest Reviewer cannot run before
 Risk Officer completion. This package never creates a second runtime, approval,
 memory or audit ledger.
@@ -41,7 +42,9 @@ memory or audit ledger.
 ## Data and backtest invariants
 
 - Provider mode is `official`, `customer_import`, or `reference_fixture`.
-- `official` requires a governed integration receipt; HTTPS hosts are allowlisted.
+- `official` requires a Core-trusted signed verification receipt bound to the
+  exact request/data hash, workspace and run, with revocation readback; HTTPS
+  hosts are allowlisted.
 - Requests have a row cap; duplicate/missing/future rows fail closed.
 - Snapshot content, request, response, lineage and quality report are hashed.
 - Cache keys are content hashes and immutable; no silent refresh is allowed.
@@ -57,9 +60,11 @@ memory or audit ledger.
 ## Recovery and migration
 
 The domain schema stores canonical JSON plus hash in workspace-scoped rows.
-Workflow checkpoints are versioned and hash-verified, and phase events enter a
-frozen `TransactionalOutboxPort` in the same SQLite transaction. Retry uses
-Core/evidence idempotency keys and immutable domain IDs. The migration adapter
-implements the frozen `TemplateMigrationPort`; Core issues and is authoritative
-for LifecycleReceipt. Memory is candidate-only with source refs and explicit
-stale/superseded transitions.
+Workflow checkpoints are versioned and hash-verified. Phase events are appended
+through an injected MIS Core transactional-outbox port in the active domain
+transaction; this template owns no outbox table, claim worker, retry state or
+DLQ authority. Retry uses Core/evidence idempotency keys and immutable domain
+IDs. The migration adapter implements the frozen `TemplateMigrationPort` and
+persists backup/transaction bindings so receipt and restore survive a process
+restart; Core issues and is authoritative for LifecycleReceipt. Memory is
+candidate-only with source refs and explicit stale/superseded transitions.
