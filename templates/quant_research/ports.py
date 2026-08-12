@@ -61,6 +61,12 @@ class MisEvidencePort(Protocol):
 class MisGovernancePort(Protocol):
     """Fail-closed Core authority and official-integration readbacks."""
 
+    def reserve_budget(
+        self, *, workspace_id: str, project_id: str, run_id: str,
+        max_cost_usd: float, max_runtime_minutes: int, max_rows: int,
+        max_bytes: int, action_hash: str,
+    ) -> Mapping[str, Any]: ...
+
     def verify_execution_context(
         self,
         *,
@@ -106,6 +112,26 @@ class MisGovernancePort(Protocol):
         workspace_id: str,
         run_id: str,
         output_hash: str,
+        expected_role: str,
+        expected_request_id: str,
+        provider: str,
+        model: str,
+        policy_hash: str,
+        upstream_version: str,
+        output_schema_version: str,
+        receipt_hash: str,
+        cost_usd: float,
+        input_tokens: int,
+        output_tokens: int,
+        reasoning_tokens: int,
+        trust_store_hash: str,
+        output_ref: str,
+        checkpoint_ref: str | None,
+        event_ids: Sequence[str],
+        tool_call_ids: Sequence[str],
+        approval_ids: Sequence[str],
+        latency_ms: int,
+        error_code: str | None,
     ) -> Mapping[str, Any]: ...
 
 

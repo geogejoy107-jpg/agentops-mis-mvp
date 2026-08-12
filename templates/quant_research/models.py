@@ -113,6 +113,7 @@ class MarketUniverse:
 class MarketDataSource:
     source_id: str
     workspace_id: str
+    project_id: str
     provider_id: str
     dataset_id: str
     source_mode: str
@@ -125,6 +126,12 @@ class MarketDataSource:
         require_id(self.source_id, "source_id")
         if self.source_mode not in {"official", "customer_import", "reference_fixture"}:
             raise QuantContractError("source_mode is invalid")
+        if self.refresh_policy not in {
+            "immutable_manual", "explicit_refresh", "scheduled_explicit"
+        }:
+            raise QuantContractError("refresh_policy is invalid")
+        if self.source_mode in {"official", "customer_import"} and self.refresh_policy == "immutable_manual":
+            raise QuantContractError("production data requires an explicit refresh policy")
         if self.source_mode == "official" and not self.official_receipt_id:
             raise QuantContractError("official source requires an integration receipt")
         if self.credential_ref and any(marker in self.credential_ref.lower() for marker in ("token=", "secret=", "password=")):
@@ -169,6 +176,7 @@ class DataCutoff:
 class MarketDataSnapshot:
     snapshot_id: str
     workspace_id: str
+    project_id: str
     source_id: str
     universe_id: str
     cutoff: str
@@ -486,6 +494,7 @@ class QuantReceipt:
     audit_ids: tuple[str, ...]
     source_mode: str
     provider_integration_receipt_id: str | None
+    official_provider_class: str | None
     runtime_receipt_ids: tuple[str, ...]
     runtime_output_hashes: tuple[str, ...]
     memory_candidate_ids: tuple[str, ...]
@@ -516,6 +525,7 @@ class QuantReceipt:
             raise QuantContractError("Quant receipt requires a governed memory candidate")
         if self.official_data_integration_pass:
             if self.source_mode != "official" or not all((
+                self.official_provider_class == "HttpsOfficialProvider",
                 self.official_verification_receipt_id,
                 self.official_verification_receipt_hash,
                 self.official_data_binding_hash,

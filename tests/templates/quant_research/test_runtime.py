@@ -82,6 +82,16 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(QuantContractError, "receipt binding"):
             QuantRuntimeCoordinator(WrongBinding()).run_team(request())
 
+    def test_runtime_cost_budget_stops_before_next_role(self) -> None:
+        class CostlyRuntime(FakeRuntime):
+            def start(self, runtime_request):
+                return replace(super().start(runtime_request), cost_usd=0.6)
+
+        runtime = CostlyRuntime()
+        with self.assertRaisesRegex(QuantContractError, "cost budget"):
+            QuantRuntimeCoordinator(runtime).run_team(request(), max_cost_usd=1.0)
+        self.assertEqual(len(runtime.roles), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

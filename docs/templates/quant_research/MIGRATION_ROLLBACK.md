@@ -17,11 +17,12 @@ Upgrade rules:
 
 1. preview compatibility and data counts;
 2. freeze writes and backup;
-3. Core Approval;
+3. exact Core PreparedAction/Approval/action-hash readback and consume-once;
 4. execute the exact checksum once;
 5. verify all record/checkpoint hashes and archived readability;
 6. activate and emit receipt;
-7. on failure, restore backup and read back before rollback receipt.
+7. on failure, restore backup, preserve the post-backup operation ledger, record
+   an idempotent restore transaction, and read back before rollback receipt.
 
 No migration copies MIS authority rows. Artifact bodies remain in Core evidence
 storage and the domain database keeps immutable records plus opaque refs.

@@ -1,7 +1,7 @@
 # Quant Research security model
 
-- Workspace/project/run IDs are validated and every repository read is
-  workspace-scoped.
+- Workspace/project/run IDs are validated and every repository read is jointly
+  workspace/project-scoped.
 - Domain records are immutable and hash-bound; checkpoint state is hash-verified
   and optimistically versioned.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
@@ -10,6 +10,9 @@
   missing rows, cutoff, membership and corporate-action reconciliation are
   validated before persistence.
 - The content-addressed cache rejects unsafe keys, symlinks and hash mismatch.
+- Official mode accepts only the HTTPS provider plus a cryptographically
+  verified Core receipt from a pinned issuer/key/trust-store hash. Local files,
+  self-reported signature flags, forged signatures and revoked receipts fail.
 - External import is high risk and requires Core Approval. Broker order
   execution is critical/default deny and the entrypoint always raises.
 - Memory remains candidate-only. Raw prompts, responses, transcripts, customer

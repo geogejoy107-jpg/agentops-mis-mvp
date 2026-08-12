@@ -51,7 +51,9 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(len(result.receipt.audit_ids), 1)
         self.assertTrue(result.backtest.trades)
         self.assertEqual(result.portfolio.risk_evaluation_id, result.receipt.risk_evaluation_id)
-        self.assertEqual(repository.load_checkpoint("qwf_reference", "local-demo")["phase"], "receipt_persisted")
+        self.assertEqual(repository.load_checkpoint(
+            "qwf_reference", "local-demo", "proj_quant"
+        )["phase"], "receipt_persisted")
 
     def test_restart_resumes_from_hashed_checkpoint(self) -> None:
         evidence = FakeEvidence()
@@ -118,15 +120,35 @@ class ServiceTests(unittest.TestCase):
                 "UPDATE quant_research_workflow_checkpoints SET state_json='{}' WHERE workflow_id='qwf_tamper'"
             )
         with self.assertRaisesRegex(QuantContractError, "hash mismatch"):
-            repository.load_checkpoint("qwf_tamper", "local-demo")
+            repository.load_checkpoint("qwf_tamper", "local-demo", "proj_quant")
+
+    def test_checkpoint_namespace_isolated_by_project(self) -> None:
+        repository = make_repository()
+        repository.migrate()
+        for project, run in (("project-a", "run-a"), ("project-b", "run-b")):
+            repository.save_checkpoint(
+                workflow_id="same-workflow", workspace_id="workspace-a",
+                project_id=project, run_id=run, phase="initialized",
+                state={"project": project}, expected_version=0,
+            )
+        self.assertEqual(repository.load_checkpoint(
+            "same-workflow", "workspace-a", "project-a"
+        )["run_id"], "run-a")
+        self.assertEqual(repository.load_checkpoint(
+            "same-workflow", "workspace-a", "project-b"
+        )["run_id"], "run-b")
 
     def test_repository_workspace_isolation_and_immutable_ids(self) -> None:
         repository = make_repository()
         repository.migrate()
         request = make_request()
         repository.put_immutable(request.universe)
-        self.assertIsNotNone(repository.get("MarketUniverse", request.universe.universe_id, "local-demo"))
-        self.assertIsNone(repository.get("MarketUniverse", request.universe.universe_id, "other-workspace"))
+        self.assertIsNotNone(repository.get(
+            "MarketUniverse", request.universe.universe_id, "local-demo", "proj_quant"
+        ))
+        self.assertIsNone(repository.get(
+            "MarketUniverse", request.universe.universe_id, "other-workspace", "other-project"
+        ))
         changed = request.universe.__class__(
             universe_id=request.universe.universe_id,
             workspace_id=request.universe.workspace_id,
@@ -146,9 +168,64 @@ class ServiceTests(unittest.TestCase):
         )
         repository.put_immutable(other_workspace)
         self.assertEqual(
-            repository.get("MarketUniverse", request.universe.universe_id, "other-workspace")["name"],
+            repository.get(
+                "MarketUniverse", request.universe.universe_id,
+                "other-workspace", "other-project",
+            )["name"],
             "Same local id, isolated workspace",
         )
+        other_project = replace(
+            request.universe, project_id="proj_quant_other",
+            name="Same id isolated in another project",
+        )
+        repository.put_immutable(other_project)
+        self.assertEqual(
+            repository.get(
+                "MarketUniverse", request.universe.universe_id,
+                "local-demo", "proj_quant_other",
+            )["name"],
+            "Same id isolated in another project",
+        )
+        self.assertEqual(len(repository.list(
+            "MarketUniverse", "local-demo", "proj_quant"
+        )), 1)
+
+    def test_budget_reservation_fails_before_schema_or_side_effects(self) -> None:
+        class DeniedBudget(FakeGovernance):
+            def reserve_budget(self, **values):
+                return {"verified": False, **values}
+
+        repository = make_repository()
+        with self.assertRaisesRegex(QuantContractError, "budget reservation"):
+            QuantResearchService(
+                repository=repository, evidence=FakeEvidence(), runtime=make_runtime(),
+                governance=DeniedBudget(), memory=make_memory(),
+            ).run(request=make_request(workflow_id="qwf_budget_denied"), provider=make_provider())
+        self.assertEqual(repository.current_schema_version(), 0)
+
+    def test_restart_revalidates_complete_runtime_binding(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        request = make_request(workflow_id="qwf_runtime_rebind")
+        first = QuantResearchService(
+            repository=repository, evidence=evidence, runtime=make_runtime(),
+            governance=FakeGovernance(), memory=make_memory(),
+        )
+        with self.assertRaises(WorkflowInterrupted):
+            first.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="snapshot_persisted",
+            )
+
+        class WrongRuntimeModel(FakeGovernance):
+            def verify_runtime_reference(self, **values):
+                return {"verified": True, **values, "model": "substituted-model"}
+
+        with self.assertRaisesRegex(QuantContractError, "revalidation"):
+            QuantResearchService(
+                repository=repository, evidence=evidence, runtime=make_runtime(),
+                governance=WrongRuntimeModel(), memory=make_memory(),
+            ).run(request=request, provider=make_provider())
 
     def test_migration_backup_and_safe_rollback(self) -> None:
         repository = make_repository()
@@ -201,8 +278,13 @@ class ServiceTests(unittest.TestCase):
         request = make_request()
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "quant.sqlite3"
-            first = QuantRepository(sqlite3.connect(path, check_same_thread=False))
-            second = QuantRepository(sqlite3.connect(path, check_same_thread=False))
+            from tests.templates.quant_research.support import FakeCoreOutbox
+            first = QuantRepository(
+                sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox()
+            )
+            second = QuantRepository(
+                sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox()
+            )
             first.migrate()
             errors: list[Exception] = []
 
@@ -219,7 +301,7 @@ class ServiceTests(unittest.TestCase):
             for thread in threads:
                 thread.join()
             self.assertEqual(errors, [])
-            self.assertEqual(len(first.list("MarketUniverse", "local-demo")), 1)
+            self.assertEqual(len(first.list("MarketUniverse", "local-demo", "proj_quant")), 1)
             first.connection.close()
             second.connection.close()
 
@@ -241,22 +323,20 @@ class ServiceTests(unittest.TestCase):
     def test_fixture_cannot_be_relabelled_official_without_mis_verifier(self) -> None:
         request = make_request(workflow_id="qwf_false_official")
         source = replace(
-            request.source, source_mode="official",
+            request.source, source_mode="official", refresh_policy="explicit_refresh",
             official_receipt_id="receipt_self_asserted",
         )
-        request = replace(request, source=source)
-        fixture = make_provider()
-        provider = fixture.__class__(
-            fixture.path, provider_id=source.provider_id,
-            dataset_id=source.dataset_id, source_mode="official",
-            license=source.license, official_receipt_id=source.official_receipt_id,
+        request = replace(
+            request, source=source,
+            data_request=replace(request.data_request, refresh_nonce="refresh:false-official"),
         )
-        with self.assertRaisesRegex(QuantContractError, "MIS integration receipt"):
-            QuantResearchService(
-                repository=make_repository(), evidence=FakeEvidence(),
-                runtime=make_runtime(), governance=FakeGovernance(),
-                memory=make_memory(),
-            ).run(request=request, provider=provider)
+        fixture = make_provider()
+        with self.assertRaisesRegex(QuantContractError, "cannot be promoted"):
+            fixture.__class__(
+                fixture.path, provider_id=source.provider_id,
+                dataset_id=source.dataset_id, source_mode="official",
+                license=source.license, official_receipt_id=source.official_receipt_id,
+            )
 
 
 if __name__ == "__main__":

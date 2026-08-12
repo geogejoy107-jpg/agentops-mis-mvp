@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 import re
-from typing import Mapping
+from typing import Callable, Mapping
+import time
 
 from template_runtime.protocols import OpenJiuwenRuntimePort, RuntimeReceipt, RuntimeRequest, RuntimeState
 
@@ -34,11 +35,18 @@ class QuantRuntimeCoordinator:
             raise QuantContractError("shared openJiuwen runtime is unavailable or degraded")
         return health
 
-    def run_team(self, base_request: RuntimeRequest) -> tuple[RuntimeReceipt, ...]:
+    def run_team(
+        self, base_request: RuntimeRequest, *, max_cost_usd: float = float("inf"),
+        deadline_monotonic: float = float("inf"),
+        verify_receipt: Callable[[str, RuntimeRequest, RuntimeReceipt], None] | None = None,
+    ) -> tuple[RuntimeReceipt, ...]:
         self.health()
         receipts: list[RuntimeReceipt] = []
         risk_officer_completed = False
+        accumulated_cost = 0.0
         for role in AGENT_ROLES:
+            if time.monotonic() >= deadline_monotonic:
+                raise QuantContractError("runtime time budget exhausted before next role")
             if role == "backtest_reviewer" and not risk_officer_completed:
                 raise QuantContractError("Backtest Reviewer cannot bypass Risk Officer")
             request = replace(
@@ -63,7 +71,12 @@ class QuantRuntimeCoordinator:
                 or min(receipt.input_tokens, receipt.output_tokens, receipt.reasoning_tokens) < 0
             ):
                 raise QuantContractError(f"runtime role {role} receipt binding is invalid")
+            if verify_receipt is not None:
+                verify_receipt(role, request, receipt)
             receipts.append(receipt)
+            accumulated_cost += receipt.cost_usd
+            if accumulated_cost > max_cost_usd:
+                raise QuantContractError("runtime cost budget exceeded")
             if role == "risk_officer":
                 risk_officer_completed = True
         return tuple(receipts)

@@ -11,6 +11,7 @@ from typing import Any, Mapping
 from template_runtime.protocols import RuntimeRequest
 
 from .backtest import DeterministicBacktester, check_risk_limits
+from .cache import ContentAddressedCache
 from .evidence import build_claims_and_report, validate_report_consistency
 from .models import (
     BacktestProtocol,
@@ -44,6 +45,7 @@ from .providers import (
     DataRequest,
     MarketDataProvider,
     OfficialDataReceiptVerifier,
+    OfficialReceiptTrustStore,
     SnapshotBuilder,
     assert_snapshot_fresh,
 )
@@ -63,16 +65,62 @@ PHASES = (
     "receipt_persisted",
 )
 ROLE_OUTPUT_CONTRACTS = {
-    "quant_research_lead": ("workflow_mode", "governed_research"),
-    "market_data_analyst": ("snapshot_policy", "point_in_time"),
-    "fundamental_thematic_analyst": ("thesis_status", "candidate"),
-    "signal_engineer": ("signal_direction", "higher_is_better"),
-    "portfolio_constructor": ("weighting_method", "equal_weight_top_n"),
-    "risk_officer": ("enforcement", "fail_closed"),
-    "backtest_reviewer": ("review_policy", "deterministic_oos"),
-    "report_writer": ("report_policy", "evidence_bound"),
-    "memory_curator": ("memory_action", "candidate_only"),
+    "quant_research_lead": {
+        "workflow_mode": "governed_research", "seed": 2026,
+    },
+    "market_data_analyst": {
+        "snapshot_policy": "point_in_time", "silent_update": False,
+    },
+    "fundamental_thematic_analyst": {
+        "thesis_status": "candidate",
+        "title": "Cross-sectional point-in-time momentum thesis",
+        "hypothesis": "Assets with stronger trailing adjusted returns may persist over the next rebalance window.",
+    },
+    "signal_engineer": {
+        "signal_direction": "higher_is_better",
+        "formula": "adjusted_close[t-1] / adjusted_close[t-1-lookback] - 1",
+        "lookback_sessions": 3,
+    },
+    "portfolio_constructor": {
+        "weighting_method": "equal_weight_top_n", "top_n": 2,
+        "cash_weight": 0.0, "risk_budget": 0.2,
+    },
+    "risk_officer": {
+        "enforcement": "fail_closed", "decision": "approve", "violations": [],
+    },
+    "backtest_reviewer": {
+        "review_policy": "deterministic_oos", "decision": "approve",
+        "rebalance_every": 2, "transaction_cost_bps": 10.0,
+        "slippage_bps": 5.0,
+    },
+    "report_writer": {
+        "report_policy": "evidence_bound", "title": "Quant Research Evidence Report",
+    },
+    "memory_curator": {
+        "memory_action": "candidate_only",
+        "statement": "Evidence-bound Quant report completed for the governed snapshot.",
+    },
 }
+
+
+def _runtime_output_matches(role: str, output: Any) -> bool:
+    if not isinstance(output, Mapping):
+        return False
+    expected = {
+        "schema_version": "quant-agent-output/v1", "role": role,
+        **ROLE_OUTPUT_CONTRACTS[role],
+    }
+    if role in {"risk_officer", "backtest_reviewer"}:
+        expected.pop("decision", None)
+    if role == "risk_officer":
+        expected.pop("violations", None)
+        if output.get("decision") not in {"approve", "reject"}:
+            return False
+        if not isinstance(output.get("violations"), list):
+            return False
+    if role == "backtest_reviewer" and output.get("decision") not in {"approve", "reject"}:
+        return False
+    return all(output.get(key) == value for key, value in expected.items())
 
 
 class WorkflowInterrupted(RuntimeError):
@@ -118,6 +166,8 @@ class QuantResearchRequest:
             raise QuantContractError("universe project does not match Core refs")
         if self.source.workspace_id != self.core.workspace_id:
             raise QuantContractError("data source workspace does not match Core refs")
+        if self.source.project_id != self.core.project_id:
+            raise QuantContractError("data source project does not match Core refs")
         if self.risk_limit.workspace_id != self.core.workspace_id:
             raise QuantContractError("risk limit workspace does not match Core refs")
         try:
@@ -162,12 +212,16 @@ class QuantResearchService:
         runtime: QuantRuntimeCoordinator | None = None,
         governance: MisGovernancePort,
         memory: QuantMemoryPolicy | None = None,
+        official_trust_store: OfficialReceiptTrustStore | None = None,
+        data_cache: ContentAddressedCache | None = None,
     ) -> None:
         self.repository = repository
         self.evidence = evidence
         self.runtime = runtime
         self.governance = governance
         self.memory = memory
+        self.official_trust_store = official_trust_store
+        self.data_cache = data_cache
         self.snapshot_builder = SnapshotBuilder()
         self.backtester = DeterministicBacktester()
 
@@ -180,9 +234,29 @@ class QuantResearchService:
     ) -> QuantResearchResult:
         started = time.monotonic()
         action_hash = canonical_sha256(request)
-        self.repository.migrate()
-        checkpoint = self.repository.load_checkpoint(
-            request.workflow_id, request.core.workspace_id
+        budget = self.governance.reserve_budget(
+            workspace_id=request.core.workspace_id, project_id=request.core.project_id,
+            run_id=request.core.run_id, max_cost_usd=request.max_cost_usd,
+            max_runtime_minutes=request.max_runtime_minutes, max_rows=request.max_rows,
+            max_bytes=request.max_bytes, action_hash=action_hash,
+        )
+        expected_budget = {
+            "verified": True, "workspace_id": request.core.workspace_id,
+            "project_id": request.core.project_id, "run_id": request.core.run_id,
+            "action_hash": action_hash, "reserved": True,
+            "max_cost_usd": request.max_cost_usd,
+            "max_runtime_minutes": request.max_runtime_minutes,
+            "max_rows": request.max_rows, "max_bytes": request.max_bytes,
+        }
+        if not isinstance(budget, Mapping) or any(
+            budget.get(key) != value for key, value in expected_budget.items()
+        ):
+            raise QuantContractError("MIS Core budget reservation failed")
+        checkpoint = (
+            self.repository.load_checkpoint(
+                request.workflow_id, request.core.workspace_id, request.core.project_id
+            )
+            if self.repository.current_schema_version() > 0 else None
         )
         if checkpoint and (
             checkpoint["project_id"] != request.core.project_id
@@ -224,6 +298,7 @@ class QuantResearchService:
         ] = True
         if not isinstance(context, Mapping) or any(context.get(k) != v for k, v in required_context.items()):
             raise QuantContractError("MIS Core execution context readback failed")
+        self.repository.migrate()
         version = int(checkpoint["version"]) if checkpoint else 0
         state = dict(checkpoint["state"]) if checkpoint else {}
         prefix = f"quant_research:{request.core.run_id}:{request.workflow_id}"
@@ -235,6 +310,7 @@ class QuantResearchService:
         runtime_pass = bool(state.get("runtime_integration_pass", False))
         runtime_output_hashes: tuple[str, ...] = tuple(state.get("runtime_output_hashes", ()))
         runtime_structured_outputs = dict(state.get("runtime_structured_outputs", {}))
+        runtime_reference_bindings = list(state.get("runtime_reference_bindings", ()))
         if not runtime_receipt_ids:
             if self.runtime is None or request.runtime_request is None:
                 raise QuantContractError("shared runtime coordinator is required")
@@ -243,10 +319,11 @@ class QuantResearchService:
                 request.core.workspace_id, request.core.project_id, request.core.run_id, "quant_research"
             ):
                 raise QuantContractError("runtime request is not bound to Quant Core context")
-            runtime_receipts = self.runtime.run_team(base)
             verified_runtime = []
-            for role, receipt in zip(AGENT_ROLES, runtime_receipts):
-                expected_request_id = f"{base.runtime_request_id}:{role}"
+            def verify_runtime_role(
+                role: str, role_request: RuntimeRequest, receipt: Any
+            ) -> None:
+                expected_request_id = role_request.runtime_request_id
                 item = self.governance.verify_runtime_receipt(
                     receipt=receipt, workspace_id=request.core.workspace_id,
                     run_id=request.core.run_id, expected_role=role,
@@ -261,24 +338,57 @@ class QuantResearchService:
                             "upstream_version": receipt.upstream_version,
                             "output_schema_version": "quant-agent-output/v1",
                             "receipt_hash": receipt.receipt_hash,
-                            "signature_verified": True, "trust_store": "mis_core",
+                            "cost_usd": receipt.cost_usd,
+                            "input_tokens": receipt.input_tokens,
+                            "output_tokens": receipt.output_tokens,
+                            "reasoning_tokens": receipt.reasoning_tokens,
+                            "checkpoint_ref": receipt.checkpoint_ref,
+                            "event_ids": receipt.event_ids,
+                            "tool_call_ids": receipt.tool_call_ids,
+                            "approval_ids": receipt.approval_ids,
+                            "latency_ms": receipt.latency_ms,
+                            "error_code": None,
+                            "signature_verified": True,
+                            "trust_store_hash": item.get("trust_store_hash"),
                             "revocation_checked": True, "revoked": False}
-                if not isinstance(item, Mapping) or any(item.get(k) != v for k,v in expected.items()):
+                if (
+                    not isinstance(item, Mapping)
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("trust_store_hash", "")))
+                    or any(item.get(k) != v for k,v in expected.items())
+                ):
                     raise QuantContractError("runtime receipt failed MIS readback")
                 output_hash = item.get("output_hash")
                 output = item.get("structured_output")
-                directive_key, directive_value = ROLE_OUTPUT_CONTRACTS[role]
-                output_expected = {
-                    "schema_version": "quant-agent-output/v1",
-                    "role": role,
-                    directive_key: directive_value,
-                }
-                if not isinstance(output, Mapping) or any(
-                    output.get(key) != value for key, value in output_expected.items()
-                ) or canonical_sha256(output) != output_hash:
+                if not _runtime_output_matches(role, output) or canonical_sha256(output) != output_hash:
                     raise QuantContractError(f"runtime role {role} structured output is invalid")
                 runtime_structured_outputs[role] = dict(output)
+                runtime_reference_bindings.append({
+                    "runtime_receipt_id": receipt.runtime_receipt_id,
+                    "output_hash": output_hash, "expected_role": role,
+                    "expected_request_id": expected_request_id,
+                    "provider": base.provider, "model": base.model,
+                    "policy_hash": base.policy_hash,
+                    "upstream_version": receipt.upstream_version,
+                    "output_schema_version": receipt.output_schema_version,
+                    "receipt_hash": receipt.receipt_hash, "cost_usd": receipt.cost_usd,
+                    "input_tokens": receipt.input_tokens,
+                    "output_tokens": receipt.output_tokens,
+                    "reasoning_tokens": receipt.reasoning_tokens,
+                    "trust_store_hash": item["trust_store_hash"],
+                    "output_ref": receipt.output_ref,
+                    "checkpoint_ref": receipt.checkpoint_ref,
+                    "event_ids": tuple(receipt.event_ids),
+                    "tool_call_ids": tuple(receipt.tool_call_ids),
+                    "approval_ids": tuple(receipt.approval_ids),
+                    "latency_ms": receipt.latency_ms,
+                    "error_code": None,
+                })
                 verified_runtime.append(item)
+            runtime_receipts = self.runtime.run_team(
+                base, max_cost_usd=request.max_cost_usd,
+                deadline_monotonic=started + request.max_runtime_minutes * 60,
+                verify_receipt=verify_runtime_role,
+            )
             runtime_cost = sum(receipt.cost_usd for receipt in runtime_receipts)
             runtime_minutes = (time.monotonic() - started) / 60
             if runtime_cost > request.max_cost_usd or runtime_minutes > request.max_runtime_minutes:
@@ -292,6 +402,7 @@ class QuantResearchService:
                 runtime_receipt_ids=list(runtime_receipt_ids),
                 runtime_output_hashes=list(runtime_output_hashes),
                 runtime_structured_outputs=runtime_structured_outputs,
+                runtime_reference_bindings=runtime_reference_bindings,
                 runtime_integration_pass=True,
             )
         elif runtime_pass:
@@ -301,18 +412,32 @@ class QuantResearchService:
             ):
                 raise QuantContractError("checkpoint runtime receipt set is incomplete")
             verified_outputs: list[str] = []
-            for receipt_id, output_hash in zip(runtime_receipt_ids, runtime_output_hashes):
+            if len(runtime_reference_bindings) != len(AGENT_ROLES):
+                raise QuantContractError("checkpoint runtime bindings are incomplete")
+            for role, receipt_id, output_hash, binding in zip(
+                AGENT_ROLES, runtime_receipt_ids, runtime_output_hashes,
+                runtime_reference_bindings, strict=True,
+            ):
                 readback = self.governance.verify_runtime_reference(
                     runtime_receipt_id=receipt_id,
                     workspace_id=request.core.workspace_id,
                     run_id=request.core.run_id,
                     output_hash=output_hash,
+                    **{key: binding[key] for key in (
+                        "expected_role", "expected_request_id", "provider", "model",
+                        "policy_hash", "upstream_version", "output_schema_version",
+                        "receipt_hash", "cost_usd", "input_tokens", "output_tokens",
+                        "reasoning_tokens", "trust_store_hash", "output_ref",
+                        "checkpoint_ref", "event_ids", "tool_call_ids", "approval_ids",
+                        "latency_ms", "error_code",
+                    )},
                 )
                 expected = {
                     "verified": True,
                     "runtime_receipt_id": receipt_id,
                     "run_id": request.core.run_id,
                     "output_hash": output_hash,
+                    **binding,
                 }
                 if not isinstance(readback, Mapping) or any(
                     readback.get(key) != value for key, value in expected.items()
@@ -327,18 +452,24 @@ class QuantResearchService:
         role_outputs = dict(zip(AGENT_ROLES, runtime_output_hashes, strict=True))
         for role, output_hash in role_outputs.items():
             output = runtime_structured_outputs.get(role)
-            directive_key, directive_value = ROLE_OUTPUT_CONTRACTS[role]
-            expected_output = {
-                "schema_version": "quant-agent-output/v1",
-                "role": role,
-                directive_key: directive_value,
-            }
-            if not isinstance(output, Mapping) or any(
-                output.get(key) != value for key, value in expected_output.items()
-            ) or canonical_sha256(output) != output_hash:
+            if not _runtime_output_matches(role, output) or canonical_sha256(output) != output_hash:
                 raise QuantContractError(f"runtime role {role} output binding is incomplete")
+        runtime_parameters = {
+            "seed": runtime_structured_outputs["quant_research_lead"]["seed"],
+            "signal_lookback_sessions": runtime_structured_outputs["signal_engineer"]["lookback_sessions"],
+            "portfolio_top_n": runtime_structured_outputs["portfolio_constructor"]["top_n"],
+            "cash_weight": runtime_structured_outputs["portfolio_constructor"]["cash_weight"],
+            "risk_budget": runtime_structured_outputs["portfolio_constructor"]["risk_budget"],
+            "rebalance_every": runtime_structured_outputs["backtest_reviewer"]["rebalance_every"],
+            "transaction_cost_bps": runtime_structured_outputs["backtest_reviewer"]["transaction_cost_bps"],
+            "slippage_bps": runtime_structured_outputs["backtest_reviewer"]["slippage_bps"],
+        }
+        if any(getattr(request, key) != value for key, value in runtime_parameters.items()):
+            raise QuantContractError("runtime team parameters do not bind the governed request")
 
-        snapshot = self._load_snapshot(state, request.core.workspace_id)
+        snapshot = self._load_snapshot(
+            state, request.core.workspace_id, request.core.project_id
+        )
         if snapshot is None:
             placeholder_artifact = "art_quant_snapshot_pending"
             snapshot, quality = self.snapshot_builder.build(
@@ -348,11 +479,13 @@ class QuantResearchService:
                 universe=request.universe,
                 artifact_id=placeholder_artifact,
                 official_verifier=self.governance,
+                official_trust_store=self.official_trust_store,
                 run_id=request.core.run_id,
                 runtime_output_hashes={
                     role: role_outputs[role]
                     for role in ("quant_research_lead", "market_data_analyst")
                 },
+                cache=self.data_cache,
             )
             snapshot_artifact_id = self._create_artifact(
                 run_id=request.core.run_id,
@@ -431,8 +564,8 @@ class QuantResearchService:
             workspace_id=request.core.workspace_id,
             project_id=request.core.project_id,
             name="point_in_time_momentum",
-            formula="adjusted_close[t-1] / adjusted_close[t-1-lookback] - 1",
-            lookback_sessions=request.signal_lookback_sessions,
+            formula=str(runtime_structured_outputs["signal_engineer"]["formula"]),
+            lookback_sessions=int(runtime_parameters["signal_lookback_sessions"]),
             direction=str(runtime_structured_outputs["signal_engineer"]["signal_direction"]),
             protocol_hash=canonical_sha256({
                 "formula": "point_in_time_momentum/v1",
@@ -446,8 +579,8 @@ class QuantResearchService:
             workspace_id=request.core.workspace_id,
             project_id=request.core.project_id,
             run_id=request.core.run_id,
-            title="Cross-sectional point-in-time momentum thesis",
-            hypothesis="Assets with stronger trailing adjusted returns may persist over the next rebalance window.",
+            title=str(runtime_structured_outputs["fundamental_thematic_analyst"]["title"]),
+            hypothesis=str(runtime_structured_outputs["fundamental_thematic_analyst"]["hypothesis"]),
             snapshot_id=snapshot.snapshot_id,
             cutoff=snapshot.cutoff,
             status=str(runtime_structured_outputs["fundamental_thematic_analyst"]["thesis_status"]),
@@ -483,9 +616,9 @@ class QuantResearchService:
             run_id=request.core.run_id,
             candidates=candidates,
             snapshot=snapshot,
-            top_n=request.portfolio_top_n,
-            cash_weight=request.cash_weight,
-            risk_budget=request.risk_budget,
+            top_n=int(runtime_parameters["portfolio_top_n"]),
+            cash_weight=float(runtime_parameters["cash_weight"]),
+            risk_budget=float(runtime_parameters["risk_budget"]),
             runtime_output_hash=role_outputs["portfolio_constructor"],
         )
         if not state.get("portfolio_persisted"):
@@ -497,6 +630,12 @@ class QuantResearchService:
             self._interrupt("portfolio_persisted", interrupt_after_phase)
 
         assessment = assess_portfolio_risk(proposal, request.risk_limit)
+        risk_runtime_output = runtime_structured_outputs["risk_officer"]
+        if (
+            risk_runtime_output.get("decision") != "approve"
+            or tuple(risk_runtime_output.get("violations", ()))
+        ):
+            raise QuantContractError("Risk Officer rejected the governed portfolio")
         risk_eval_id = self._create_evaluation(
             run_id=request.core.run_id,
             evaluator="quant_research.risk_officer/v1",
@@ -537,14 +676,14 @@ class QuantResearchService:
             cutoff=snapshot.cutoff,
             start_date=request.backtest_start_date,
             end_date=request.backtest_end_date,
-            lookback_sessions=request.signal_lookback_sessions,
-            rebalance_every=request.rebalance_every,
-            top_n=request.portfolio_top_n,
+            lookback_sessions=int(runtime_parameters["signal_lookback_sessions"]),
+            rebalance_every=int(runtime_parameters["rebalance_every"]),
+            top_n=int(runtime_parameters["portfolio_top_n"]),
             benchmark=request.benchmark,
-            transaction_cost_bps=request.transaction_cost_bps,
-            slippage_bps=request.slippage_bps,
+            transaction_cost_bps=float(runtime_parameters["transaction_cost_bps"]),
+            slippage_bps=float(runtime_parameters["slippage_bps"]),
             annualization=request.annualization,
-            seed=request.seed,
+            seed=int(runtime_parameters["seed"]),
             out_of_sample_start=request.out_of_sample_start,
             runtime_output_hashes=(
                 role_outputs["risk_officer"],
@@ -555,6 +694,8 @@ class QuantResearchService:
             snapshot=snapshot, protocol=protocol, approved_proposal=proposal,
             risk_limit=request.risk_limit, risk_evaluation_id=risk_eval_id,
         )
+        if runtime_structured_outputs["backtest_reviewer"].get("decision") != "approve":
+            raise QuantContractError("Backtest Reviewer rejected the governed protocol")
         backtest_artifact_id = self._create_artifact(
             run_id=request.core.run_id,
             kind="quant_backtest",
@@ -650,6 +791,7 @@ class QuantResearchService:
             limitations=limitations,
             idempotency_prefix=prefix,
             report_writer_output_hash=role_outputs["report_writer"],
+            title=str(runtime_structured_outputs["report_writer"]["title"]),
         )
         validate_report_consistency(report, claims, backtest)
         if self.memory is None:
@@ -659,7 +801,7 @@ class QuantResearchService:
             project_id=request.core.project_id,
             run_id=request.core.run_id,
             statement=(
-                "Evidence-bound Quant report completed for the governed snapshot; "
+                f"{runtime_structured_outputs['memory_curator']['statement']} "
                 f"memory_curator_output={role_outputs['memory_curator']}."
             ),
             source_refs=(
@@ -689,6 +831,7 @@ class QuantResearchService:
                 "source_mode": snapshot.source_mode,
                 "official_data_integration_pass": (
                     snapshot.source_mode == "official"
+                    and provider.__class__.__name__ == "HttpsOfficialProvider"
                     and bool(request.source.official_receipt_id)
                     and bool(snapshot.official_verification_receipt_id)
                     and bool(snapshot.official_verification_receipt_hash)
@@ -715,6 +858,7 @@ class QuantResearchService:
             )
         official_pass = (
             snapshot.source_mode == "official"
+            and provider.__class__.__name__ == "HttpsOfficialProvider"
             and bool(request.source.official_receipt_id)
             and bool(snapshot.official_verification_receipt_id)
             and bool(snapshot.official_verification_receipt_hash)
@@ -749,6 +893,9 @@ class QuantResearchService:
             "audit_ids": (audit_id,),
             "source_mode": snapshot.source_mode,
             "provider_integration_receipt_id": request.source.official_receipt_id,
+            "official_provider_class": (
+                provider.__class__.__name__ if snapshot.source_mode == "official" else None
+            ),
             "runtime_receipt_ids": runtime_receipt_ids,
             "runtime_output_hashes": runtime_output_hashes,
             "memory_candidate_ids": (memory_candidate_id,),
@@ -788,6 +935,7 @@ class QuantResearchService:
             audit_ids=(audit_id,),
             source_mode=snapshot.source_mode,
             provider_integration_receipt_id=request.source.official_receipt_id,
+            official_provider_class=receipt_payload["official_provider_class"],
             runtime_receipt_ids=runtime_receipt_ids,
             runtime_output_hashes=runtime_output_hashes,
             memory_candidate_ids=(memory_candidate_id,),
@@ -877,17 +1025,22 @@ class QuantResearchService:
         if requested == phase:
             raise WorkflowInterrupted(f"workflow interrupted after {phase}")
 
-    def _load_snapshot(self, state: Mapping[str, Any], workspace_id: str) -> MarketDataSnapshot | None:
+    def _load_snapshot(
+        self, state: Mapping[str, Any], workspace_id: str, project_id: str
+    ) -> MarketDataSnapshot | None:
         snapshot_id = state.get("snapshot_id")
         if not isinstance(snapshot_id, str):
             return None
-        payload = self.repository.get("MarketDataSnapshot", snapshot_id, workspace_id)
+        payload = self.repository.get(
+            "MarketDataSnapshot", snapshot_id, workspace_id, project_id
+        )
         if payload is None:
             raise QuantContractError("checkpoint references a missing snapshot")
         bars = tuple(MarketBar(**bar) for bar in payload["bars"])
         return MarketDataSnapshot(
             snapshot_id=payload["snapshot_id"],
             workspace_id=payload["workspace_id"],
+            project_id=payload["project_id"],
             source_id=payload["source_id"],
             universe_id=payload["universe_id"],
             cutoff=payload["cutoff"],

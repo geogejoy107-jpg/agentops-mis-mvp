@@ -31,6 +31,7 @@ def build_claims_and_report(
     limitations: Sequence[str],
     idempotency_prefix: str,
     report_writer_output_hash: str | None = None,
+    title: str = "Quant Research Evidence Report",
 ) -> tuple[tuple[InvestmentClaim, ...], QuantReport, tuple[str, ...]]:
     if not backtest.metrics:
         raise QuantContractError("cannot report a backtest without metrics")
@@ -135,7 +136,7 @@ def build_claims_and_report(
         workspace_id=workspace_id,
         project_id=project_id,
         run_id=run_id,
-        title="Quant Research Evidence Report",
+        title=title,
         claim_ids=tuple(claim.claim_id for claim in claims),
         metric_artifact_bindings=bindings,
         report_artifact_id=report_artifact_id,

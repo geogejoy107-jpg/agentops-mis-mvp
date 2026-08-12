@@ -109,6 +109,13 @@ class BacktestTests(unittest.TestCase):
         )
         self.assertNotEqual(first.deterministic_hash, second.deterministic_hash)
 
+        changed_seed = replace(protocol, seed=protocol.seed + 1)
+        seeded = DeterministicBacktester().compute(
+            snapshot=snapshot, protocol=changed_seed, approved_proposal=proposal,
+            risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+        )
+        self.assertNotEqual(first.deterministic_hash, seeded.deterministic_hash)
+
     def test_backtest_consumes_exact_approved_weights_and_cost_ledger_reconciles(self) -> None:
         snapshot, protocol, proposal, risk_limit, risk_evaluation_id = snapshot_and_protocol()
         first, second = proposal.positions
@@ -126,6 +133,26 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual(sorted(round(trade.post_weight, 8) for trade in opening), [0.25, 0.25])
         ledger_cost = sum(trade.transaction_cost + trade.slippage_cost for trade in result.raw_trades)
         self.assertAlmostEqual(result.metrics["transaction_and_slippage_cost"], ledger_cost)
+
+    def test_future_prices_cannot_change_earlier_decision_weights(self) -> None:
+        values = snapshot_and_protocol()
+        snapshot, protocol, proposal, risk_limit, risk_evaluation_id = values
+        baseline = compute(DeterministicBacktester(), values)
+        poisoned_bars = tuple(
+            replace(bar, close=bar.close * 50, adjusted_close=bar.adjusted_close * 50)
+            if bar.session_date >= "2026-01-13" and bar.symbol == "BBB" else bar
+            for bar in snapshot.bars
+        )
+        poisoned = DeterministicBacktester().compute(
+            snapshot=replace(snapshot, bars=poisoned_bars), protocol=protocol,
+            approved_proposal=proposal, risk_limit=risk_limit,
+            risk_evaluation_id=risk_evaluation_id,
+        )
+        before_poison = lambda result: tuple(
+            (trade.decision_date, trade.session_date, trade.symbol, trade.post_weight)
+            for trade in result.raw_trades if trade.decision_date < "2026-01-13"
+        )
+        self.assertEqual(before_poison(baseline), before_poison(poisoned))
 
 
 if __name__ == "__main__":

@@ -89,6 +89,9 @@ class FakeGovernance(MisGovernancePort):
         self.official_allowed = official_allowed
         self.execution_calls: list[dict[str, Any]] = []
 
+    def reserve_budget(self, **values: Any):
+        return {"verified": True, "reserved": True, **values}
+
     def verify_execution_context(self, **values: Any):
         self.execution_calls.append(dict(values))
         return {
@@ -127,11 +130,10 @@ class FakeGovernance(MisGovernancePort):
 
     def verify_runtime_receipt(self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str, **expected):
         role = expected["expected_role"]
-        directive_key, directive_value = ROLE_OUTPUT_CONTRACTS[role]
         structured_output = {
             "schema_version": "quant-agent-output/v1",
             "role": role,
-            directive_key: directive_value,
+            **ROLE_OUTPUT_CONTRACTS[role],
         }
         output_hash = canonical_sha256(structured_output)
         return {
@@ -147,8 +149,18 @@ class FakeGovernance(MisGovernancePort):
             "upstream_version": receipt.upstream_version,
             "output_schema_version": receipt.output_schema_version,
             "receipt_hash": receipt.receipt_hash,
+            "cost_usd": receipt.cost_usd,
+            "input_tokens": receipt.input_tokens,
+            "output_tokens": receipt.output_tokens,
+            "reasoning_tokens": receipt.reasoning_tokens,
+            "checkpoint_ref": receipt.checkpoint_ref,
+            "event_ids": receipt.event_ids,
+            "tool_call_ids": receipt.tool_call_ids,
+            "approval_ids": receipt.approval_ids,
+            "latency_ms": receipt.latency_ms,
+            "error_code": None,
             "signature_verified": True,
-            "trust_store": "mis_core",
+            "trust_store_hash": canonical_sha256({"trust_store": "mis_core-runtime-test"}),
             "revocation_checked": True,
             "revoked": False,
             "output_hash": output_hash,
@@ -289,6 +301,7 @@ def make_request(*, workflow_id: str = "qwf_reference", transaction_cost_bps: fl
     source = MarketDataSource(
         source_id="qds_reference",
         workspace_id=core.workspace_id,
+        project_id=core.project_id,
         provider_id="reference_file",
         dataset_id="reference_market_bars_v1",
         source_mode="reference_fixture",

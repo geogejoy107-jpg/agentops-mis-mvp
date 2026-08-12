@@ -60,8 +60,8 @@ def register_api_routes(
     authorize: Callable[..., Mapping[str, Any]],
     prepare_action: Callable[..., Mapping[str, Any]],
     runtime_health: Callable[[], Mapping[str, Any]],
-    read_memory_candidates: Callable[[str], tuple[Mapping[str, Any], ...]] | None = None,
-    read_settings: Callable[[str], Mapping[str, Any]] | None = None,
+    read_memory_candidates: Callable[[str, str], tuple[Mapping[str, Any], ...]] | None = None,
+    read_settings: Callable[[str, str], Mapping[str, Any]] | None = None,
 ) -> tuple[Mapping[str, Any], ...]:
     """Return concrete handlers for C0 router mounting.
 
@@ -69,21 +69,25 @@ def register_api_routes(
     deliberately separate and must consume an approved action in the service.
     """
 
-    def list_resource(resource: str, *, workspace_id: str) -> Mapping[str, Any]:
+    def list_resource(
+        resource: str, *, workspace_id: str, project_id: str
+    ) -> Mapping[str, Any]:
         permission = authorize(
             workspace_id=workspace_id,
+            project_id=project_id,
             permission="quant_research.permission.read",
         )
         if permission.get("decision") != "allow":
             return {"status": "error", "items": [], "permission_denied": True,
                     "error_code": "template.permission_denied"}
-        records = repository.list(RESOURCE_TYPES[resource], workspace_id)
+        records = repository.list(RESOURCE_TYPES[resource], workspace_id, project_id)
         items = tuple(_api_record(item) for item in records)
         return {"status": "ready", "items": items, "resource": resource}
 
-    def health(*, workspace_id: str) -> Mapping[str, Any]:
+    def health(*, workspace_id: str, project_id: str) -> Mapping[str, Any]:
         permission = authorize(
             workspace_id=workspace_id,
+            project_id=project_id,
             permission="quant_research.permission.read",
         )
         if permission.get("decision") != "allow":
@@ -97,18 +101,24 @@ def register_api_routes(
             "next_action": None if ready else "Reconcile shared openJiuwen runtime.",
         }
 
-    def ancillary(resource: str, *, workspace_id: str) -> Mapping[str, Any]:
+    def ancillary(
+        resource: str, *, workspace_id: str, project_id: str
+    ) -> Mapping[str, Any]:
         permission = authorize(
             workspace_id=workspace_id,
+            project_id=project_id,
             permission="quant_research.permission.read",
         )
         if permission.get("decision") != "allow":
             return {"status": "error", "items": (), "permission_denied": True,
                     "error_code": "template.permission_denied"}
         if resource == "memory-candidates":
-            items = read_memory_candidates(workspace_id) if read_memory_candidates else ()
+            items = (
+                read_memory_candidates(workspace_id, project_id)
+                if read_memory_candidates else ()
+            )
         else:
-            items = ((read_settings(workspace_id) if read_settings else {
+            items = ((read_settings(workspace_id, project_id) if read_settings else {
                 "id": "quant-settings", "research_only": True,
                 "live_trading": False, "broker_order_execution": "deny",
             }),)
@@ -191,8 +201,8 @@ def register_api_routes(
             "method": "GET",
             "path": f"{API_PREFIX}/{resource}",
             "operation": f"{resource}.list",
-            "handler": lambda *, workspace_id, _resource=resource: list_resource(
-                _resource, workspace_id=workspace_id
+            "handler": lambda *, workspace_id, project_id, _resource=resource: list_resource(
+                _resource, workspace_id=workspace_id, project_id=project_id
             ),
         })
     routes.append({"method": "GET", "path": f"{API_PREFIX}/health",
@@ -200,15 +210,15 @@ def register_api_routes(
     routes.append({
         "method": "GET", "path": f"{API_PREFIX}/memory-candidates",
         "operation": "memory-candidates.list",
-        "handler": lambda *, workspace_id: ancillary(
-            "memory-candidates", workspace_id=workspace_id
+        "handler": lambda *, workspace_id, project_id: ancillary(
+            "memory-candidates", workspace_id=workspace_id, project_id=project_id
         ),
     })
     routes.append({
         "method": "GET", "path": f"{API_PREFIX}/settings",
         "operation": "settings.read",
-        "handler": lambda *, workspace_id: ancillary(
-            "settings", workspace_id=workspace_id
+        "handler": lambda *, workspace_id, project_id: ancillary(
+            "settings", workspace_id=workspace_id, project_id=project_id
         ),
     })
     for action_name in ACTION_PERMISSIONS:

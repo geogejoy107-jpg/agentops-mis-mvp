@@ -10,6 +10,12 @@ transactional outbox with no template-owned worker/state; shared runtime/evidenc
 readback ports; callable API handlers and CLI-to-API dispatch; UI declarations;
 security/operations docs and reference E2E.
 
+The final corrective slice closes prior review findings for decision-date
+selection, Risk Officer rejection, pinned-key official receipts, project scope,
+business/outbox atomicity, lifecycle authorization, restore ledger durability,
+complete runtime restart bindings, pre-side-effect budgets, explicit cache/
+refresh, and nine-role parameter consumption.
+
 This is not a production-complete line release. External gates remain:
 
 - approved official BDCI/target stock pool and market data;

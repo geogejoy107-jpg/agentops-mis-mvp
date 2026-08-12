@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import base64
 import csv
 from datetime import date, datetime, timezone
 import hashlib
@@ -11,12 +12,15 @@ from pathlib import Path
 from typing import Callable, Mapping, Protocol, Sequence
 from urllib.parse import urlparse
 
+from .cache import ContentAddressedCache
+
 from .models import (
     MarketBar,
     MarketDataSnapshot,
     MarketDataSource,
     MarketUniverse,
     QuantContractError,
+    canonical_json,
     canonical_sha256,
     utc_now,
 )
@@ -32,6 +36,7 @@ class DataRequest:
     trading_calendar: tuple[str, ...]
     max_rows: int = 1_000_000
     max_bytes: int = 256 * 1024 * 1024
+    refresh_nonce: str | None = None
 
     def __post_init__(self) -> None:
         if self.max_rows < 1 or self.max_bytes < 1:
@@ -77,6 +82,82 @@ class OfficialDataReceiptVerifier(Protocol):
         workspace_id: str,
         run_id: str,
     ) -> Mapping[str, object]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class RsaPublicKey:
+    """Pinned Core receipt-signing key; private material never enters a template."""
+
+    key_id: str
+    issuer: str
+    modulus: int
+    exponent: int = 65537
+
+    def __post_init__(self) -> None:
+        if not self.key_id or not self.issuer or self.modulus.bit_length() < 2048:
+            raise QuantContractError("official receipt trust key is invalid")
+
+
+class OfficialReceiptTrustStore:
+    """Verify Core receipts with pinned RSA public keys, not self-reported booleans."""
+
+    _SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
+
+    def __init__(self, keys: Sequence[RsaPublicKey]) -> None:
+        ordered = tuple(sorted(keys, key=lambda item: item.key_id))
+        self.keys = {key.key_id: key for key in ordered}
+        if not ordered or len(self.keys) != len(ordered):
+            raise QuantContractError("official receipt trust store requires unique pinned keys")
+        self.trust_store_hash = canonical_sha256(tuple(
+            {"key_id": key.key_id, "issuer": key.issuer,
+             "modulus": format(key.modulus, "x"), "exponent": key.exponent}
+            for key in ordered
+        ))
+
+    def verify(
+        self, verification: Mapping[str, object], expected_binding: Mapping[str, object]
+    ) -> Mapping[str, object]:
+        if verification.get("algorithm") != "rsa-pkcs1v15-sha256":
+            raise QuantContractError("official receipt signature algorithm is not trusted")
+        key = self.keys.get(str(verification.get("key_id")))
+        if key is None or verification.get("issuer") != key.issuer:
+            raise QuantContractError("official receipt issuer/key is not pinned")
+        if verification.get("trust_store_hash") != self.trust_store_hash:
+            raise QuantContractError("official receipt trust-store readback mismatch")
+        signed_payload = verification.get("signed_payload")
+        if not isinstance(signed_payload, Mapping) or dict(signed_payload) != dict(expected_binding):
+            raise QuantContractError("official receipt signed payload binding mismatch")
+        signature_text = verification.get("signature")
+        try:
+            signature = base64.b64decode(str(signature_text), validate=True)
+        except (ValueError, TypeError) as exc:
+            raise QuantContractError("official receipt signature is malformed") from exc
+        size = (key.modulus.bit_length() + 7) // 8
+        if len(signature) != size:
+            raise QuantContractError("official receipt signature length is invalid")
+        decoded = pow(int.from_bytes(signature, "big"), key.exponent, key.modulus).to_bytes(size, "big")
+        digest = hashlib.sha256(canonical_json(expected_binding).encode("utf-8")).digest()
+        digest_info = self._SHA256_DIGEST_INFO + digest
+        padding_size = size - len(digest_info) - 3
+        expected = b"\x00\x01" + b"\xff" * padding_size + b"\x00" + digest_info
+        if padding_size < 8 or decoded != expected:
+            raise QuantContractError("official receipt cryptographic signature verification failed")
+        receipt_hash = canonical_sha256({
+            "algorithm": "rsa-pkcs1v15-sha256", "issuer": key.issuer,
+            "key_id": key.key_id, "signed_payload": dict(expected_binding),
+            "signature": signature_text, "trust_store_hash": self.trust_store_hash,
+        })
+        if (
+            not isinstance(verification.get("verification_receipt_id"), str)
+            or not verification.get("verification_receipt_id")
+            or verification.get("verification_receipt_hash") != receipt_hash
+        ):
+            raise QuantContractError("official Core verification receipt hash is invalid")
+        return {
+            "verification_receipt_id": verification["verification_receipt_id"],
+            "verification_receipt_hash": receipt_hash,
+            "data_binding_hash": canonical_sha256(expected_binding),
+        }
 
 
 def _parse_rfc3339(value: str) -> datetime:
@@ -153,8 +234,10 @@ class DelimitedFileProvider:
         self.source_mode = source_mode
         self.license = license
         self.official_receipt_id = official_receipt_id
-        if source_mode == "official" and not official_receipt_id:
-            raise QuantContractError("official file provider requires official_receipt_id")
+        if source_mode == "official":
+            raise QuantContractError(
+                "local files and reference fixtures cannot be promoted to official data"
+            )
         if source_mode not in {"official", "customer_import", "reference_fixture"}:
             raise QuantContractError("unsupported source_mode")
 
@@ -270,9 +353,18 @@ class SnapshotBuilder:
         universe: MarketUniverse,
         artifact_id: str,
         official_verifier: OfficialDataReceiptVerifier | None = None,
+        official_trust_store: OfficialReceiptTrustStore | None = None,
         run_id: str | None = None,
         runtime_output_hashes: Mapping[str, str] | None = None,
+        cache: ContentAddressedCache | None = None,
     ) -> tuple[MarketDataSnapshot, DataQualityReport]:
+        if source.source_mode == "official" and not isinstance(provider, HttpsOfficialProvider):
+            raise QuantContractError("official data requires the governed HTTPS provider")
+        if source.source_mode in {"official", "customer_import"}:
+            if not request.refresh_nonce or cache is None:
+                raise QuantContractError(
+                    "production data requires an explicit refresh nonce and immutable cache"
+                )
         result = provider.fetch(request)
         verification: Mapping[str, object] | None = None
         if result.receipt.source_mode != source.source_mode:
@@ -282,7 +374,7 @@ class SnapshotBuilder:
         if result.receipt.official_receipt_id != source.official_receipt_id:
             raise QuantContractError("provider integration receipt does not match source declaration")
         if source.source_mode == "official":
-            if official_verifier is None or not source.official_receipt_id:
+            if official_verifier is None or official_trust_store is None or not source.official_receipt_id:
                 raise QuantContractError(
                     "official data requires trusted MIS receipt verification"
                 )
@@ -297,11 +389,9 @@ class SnapshotBuilder:
                 workspace_id=universe.workspace_id,
                 run_id=run_id or "",
             )
-            expected = {
+            expected_binding = {
                 "verified": True,
                 "verifier_id": "mis_core.trusted_data_receipt_verifier",
-                "trust_store": "mis_core",
-                "signature_verified": True,
                 "receipt_id": source.official_receipt_id,
                 "provider_id": result.receipt.provider_id,
                 "dataset_id": result.receipt.dataset_id,
@@ -313,29 +403,12 @@ class SnapshotBuilder:
                 "revocation_checked": True,
                 "revoked": False,
                 "request_hash": result.receipt.request_hash,
-                "data_binding_hash": canonical_sha256({
-                    "receipt_id": source.official_receipt_id,
-                    "provider_id": result.receipt.provider_id,
-                    "dataset_id": result.receipt.dataset_id,
-                    "request_hash": result.receipt.request_hash,
-                    "response_sha256": result.receipt.response_hash,
-                    "source_version": result.receipt.source_version,
-                    "license": result.receipt.license,
-                    "workspace_id": universe.workspace_id,
-                    "run_id": run_id or "",
-                }),
             }
-            if not isinstance(verification, Mapping) or any(
-                verification.get(key) != value for key, value in expected.items()
-            ):
+            if not isinstance(verification, Mapping):
                 raise QuantContractError("official MIS integration receipt verification failed")
-            if (
-                not isinstance(verification.get("verification_receipt_id"), str)
-                or not verification.get("verification_receipt_id")
-                or not isinstance(verification.get("verification_receipt_hash"), str)
-                or len(str(verification.get("verification_receipt_hash"))) != 64
-            ):
-                raise QuantContractError("official verification receipt is missing or invalid")
+            trusted_verification = official_trust_store.verify(
+                verification, expected_binding
+            )
         if request.max_rows < 1 or len(result.bars) > request.max_rows:
             raise QuantContractError("provider result exceeds the bounded row limit")
         cutoff = _parse_rfc3339(request.cutoff)
@@ -434,6 +507,14 @@ class SnapshotBuilder:
             "runtime_output_hashes": dict(runtime_output_hashes or {}),
         }
         content_hash = canonical_sha256(content_payload)
+        if cache is not None:
+            cache_payload = canonical_json(content_payload).encode("utf-8")
+            cache_receipt = cache.put_immutable(cache_payload)
+            if (
+                cache_receipt.content_hash != content_hash
+                or cache.read_verified(content_hash) != cache_payload
+            ):
+                raise QuantContractError("snapshot cache readback failed")
         snapshot_id = f"qsn_{content_hash[:24]}"
         lineage = (
             f"provider:{result.receipt.provider_id}",
@@ -447,6 +528,7 @@ class SnapshotBuilder:
         snapshot = MarketDataSnapshot(
             snapshot_id=snapshot_id,
             workspace_id=universe.workspace_id,
+            project_id=universe.project_id,
             source_id=source.source_id,
             universe_id=universe.universe_id,
             cutoff=request.cutoff,
@@ -461,13 +543,13 @@ class SnapshotBuilder:
             artifact_id=artifact_id,
             created_at=result.receipt.fetched_at,
             official_verification_receipt_id=(
-                str(verification["verification_receipt_id"]) if verification else None
+                str(trusted_verification["verification_receipt_id"]) if verification else None
             ),
             official_verification_receipt_hash=(
-                str(verification["verification_receipt_hash"]) if verification else None
+                str(trusted_verification["verification_receipt_hash"]) if verification else None
             ),
             official_data_binding_hash=(
-                str(verification["data_binding_hash"]) if verification else None
+                str(trusted_verification["data_binding_hash"]) if verification else None
             ),
         )
         return snapshot, quality

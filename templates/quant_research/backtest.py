@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 import math
 import statistics
+import hashlib
 from collections import defaultdict
 from typing import Mapping, Sequence
 
@@ -121,7 +122,10 @@ class DeterministicBacktester:
         trades: list[RawTrade] = []
         total_turnover = 0.0
         total_cost = 0.0
-        # Daily-close convention: a signal observed after decision-date close is
+        # Daily-close convention: selection and weights are recomputed at every
+        # decision using only bars available by that decision. The approved
+        # proposal governs the selection/weighting/risk policy, never a future
+        # static constituent list.
         # executed at the next session close. Performance starts only after that
         # execution close, over trade_date -> return_date; the strategy never
         # captures the decision_date -> trade_date return.
@@ -130,20 +134,41 @@ class DeterministicBacktester:
             return_date = dates[index + 1]
             decision_date = dates[index - 1]
             if index == protocol.lookback_sessions + 1 or (index - protocol.lookback_sessions - 1) % protocol.rebalance_every == 0:
-                for symbol in approved_weights:
-                    if (
-                        symbol not in by_date[decision_date]
-                        or symbol not in by_date[dates[index - 1 - protocol.lookback_sessions]]
-                        or symbol not in by_date[trade_date]
-                    ):
-                        raise QuantContractError(
-                            "approved symbol is outside the point-in-time universe"
-                        )
+                lookback_date = dates[index - 1 - protocol.lookback_sessions]
+                scored: list[tuple[float, str, str]] = []
+                eligible = sorted(
+                    set(by_date[decision_date])
+                    & set(by_date[lookback_date])
+                    & set(by_date[trade_date])
+                )
+                for symbol in eligible:
                     decision_bar = by_date[decision_date][symbol]
-                    lookback_bar = by_date[dates[index - 1 - protocol.lookback_sessions]][symbol]
+                    lookback_bar = by_date[lookback_date][symbol]
                     if not _available_before_trade(decision_bar, trade_date) or not _available_before_trade(lookback_bar, trade_date):
                         raise QuantContractError("future leakage: signal input was unavailable before trade")
-                target = {symbol: approved_weights.get(symbol, 0.0) for symbol in symbols}
+                    score = decision_bar.adjusted_close / lookback_bar.adjusted_close - 1.0
+                    tie_break = hashlib.sha256(
+                        f"{protocol.seed}:{decision_date}:{symbol}".encode("utf-8")
+                    ).hexdigest()
+                    scored.append((score, tie_break, symbol))
+                selected = tuple(
+                    item[2]
+                    for item in sorted(scored, reverse=True)[: protocol.top_n]
+                )
+                if len(selected) != protocol.top_n:
+                    raise QuantContractError("decision date has insufficient eligible assets")
+                selected_weight = (1.0 - approved_proposal.cash_weight) / len(selected)
+                target = {
+                    symbol: selected_weight if symbol in selected else 0.0
+                    for symbol in symbols
+                }
+                if selected_weight > risk_limit.max_position_weight + 1e-12:
+                    raise QuantContractError("decision-date portfolio violates position limit")
+                sector_weights: dict[str, float] = defaultdict(float)
+                for symbol in selected:
+                    sector_weights[by_date[decision_date][symbol].sector] += selected_weight
+                if any(value > risk_limit.max_sector_weight + 1e-12 for value in sector_weights.values()):
+                    raise QuantContractError("decision-date portfolio violates sector limit")
                 turnover = 0.5 * sum(abs(target[symbol] - current_weights[symbol]) for symbol in symbols)
                 if turnover > risk_limit.max_turnover + 1e-12:
                     raise QuantContractError("rebalance violates approved turnover limit")

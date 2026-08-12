@@ -50,8 +50,10 @@ memory or audit ledger.
 - Cache keys are content hashes and immutable; no silent refresh is allowed.
 - The signal at decision `t-1` uses only rows available before trade date `t`.
 - Universe membership is point-in-time, not reconstructed from survivors.
-- The deterministic engine consumes the exact Risk Officer-approved positions,
-  weights and cash rather than independently selecting a second portfolio.
+- The deterministic engine consumes the exact Risk Officer-approved selection,
+  weighting and risk policy, then recomputes constituents at every decision date
+  using only information available at that date. Future snapshot rows cannot
+  change an earlier rebalance.
 - Protocol includes snapshot/cutoff, costs, slippage, calendar cadence,
   benchmark, seed and out-of-sample start; its canonical hash is immutable.
 - Every reported metric binds to an Artifact and an Evaluation.
@@ -59,8 +61,9 @@ memory or audit ledger.
 
 ## Recovery and migration
 
-The domain schema stores canonical JSON plus hash in workspace-scoped rows.
-Workflow checkpoints are versioned and hash-verified. Phase events are appended
+The domain schema stores canonical JSON plus hash in workspace/project-scoped rows.
+Workflow checkpoints are versioned and hash-verified. Every business record,
+archive, and phase event is appended
 through an injected MIS Core transactional-outbox port in the active domain
 transaction; this template owns no outbox table, claim worker, retry state or
 DLQ authority. Retry uses Core/evidence idempotency keys and immutable domain
