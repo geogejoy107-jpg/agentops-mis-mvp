@@ -1,0 +1,40 @@
+# Quant Research operator guide
+
+## Configure
+
+1. Install through Template Platform preview → Approval → execute/readback/receipt.
+2. Configure an approved provider using an opaque secret reference. Never put a
+   token in a URL, profile, environment example or receipt.
+3. For official mode, bind the governed integration receipt and license.
+4. Load the point-in-time stock pool, trading calendar, cutoff and refresh policy.
+5. Review portfolio/risk limits, budgets, costs and out-of-sample window.
+
+## Run
+
+Start from a verified MIS Plan and Run. The workflow freezes a snapshot before
+research. Inspect the Data Quality Evaluation, then thesis/signal/candidates,
+PortfolioProposal and mandatory Risk Officer Evaluation. Only a passing risk
+decision can start backtest review. Review trades, costs, metrics, claims,
+report and final QuantReceipt.
+
+If interrupted, use `resume` with the same workflow/Core IDs. A checkpoint hash
+mismatch is tampering and must be reconciled, not overwritten. A stale snapshot
+requires explicit refresh and a new snapshot ID; history is retained.
+
+## Reference mode
+
+The committed CSV is synthetic. It validates the internal path but the receipt
+must say `source_mode=reference_fixture`, `official_data_integration_pass=false`,
+`real_backtest_pass=false`, and, unless run, `runtime_integration_pass=false`.
+
+## Failure response
+
+- `runtime unavailable`: repair the shared C0 openJiuwen runtime; do not mock success.
+- `duplicate/missing/future row`: quarantine import and correct upstream data.
+- `risk rejected`: revise proposal/limits through review; never bypass Risk Officer.
+- `checkpoint hash mismatch`: restore verified backup or reconcile with Core audit.
+- `report mismatch`: block delivery until all metrics/claims/artifacts agree.
+- `official receipt absent`: remain external-blocked; never promote fixture evidence.
+
+Uninstall archives historical records. A non-empty schema is never dropped by
+the domain rollback command.

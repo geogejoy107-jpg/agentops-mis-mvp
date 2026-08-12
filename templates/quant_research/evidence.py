@@ -1,0 +1,129 @@
+"""Claim gates and report construction with 100% numeric evidence binding."""
+
+from __future__ import annotations
+
+from typing import Sequence
+
+from .models import (
+    BacktestRun,
+    InvestmentClaim,
+    QuantContractError,
+    QuantReport,
+    canonical_sha256,
+)
+from .ports import MisEvidencePort
+
+
+RESEARCH_DISCLAIMER = (
+    "Research-only output; not investment advice. Live trading and broker order "
+    "execution are denied by product policy."
+)
+
+
+def build_claims_and_report(
+    *,
+    workspace_id: str,
+    project_id: str,
+    run_id: str,
+    backtest: BacktestRun,
+    snapshot_hash: str,
+    evidence: MisEvidencePort,
+    limitations: Sequence[str],
+    idempotency_prefix: str,
+) -> tuple[tuple[InvestmentClaim, ...], QuantReport, tuple[str, ...]]:
+    if not backtest.metrics:
+        raise QuantContractError("cannot report a backtest without metrics")
+    claim_artifacts = sorted({metric.artifact_id for metric in backtest.metrics})
+    claim_eval_id = evidence.create_evaluation(
+        run_id=run_id,
+        evaluator="quant_research.claim_evidence_gate/v1",
+        passed=True,
+        summary="Every numeric claim is bound to the immutable backtest artifact.",
+        artifact_ids=claim_artifacts,
+        metadata={
+            "metric_count": len(backtest.metrics),
+            "snapshot_hash": snapshot_hash,
+            "protocol_hash": backtest.protocol_hash,
+            "raw_content_omitted": True,
+        },
+        idempotency_key=f"{idempotency_prefix}:claim_gate",
+    )
+    claims = tuple(
+        InvestmentClaim(
+            claim_id=f"qcl_{canonical_sha256((backtest.backtest_run_id, metric.name))[:24]}",
+            workspace_id=workspace_id,
+            project_id=project_id,
+            run_id=run_id,
+            statement=f"Backtest metric {metric.name} equals {metric.value:.12g} {metric.unit}.",
+            metric_name=metric.name,
+            metric_value=metric.value,
+            artifact_id=metric.artifact_id,
+            evaluation_id=claim_eval_id,
+            snapshot_hash=snapshot_hash,
+            protocol_hash=backtest.protocol_hash,
+            limitations=tuple(limitations),
+        )
+        for metric in backtest.metrics
+    )
+    bindings = {claim.metric_name: claim.artifact_id for claim in claims}
+    if set(bindings) != {metric.name for metric in backtest.metrics}:
+        raise QuantContractError("report metric evidence coverage is incomplete")
+    report_payload = {
+        "schema_version": "quant-report/v1",
+        "backtest_run_id": backtest.backtest_run_id,
+        "snapshot_hash": snapshot_hash,
+        "protocol_hash": backtest.protocol_hash,
+        "claims": claims,
+        "bindings": bindings,
+        "disclaimer": RESEARCH_DISCLAIMER,
+        "limitations": tuple(limitations),
+    }
+    report_hash = canonical_sha256(report_payload)
+    report_artifact_id = evidence.create_artifact(
+        run_id=run_id,
+        kind="quant_report",
+        content_hash=report_hash,
+        summary="Evidence-bound Quant Research report; numeric content omitted from ledger summary.",
+        metadata={
+            "claim_count": len(claims),
+            "evidence_coverage": 1.0,
+            "snapshot_hash": snapshot_hash,
+            "protocol_hash": backtest.protocol_hash,
+            "research_only": True,
+            "live_trading": False,
+        },
+        idempotency_key=f"{idempotency_prefix}:report_artifact",
+    )
+    report = QuantReport(
+        report_id=f"qrp_{report_hash[:24]}",
+        workspace_id=workspace_id,
+        project_id=project_id,
+        run_id=run_id,
+        title="Quant Research Evidence Report",
+        claim_ids=tuple(claim.claim_id for claim in claims),
+        metric_artifact_bindings=bindings,
+        report_artifact_id=report_artifact_id,
+        evidence_coverage=1.0,
+        disclaimer=RESEARCH_DISCLAIMER,
+        limitations=tuple(limitations),
+    )
+    return claims, report, (claim_eval_id,)
+
+
+def validate_report_consistency(
+    report: QuantReport,
+    claims: Sequence[InvestmentClaim],
+    backtest: BacktestRun,
+) -> None:
+    claim_by_id = {claim.claim_id: claim for claim in claims}
+    metric_by_name = {metric.name: metric for metric in backtest.metrics}
+    if set(report.claim_ids) != set(claim_by_id):
+        raise QuantContractError("report claim ids do not match generated claims")
+    if set(report.metric_artifact_bindings) != set(metric_by_name):
+        raise QuantContractError("report metrics do not match backtest metrics")
+    for claim in claims:
+        metric = metric_by_name.get(claim.metric_name)
+        if metric is None or metric.value != claim.metric_value:
+            raise QuantContractError("claim value does not match backtest metric")
+        if report.metric_artifact_bindings[claim.metric_name] != claim.artifact_id:
+            raise QuantContractError("report artifact binding does not match claim")

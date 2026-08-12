@@ -1,0 +1,10 @@
+{
+  "schema_version": "quant-research-config/v1",
+  "research_only": true,
+  "live_trading": false,
+  "broker_order_execution": "deny",
+  "data": {"source_mode": "unconfigured", "refresh_policy": "manual_no_silent_update", "cutoff_required": true},
+  "portfolio": {"top_n": 2, "cash_weight": 0.0, "max_position_weight": 0.6, "max_sector_weight": 0.8, "max_turnover": 1.0},
+  "backtest": {"lookback_sessions": 3, "rebalance_every": 2, "transaction_cost_bps": 10.0, "slippage_bps": 5.0, "annualization": 252, "seed": 2026},
+  "evidence": {"report_coverage_required": 1.0, "raw_prompt_response_storage": "deny"}
+}

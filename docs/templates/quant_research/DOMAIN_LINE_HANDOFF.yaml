@@ -1,0 +1,51 @@
+line: quant
+LINE_COMPLETE: false
+repository: geogejoy107-jpg/agentops-mis-mvp
+branch: feature/template-quant-research-v1
+base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
+head_commit: populated_by_C0_from_exact_git_readback
+pr: null
+target_branch: integration/template-platform-v1
+manifest_version: 1.0.0
+profile_versions: [bdci_2026_quant@1.0.0]
+shared_contract_versions:
+  manifest: template-manifest/v1
+  api: template-platform-api/v1
+  event: template-event/v1
+  runtime: openjiuwen-runtime/v1
+  migration: template-migration/v1
+  profile: product-profile/v1
+files_changed: [templates/quant_research/**, profiles/bdci_2026_quant/**, tests/templates/quant_research/**, docs/templates/quant_research/**]
+migrations: [quant_research.domain_v1]
+api_changes: [/api/v1/templates/quant_research]
+ui_routes: [/solutions/quant_research/*]
+real_integrations:
+  - name: official_quant_data
+    status: blocked_external
+    receipt: null
+  - name: official_snapshot_backtest
+    status: blocked_external
+    receipt: null
+  - name: openjiuwen_quant_team
+    status: blocked_external
+    receipt: null
+tests:
+  passed: [manifest_profile, domain_models, snapshot_hash, cutoff, data_integrity, survivorship, no_lookahead, costs_slippage, constraints, deterministic_backtest, stale_data, out_of_sample, restart, migration_backup_rollback, evidence_report_consistency, security_scope]
+  failed: []
+  skipped: [official_data_e2e, real_openjiuwen_team, shared_ui_browser_e2e, cross_template_release]
+security_review: self_review_passed_independent_c0_review_pending
+concurrency_recovery_review: optimistic_checkpoint_and_restart_tests_passed
+domain_review: self_review_passed_independent_c0_review_pending
+open_defects:
+  p0: []
+  p1: []
+  p2: []
+  p3: []
+docs: [ARCHITECTURE.md, API_CLI_UI.md, OPERATOR_GUIDE.md, SECURITY.md, MIGRATION_ROLLBACK.md, RELEASE_NOTES.md]
+operations: [provider_configuration, snapshot_freshness, backup_restore, failure_runbook]
+artifacts: []
+memory_candidates: []
+change_requests: []
+known_product_boundaries: [research_only, live_trading_false, broker_order_execution_deny]
+remaining_work: [approved_official_data, real_snapshot_and_backtest, real_openjiuwen_team, C0_shared_integration, independent_review, draft_PR]
+canonical: false

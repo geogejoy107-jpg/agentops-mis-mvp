@@ -1,0 +1,103 @@
+{
+  "schema_version": "template-manifest/v1",
+  "id": "quant_research",
+  "name": "Quant Research",
+  "version": "1.0.0",
+  "category": "research",
+  "description": "Governed point-in-time market-data research, portfolio, risk, backtest and evidence workflow.",
+  "publisher": "agentops-mis",
+  "license": "Apache-2.0",
+  "min_mis_version": "1.6.0",
+  "runtime_dependencies": [
+    {"id": "openjiuwen-runtime", "kind": "runtime", "version": "==1.0.0", "optional": false}
+  ],
+  "capabilities": [
+    "quant.data.snapshot", "quant.research", "quant.signals", "quant.portfolio",
+    "quant.risk", "quant.backtest", "quant.evidence", "quant.report", "quant.recovery"
+  ],
+  "domain_objects": [
+    {"id": "quant_research.domain.market_universe", "name": "MarketUniverse", "authority": "template_domain"},
+    {"id": "quant_research.domain.market_data_source", "name": "MarketDataSource", "authority": "template_domain"},
+    {"id": "quant_research.domain.market_data_snapshot", "name": "MarketDataSnapshot", "authority": "template_domain"},
+    {"id": "quant_research.domain.data_cutoff", "name": "DataCutoff", "authority": "template_domain"},
+    {"id": "quant_research.domain.research_thesis", "name": "ResearchThesis", "authority": "template_domain"},
+    {"id": "quant_research.domain.signal_definition", "name": "SignalDefinition", "authority": "template_domain"},
+    {"id": "quant_research.domain.candidate_asset", "name": "CandidateAsset", "authority": "template_domain"},
+    {"id": "quant_research.domain.portfolio_proposal", "name": "PortfolioProposal", "authority": "template_domain"},
+    {"id": "quant_research.domain.position", "name": "Position", "authority": "template_domain"},
+    {"id": "quant_research.domain.risk_limit", "name": "RiskLimit", "authority": "template_domain"},
+    {"id": "quant_research.domain.backtest_protocol", "name": "BacktestProtocol", "authority": "template_domain"},
+    {"id": "quant_research.domain.backtest_run", "name": "BacktestRun", "authority": "template_domain"},
+    {"id": "quant_research.domain.trade_record", "name": "TradeRecord", "authority": "template_domain"},
+    {"id": "quant_research.domain.performance_metric", "name": "PerformanceMetric", "authority": "template_domain"},
+    {"id": "quant_research.domain.investment_claim", "name": "InvestmentClaim", "authority": "template_domain"},
+    {"id": "quant_research.domain.quant_report", "name": "QuantReport", "authority": "template_domain"},
+    {"id": "quant_research.domain.quant_receipt", "name": "QuantReceipt", "authority": "template_domain"},
+    {"name": "Workspace", "authority": "mis_core_reference", "core_authority_id": "mis_core.workspace"},
+    {"name": "Project", "authority": "mis_core_reference", "core_authority_id": "mis_core.project"},
+    {"name": "Agent", "authority": "mis_core_reference", "core_authority_id": "mis_core.agent"},
+    {"name": "Task", "authority": "mis_core_reference", "core_authority_id": "mis_core.task"},
+    {"name": "Plan", "authority": "mis_core_reference", "core_authority_id": "mis_core.plan"},
+    {"name": "Run", "authority": "mis_core_reference", "core_authority_id": "mis_core.run"},
+    {"name": "Approval", "authority": "mis_core_reference", "core_authority_id": "mis_core.approval"},
+    {"name": "Artifact", "authority": "mis_core_reference", "core_authority_id": "mis_core.artifact"},
+    {"name": "Evaluation", "authority": "mis_core_reference", "core_authority_id": "mis_core.evaluation"},
+    {"name": "Audit", "authority": "mis_core_reference", "core_authority_id": "mis_core.audit"}
+  ],
+  "workflows": [
+    {"id": "quant_research.workflow.full_research", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:workflow"}
+  ],
+  "agents": [
+    {"id": "quant_research.agent.production_team", "version": "1.0.0", "contract_version": "openjiuwen-runtime/v1", "entrypoint": "templates.quant_research.entrypoints:agent_team", "metadata": {"roles": ["quant_research_lead", "market_data_analyst", "fundamental_thematic_analyst", "signal_engineer", "portfolio_constructor", "risk_officer", "backtest_reviewer", "report_writer", "memory_curator"]}}
+  ],
+  "skills": [
+    {"id": "quant_research.skill.point_in_time_analysis", "version": "1.0.0", "contract_version": "openjiuwen-runtime/v1", "entrypoint": "templates.quant_research.entrypoints:skill"}
+  ],
+  "tools": [
+    {"id": "quant_research.tool.data_import", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:data_import_tool", "risk": "medium", "side_effect": "external_write", "approval": "always"},
+    {"id": "quant_research.tool.broker_order_execution", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:broker_order_deny_tool", "risk": "critical", "side_effect": "external_write", "approval": "always", "metadata": {"decision": "deny", "live_trading": false}}
+  ],
+  "policies": [
+    {"id": "quant_research.policy.research_only", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:research_policy"},
+    {"id": "quant_research.policy.risk_limits", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:risk_policy"}
+  ],
+  "evaluators": [
+    {"id": "quant_research.evaluator.evidence_coverage", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:evidence_evaluator"},
+    {"id": "quant_research.evaluator.future_leakage", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:leakage_evaluator"}
+  ],
+  "memory": {"candidate_only": true, "source_refs_required": true, "shared_memory": "deny_by_default", "conflict_policy": "stale_or_superseded"},
+  "ui_extensions": [
+    {"id": "quant_research.ui.product", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:ui_extension", "route": "/solutions/quant_research/home", "nav_label": "Quant Research", "permission": "quant_research.permission.read", "metadata": {"component": "templates/quant_research/ui/QuantResearchExtension.tsx", "style": "templates/quant_research/ui/quant-research.css", "surfaces": 18}}
+  ],
+  "reports": [
+    {"id": "quant_research.report.evidence_bound", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:report"}
+  ],
+  "fixtures": [
+    {"id": "quant_research.fixture.reference_market_bars", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:fixture", "metadata": {"source_mode": "reference_fixture", "satisfies_real_data_gate": false}}
+  ],
+  "migrations": [
+    {"id": "quant_research.migration.domain_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.quant_research.entrypoints:migration", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "903907587d34de38b3207bf759276de33c346f11cc6f50a9cd255f689987dcce", "reversible": true}
+  ],
+  "permissions": [
+    {"id": "quant_research.permission.read_declaration", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:permission", "action": "quant_research.permission.read", "scope": "workspace", "risk": "low", "default": "allow"},
+    {"id": "quant_research.permission.execute_declaration", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:permission", "action": "quant_research.permission.execute", "scope": "run", "risk": "medium", "default": "ask"},
+    {"id": "quant_research.permission.import_declaration", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:permission", "action": "quant_research.permission.import_data", "scope": "workspace", "risk": "high", "default": "deny"},
+    {"id": "quant_research.permission.broker_deny_declaration", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:permission", "action": "quant_research.permission.broker_order_execution", "scope": "run", "risk": "critical", "default": "deny"}
+  ],
+  "api_routes": [
+    {"id": "quant_research.api.domain", "version": "1.0.0", "contract_version": "template-platform-api/v1", "entrypoint": "templates.quant_research.entrypoints:api_route", "configuration": {"prefix": "/api/v1/templates/quant_research", "operations": ["universes", "sources", "snapshots", "theses", "signals", "candidates", "portfolios", "risk", "protocols", "backtests", "trades", "metrics", "claims", "reports", "receipts", "health"]}}
+  ],
+  "cli_commands": [
+    {"id": "quant_research.cli.domain", "version": "1.0.0", "contract_version": "template-platform-api/v1", "entrypoint": "templates.quant_research.entrypoints:cli_command", "configuration": {"prefix": "agentops template quant-research", "commands": ["data-import", "snapshot", "research", "portfolio", "risk-check", "backtest", "resume", "report", "receipt", "health"]}}
+  ],
+  "testing_hooks": [
+    {"id": "quant_research.testing.reference_e2e", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:testing_hook"}
+  ],
+  "exports": [
+    {"id": "quant_research.export.submission_package", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:exporter", "configuration": {"formats": ["json", "csv", "markdown"], "broker_orders": false}}
+  ],
+  "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
+  "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
+  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "1bce8f9e0312df9a29635a6988b62cd297b1ab14", "built_at": "2026-08-12T00:00:00Z"},
+  "integrity": {"algorithm": "sha256", "content_sha256": "bf69ba5bd0e727e39b8e913408f3d053392fe15e849ebe90ac1f1c29e4e7be18", "signature": {"status": "unsigned_candidate"}}
+}

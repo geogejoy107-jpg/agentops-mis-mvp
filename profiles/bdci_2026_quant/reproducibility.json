@@ -1,0 +1,13 @@
+{
+  "schema_version": "bdci-quant-reproducibility/v1",
+  "profile_version": "1.0.0",
+  "seed": 2026,
+  "deterministic_sort": ["session_date", "symbol"],
+  "point_in_time_membership": true,
+  "future_leakage_policy": "available_at_lte_decision_time",
+  "survivorship_policy": "point_in_time_membership",
+  "cost_model": {"transaction_cost_bps": 10.0, "slippage_bps": 5.0},
+  "rerun_tolerance": 0.0,
+  "real_data_gate": "requires_official_integration_receipt",
+  "runtime_gate": "requires_openjiuwen_runtime_receipts"
+}

@@ -1,0 +1,590 @@
+"""Restart-safe Quant research-to-receipt orchestration."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+import re
+from typing import Any, Mapping
+
+from template_runtime.protocols import RuntimeRequest
+
+from .backtest import DeterministicBacktester, check_risk_limits
+from .evidence import build_claims_and_report, validate_report_consistency
+from .models import (
+    BacktestProtocol,
+    BacktestRun,
+    CandidateAsset,
+    CoreRefs,
+    DataCutoff,
+    MarketBar,
+    MarketDataSnapshot,
+    MarketDataSource,
+    MarketUniverse,
+    PortfolioProposal,
+    QuantContractError,
+    QuantReceipt,
+    ResearchThesis,
+    RiskLimit,
+    SignalDefinition,
+    canonical_sha256,
+    utc_now,
+)
+from .portfolio import (
+    assess_portfolio_risk,
+    construct_portfolio,
+    materialize_risk_decision,
+    rank_candidates,
+)
+from .ports import MisEvidencePort
+from .providers import (
+    DataRequest,
+    MarketDataProvider,
+    OfficialDataReceiptVerifier,
+    SnapshotBuilder,
+)
+from .repository import QuantRepository
+from .runtime import QuantRuntimeCoordinator
+
+
+_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+PHASES = (
+    "initialized",
+    "snapshot_persisted",
+    "research_persisted",
+    "portfolio_persisted",
+    "risk_passed",
+    "backtest_persisted",
+    "report_persisted",
+    "receipt_persisted",
+)
+
+
+class WorkflowInterrupted(RuntimeError):
+    """Intentional interruption used to prove checkpoint/restart behavior."""
+
+
+@dataclass(frozen=True, slots=True)
+class QuantResearchRequest:
+    workflow_id: str
+    core: CoreRefs
+    code_commit: str
+    universe: MarketUniverse
+    source: MarketDataSource
+    data_request: DataRequest
+    signal_lookback_sessions: int
+    portfolio_top_n: int
+    cash_weight: float
+    risk_budget: float
+    risk_limit: RiskLimit
+    backtest_start_date: str
+    backtest_end_date: str
+    out_of_sample_start: str
+    rebalance_every: int
+    transaction_cost_bps: float
+    slippage_bps: float
+    benchmark: str
+    seed: int = 2026
+    annualization: int = 252
+    runtime_request: RuntimeRequest | None = None
+
+    def __post_init__(self) -> None:
+        if not _COMMIT.fullmatch(self.code_commit):
+            raise QuantContractError("code_commit must be an exact lowercase Git SHA")
+        if self.universe.workspace_id != self.core.workspace_id:
+            raise QuantContractError("universe workspace does not match Core refs")
+        if self.universe.project_id != self.core.project_id:
+            raise QuantContractError("universe project does not match Core refs")
+        if self.source.workspace_id != self.core.workspace_id:
+            raise QuantContractError("data source workspace does not match Core refs")
+        if self.risk_limit.workspace_id != self.core.workspace_id:
+            raise QuantContractError("risk limit workspace does not match Core refs")
+        try:
+            cutoff = datetime.fromisoformat(self.data_request.cutoff.replace("Z", "+00:00"))
+            backtest_end = datetime.fromisoformat(
+                f"{self.backtest_end_date}T23:59:59+00:00"
+            )
+        except ValueError as exc:
+            raise QuantContractError("request cutoff/backtest dates are invalid") from exc
+        if cutoff.tzinfo is None:
+            raise QuantContractError("request cutoff requires timezone")
+        if cutoff.astimezone(timezone.utc) <= backtest_end:
+            raise QuantContractError("data cutoff must be after the backtest window")
+
+
+@dataclass(frozen=True, slots=True)
+class QuantResearchResult:
+    receipt: QuantReceipt
+    snapshot: MarketDataSnapshot
+    candidates: tuple[CandidateAsset, ...]
+    portfolio: PortfolioProposal
+    backtest: BacktestRun
+
+
+class QuantResearchService:
+    def __init__(
+        self,
+        *,
+        repository: QuantRepository,
+        evidence: MisEvidencePort,
+        runtime: QuantRuntimeCoordinator | None = None,
+        official_data_verifier: OfficialDataReceiptVerifier | None = None,
+    ) -> None:
+        self.repository = repository
+        self.evidence = evidence
+        self.runtime = runtime
+        self.official_data_verifier = official_data_verifier
+        self.snapshot_builder = SnapshotBuilder()
+        self.backtester = DeterministicBacktester()
+
+    def run(
+        self,
+        *,
+        request: QuantResearchRequest,
+        provider: MarketDataProvider,
+        interrupt_after_phase: str | None = None,
+    ) -> QuantResearchResult:
+        self.repository.migrate()
+        checkpoint = self.repository.load_checkpoint(request.workflow_id, request.core.workspace_id)
+        version = int(checkpoint["version"]) if checkpoint else 0
+        state = dict(checkpoint["state"]) if checkpoint else {}
+        prefix = f"quant_research:{request.core.run_id}:{request.workflow_id}"
+        if not checkpoint:
+            version = self._checkpoint(request, "initialized", state, version)
+            self._interrupt("initialized", interrupt_after_phase)
+
+        runtime_receipt_ids: tuple[str, ...] = tuple(state.get("runtime_receipt_ids", ()))
+        runtime_pass = bool(state.get("runtime_integration_pass", False))
+        if request.runtime_request is not None and not runtime_receipt_ids:
+            if self.runtime is None:
+                raise QuantContractError("runtime_request supplied without shared runtime coordinator")
+            runtime_receipt_ids = self.runtime.run_team(request.runtime_request)
+            runtime_pass = True
+            state.update(
+                runtime_receipt_ids=list(runtime_receipt_ids),
+                runtime_integration_pass=True,
+            )
+
+        snapshot = self._load_snapshot(state, request.core.workspace_id)
+        if snapshot is None:
+            placeholder_artifact = "art_quant_snapshot_pending"
+            snapshot, quality = self.snapshot_builder.build(
+                provider=provider,
+                request=request.data_request,
+                source=request.source,
+                universe=request.universe,
+                artifact_id=placeholder_artifact,
+                official_verifier=self.official_data_verifier,
+            )
+            snapshot_artifact_id = self.evidence.create_artifact(
+                run_id=request.core.run_id,
+                kind="quant_market_data_snapshot",
+                content_hash=snapshot.content_hash,
+                summary="Immutable point-in-time Quant market data snapshot; rows omitted from ledger summary.",
+                metadata={
+                    "snapshot_id": snapshot.snapshot_id,
+                    "row_count": snapshot.row_count,
+                    "cutoff": snapshot.cutoff,
+                    "source_mode": snapshot.source_mode,
+                    "quality_report_hash": snapshot.quality_report_hash,
+                    "official_receipt_id": request.source.official_receipt_id,
+                },
+                idempotency_key=f"{prefix}:snapshot_artifact",
+            )
+            snapshot = replace(snapshot, artifact_id=snapshot_artifact_id)
+            cutoff = DataCutoff(
+                cutoff_id=f"qco_{canonical_sha256((snapshot.snapshot_id, snapshot.cutoff))[:24]}",
+                workspace_id=request.core.workspace_id,
+                project_id=request.core.project_id,
+                snapshot_id=snapshot.snapshot_id,
+                effective_at=snapshot.cutoff,
+            )
+            self.repository.put_immutable(request.universe)
+            self.repository.put_immutable(request.source)
+            self.repository.put_immutable(snapshot)
+            self.repository.put_immutable(cutoff)
+            snapshot_eval_id = self.evidence.create_evaluation(
+                run_id=request.core.run_id,
+                evaluator="quant_research.data_quality/v1",
+                passed=quality.passed,
+                summary="Snapshot schema, duplicates, missing sessions, cutoff and corporate actions validated.",
+                artifact_ids=(snapshot_artifact_id,),
+                metadata={
+                    "quality_report_hash": snapshot.quality_report_hash,
+                    "row_count": quality.row_count,
+                    "duplicates": quality.duplicates,
+                    "future_availability_rows": quality.future_availability_rows,
+                },
+                idempotency_key=f"{prefix}:snapshot_quality",
+            )
+            state.update(
+                snapshot_id=snapshot.snapshot_id,
+                snapshot_artifact_id=snapshot_artifact_id,
+                snapshot_evaluation_id=snapshot_eval_id,
+                official_receipt_verified=(snapshot.source_mode == "official"),
+            )
+            version = self._checkpoint(request, "snapshot_persisted", state, version)
+            self._interrupt("snapshot_persisted", interrupt_after_phase)
+
+        signal = SignalDefinition(
+            signal_id=f"qsg_{canonical_sha256((request.workflow_id, 'momentum'))[:24]}",
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            name="point_in_time_momentum",
+            formula="adjusted_close[t-1] / adjusted_close[t-1-lookback] - 1",
+            lookback_sessions=request.signal_lookback_sessions,
+            direction="higher_is_better",
+            protocol_hash=canonical_sha256({
+                "formula": "point_in_time_momentum/v1",
+                "lookback": request.signal_lookback_sessions,
+                "snapshot_id": snapshot.snapshot_id,
+            }),
+        )
+        thesis = ResearchThesis(
+            thesis_id=f"qth_{canonical_sha256((request.workflow_id, snapshot.snapshot_id))[:24]}",
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            run_id=request.core.run_id,
+            title="Cross-sectional point-in-time momentum thesis",
+            hypothesis="Assets with stronger trailing adjusted returns may persist over the next rebalance window.",
+            snapshot_id=snapshot.snapshot_id,
+            cutoff=snapshot.cutoff,
+        )
+        candidates = rank_candidates(
+            snapshot=snapshot,
+            signal=signal,
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            evidence_artifact_id=snapshot.artifact_id,
+        )
+        if not state.get("research_persisted"):
+            self.repository.put_immutable(thesis)
+            self.repository.put_immutable(signal)
+            for candidate in candidates:
+                self.repository.put_immutable(candidate)
+            state["research_persisted"] = True
+            version = self._checkpoint(request, "research_persisted", state, version)
+            self._interrupt("research_persisted", interrupt_after_phase)
+
+        proposal = construct_portfolio(
+            proposal_id=f"qpp_{canonical_sha256((request.workflow_id, snapshot.snapshot_id, 'portfolio'))[:24]}",
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            run_id=request.core.run_id,
+            candidates=candidates,
+            snapshot=snapshot,
+            top_n=request.portfolio_top_n,
+            cash_weight=request.cash_weight,
+            risk_budget=request.risk_budget,
+        )
+        if not state.get("portfolio_persisted"):
+            for position in proposal.positions:
+                self.repository.put_immutable(position)
+            self.repository.put_immutable(request.risk_limit)
+            state["portfolio_persisted"] = True
+            version = self._checkpoint(request, "portfolio_persisted", state, version)
+            self._interrupt("portfolio_persisted", interrupt_after_phase)
+
+        assessment = assess_portfolio_risk(proposal, request.risk_limit)
+        risk_eval_id = self.evidence.create_evaluation(
+            run_id=request.core.run_id,
+            evaluator="quant_research.risk_officer/v1",
+            passed=assessment.passed,
+            summary="Pre-backtest concentration, sector, turnover, cash and stress policy evaluated.",
+            artifact_ids=(snapshot.artifact_id,),
+            metadata={
+                "policy_hash": assessment.policy_hash,
+                "violation_count": len(assessment.violations),
+                "stress_scenario_count": len(assessment.stress_losses),
+                "risk_officer_required": True,
+            },
+            idempotency_key=f"{prefix}:risk_officer",
+        )
+        risk_decision = materialize_risk_decision(
+            proposal=proposal,
+            assessment=assessment,
+            evaluation_id=risk_eval_id,
+            risk_officer_agent_id="quant_research.risk_officer",
+        )
+        if not risk_decision.passed:
+            raise QuantContractError("Risk Officer rejected portfolio: " + ", ".join(risk_decision.violations))
+        proposal = replace(proposal, risk_evaluation_id=risk_eval_id)
+        if not state.get("risk_passed"):
+            self.repository.put_immutable(proposal)
+            state.update(risk_passed=True, risk_evaluation_id=risk_eval_id)
+            version = self._checkpoint(request, "risk_passed", state, version)
+            self._interrupt("risk_passed", interrupt_after_phase)
+
+        protocol = BacktestProtocol(
+            protocol_id=f"qbp_{canonical_sha256((request.workflow_id, snapshot.snapshot_id, 'protocol'))[:24]}",
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            version="1.0.0",
+            snapshot_id=snapshot.snapshot_id,
+            cutoff=snapshot.cutoff,
+            start_date=request.backtest_start_date,
+            end_date=request.backtest_end_date,
+            lookback_sessions=request.signal_lookback_sessions,
+            rebalance_every=request.rebalance_every,
+            top_n=request.portfolio_top_n,
+            benchmark=request.benchmark,
+            transaction_cost_bps=request.transaction_cost_bps,
+            slippage_bps=request.slippage_bps,
+            annualization=request.annualization,
+            seed=request.seed,
+            out_of_sample_start=request.out_of_sample_start,
+        )
+        computation = self.backtester.compute(snapshot=snapshot, protocol=protocol)
+        backtest_artifact_id = self.evidence.create_artifact(
+            run_id=request.core.run_id,
+            kind="quant_backtest",
+            content_hash=computation.deterministic_hash,
+            summary="Deterministic backtest curves, trades and metrics; numeric body stored in governed artifact.",
+            metadata={
+                "snapshot_hash": snapshot.content_hash,
+                "cutoff": snapshot.cutoff,
+                "protocol_hash": protocol.protocol_hash,
+                "cost_bps": request.transaction_cost_bps,
+                "slippage_bps": request.slippage_bps,
+                "source_mode": snapshot.source_mode,
+            },
+            idempotency_key=f"{prefix}:backtest_artifact",
+        )
+        backtest = self.backtester.materialize(
+            computation=computation,
+            protocol=protocol,
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            run_id=request.core.run_id,
+            code_commit=request.code_commit,
+            source_mode=snapshot.source_mode,
+            risk_evaluation_id=risk_eval_id,
+            artifact_id=backtest_artifact_id,
+        )
+        realized_violations = check_risk_limits(
+            backtest, request.risk_limit.max_drawdown, request.risk_limit.max_volatility
+        )
+        backtest_eval_id = self.evidence.create_evaluation(
+            run_id=request.core.run_id,
+            evaluator="quant_research.backtest_reviewer/v1",
+            passed=not realized_violations,
+            summary="Determinism, cost, out-of-sample and realized risk checks evaluated.",
+            artifact_ids=(backtest_artifact_id,),
+            metadata={
+                "deterministic_hash": computation.deterministic_hash,
+                "oos_observation_count": len(computation.out_of_sample_returns),
+                "realized_violation_count": len(realized_violations),
+                "future_leakage_guard": True,
+                "survivorship_policy": protocol.survivorship_policy,
+            },
+            idempotency_key=f"{prefix}:backtest_review",
+        )
+        if realized_violations:
+            raise QuantContractError("realized risk limits failed: " + ", ".join(realized_violations))
+        if not state.get("backtest_persisted"):
+            self.repository.put_immutable(protocol)
+            for trade in backtest.trades:
+                self.repository.put_immutable(trade)
+            for metric in backtest.metrics:
+                self.repository.put_immutable(metric)
+            self.repository.put_immutable(backtest)
+            state.update(
+                backtest_persisted=True,
+                backtest_run_id=backtest.backtest_run_id,
+                backtest_artifact_id=backtest_artifact_id,
+                backtest_evaluation_id=backtest_eval_id,
+            )
+            version = self._checkpoint(request, "backtest_persisted", state, version)
+            self._interrupt("backtest_persisted", interrupt_after_phase)
+
+        limitations = [
+            "Historical research does not predict future performance.",
+            "The strategy is research-only and cannot execute broker orders.",
+        ]
+        if snapshot.source_mode != "official":
+            limitations.append(
+                "Official competition/target data was unavailable; this receipt is reference-path evidence only."
+            )
+        if not runtime_pass:
+            limitations.append(
+                "Shared openJiuwen team execution was not run; deterministic domain-engine evidence only."
+            )
+        claims, report, claim_eval_ids = build_claims_and_report(
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            run_id=request.core.run_id,
+            backtest=backtest,
+            snapshot_hash=snapshot.content_hash,
+            evidence=self.evidence,
+            limitations=limitations,
+            idempotency_prefix=prefix,
+        )
+        validate_report_consistency(report, claims, backtest)
+        if not state.get("report_persisted"):
+            for claim in claims:
+                self.repository.put_immutable(claim)
+            self.repository.put_immutable(report)
+            state.update(report_persisted=True, report_id=report.report_id)
+            version = self._checkpoint(request, "report_persisted", state, version)
+            self._interrupt("report_persisted", interrupt_after_phase)
+
+        audit_id = self.evidence.create_audit(
+            run_id=request.core.run_id,
+            event_type="quant_research.workflow.completed",
+            summary="Quant research workflow completed its available domain path with external gates stated explicitly.",
+            refs=(snapshot.artifact_id, backtest_artifact_id, report.report_artifact_id),
+            metadata={
+                "snapshot_hash": snapshot.content_hash,
+                "protocol_hash": protocol.protocol_hash,
+                "source_mode": snapshot.source_mode,
+                "official_data_integration_pass": (
+                    snapshot.source_mode == "official"
+                    and bool(request.source.official_receipt_id)
+                ),
+                "runtime_integration_pass": runtime_pass,
+                "live_trading": False,
+                "raw_prompt_response_omitted": True,
+            },
+            idempotency_key=f"{prefix}:completion_audit",
+        )
+        artifact_ids = (snapshot.artifact_id, backtest_artifact_id, report.report_artifact_id)
+        evaluation_ids = (
+            str(state["snapshot_evaluation_id"]),
+            risk_eval_id,
+            backtest_eval_id,
+            *claim_eval_ids,
+        )
+        if snapshot.source_mode == "official" and state.get(
+            "official_receipt_verified"
+        ) is not True:
+            raise QuantContractError(
+                "official snapshot checkpoint lacks trusted receipt verification"
+            )
+        official_pass = (
+            snapshot.source_mode == "official"
+            and bool(request.source.official_receipt_id)
+            and state.get("official_receipt_verified") is True
+        )
+        receipt_payload = {
+            "schema_version": "quant-receipt/v1",
+            "workspace_id": request.core.workspace_id,
+            "project_id": request.core.project_id,
+            "task_id": request.core.task_id,
+            "plan_id": request.core.plan_id,
+            "run_id": request.core.run_id,
+            "snapshot_hash": snapshot.content_hash,
+            "cutoff": snapshot.cutoff,
+            "code_commit": request.code_commit,
+            "protocol_hash": protocol.protocol_hash,
+            "cost_assumptions": {
+                "transaction_cost_bps": request.transaction_cost_bps,
+                "slippage_bps": request.slippage_bps,
+            },
+            "portfolio_id": proposal.proposal_id,
+            "risk_evaluation_id": risk_eval_id,
+            "backtest_run_id": backtest.backtest_run_id,
+            "report_id": report.report_id,
+            "artifact_ids": artifact_ids,
+            "evaluation_ids": evaluation_ids,
+            "audit_ids": (audit_id,),
+            "source_mode": snapshot.source_mode,
+            "provider_integration_receipt_id": request.source.official_receipt_id,
+            "runtime_receipt_ids": runtime_receipt_ids,
+            "official_data_integration_pass": official_pass,
+            "real_backtest_pass": official_pass,
+            "runtime_integration_pass": runtime_pass,
+            "live_trading": False,
+        }
+        receipt_hash = canonical_sha256(receipt_payload)
+        receipt = QuantReceipt(
+            receipt_id=f"qrc_{receipt_hash[:24]}",
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            task_id=request.core.task_id,
+            plan_id=request.core.plan_id,
+            run_id=request.core.run_id,
+            snapshot_id=snapshot.snapshot_id,
+            snapshot_hash=snapshot.content_hash,
+            cutoff=snapshot.cutoff,
+            code_commit=request.code_commit,
+            protocol_hash=protocol.protocol_hash,
+            cost_assumptions=receipt_payload["cost_assumptions"],
+            portfolio_id=proposal.proposal_id,
+            risk_evaluation_id=risk_eval_id,
+            backtest_run_id=backtest.backtest_run_id,
+            report_id=report.report_id,
+            artifact_ids=artifact_ids,
+            evaluation_ids=evaluation_ids,
+            audit_ids=(audit_id,),
+            source_mode=snapshot.source_mode,
+            provider_integration_receipt_id=request.source.official_receipt_id,
+            runtime_receipt_ids=runtime_receipt_ids,
+            official_data_integration_pass=official_pass,
+            real_backtest_pass=official_pass,
+            runtime_integration_pass=runtime_pass,
+            live_trading=False,
+            receipt_hash=receipt_hash,
+            created_at=snapshot.created_at,
+        )
+        if not state.get("receipt_persisted"):
+            self.repository.put_immutable(receipt)
+            state.update(receipt_persisted=True, receipt_id=receipt.receipt_id)
+            self._checkpoint(request, "receipt_persisted", state, version)
+            self._interrupt("receipt_persisted", interrupt_after_phase)
+        return QuantResearchResult(
+            receipt=receipt,
+            snapshot=snapshot,
+            candidates=candidates,
+            portfolio=proposal,
+            backtest=backtest,
+        )
+
+    def _checkpoint(
+        self,
+        request: QuantResearchRequest,
+        phase: str,
+        state: Mapping[str, Any],
+        expected_version: int,
+    ) -> int:
+        if phase not in PHASES:
+            raise QuantContractError("unknown workflow phase")
+        return self.repository.save_checkpoint(
+            workflow_id=request.workflow_id,
+            workspace_id=request.core.workspace_id,
+            project_id=request.core.project_id,
+            run_id=request.core.run_id,
+            phase=phase,
+            state=state,
+            expected_version=expected_version,
+        )
+
+    @staticmethod
+    def _interrupt(phase: str, requested: str | None) -> None:
+        if requested == phase:
+            raise WorkflowInterrupted(f"workflow interrupted after {phase}")
+
+    def _load_snapshot(self, state: Mapping[str, Any], workspace_id: str) -> MarketDataSnapshot | None:
+        snapshot_id = state.get("snapshot_id")
+        if not isinstance(snapshot_id, str):
+            return None
+        payload = self.repository.get("MarketDataSnapshot", snapshot_id, workspace_id)
+        if payload is None:
+            raise QuantContractError("checkpoint references a missing snapshot")
+        bars = tuple(MarketBar(**bar) for bar in payload["bars"])
+        return MarketDataSnapshot(
+            snapshot_id=payload["snapshot_id"],
+            workspace_id=payload["workspace_id"],
+            source_id=payload["source_id"],
+            universe_id=payload["universe_id"],
+            cutoff=payload["cutoff"],
+            source_mode=payload["source_mode"],
+            source_version=payload["source_version"],
+            request_hash=payload["request_hash"],
+            content_hash=payload["content_hash"],
+            row_count=payload["row_count"],
+            bars=bars,
+            lineage=tuple(payload["lineage"]),
+            quality_report_hash=payload["quality_report_hash"],
+            artifact_id=payload["artifact_id"],
+            created_at=payload["created_at"],
+        )

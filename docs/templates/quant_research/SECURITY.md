@@ -1,0 +1,23 @@
+# Quant Research security model
+
+- Workspace/project/run IDs are validated and every repository read is
+  workspace-scoped.
+- Domain records are immutable and hash-bound; checkpoint state is hash-verified
+  and optimistically versioned.
+- Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
+  credentials are denied. Secrets are opaque external references only.
+- Import row counts are bounded. CSV schema, numeric finiteness, duplicates,
+  missing rows, cutoff, membership and corporate-action reconciliation are
+  validated before persistence.
+- The content-addressed cache rejects unsafe keys, symlinks and hash mismatch.
+- External import is high risk and requires Core Approval. Broker order
+  execution is critical/default deny and the entrypoint always raises.
+- Memory remains candidate-only. Raw prompts, responses, transcripts, customer
+  data and credentials are omitted from domain/evidence records.
+- Report claims require 100% Artifact binding. Receipt hashes cover snapshot,
+  cutoff, exact code commit, protocol, costs and Core evidence IDs.
+
+Security tests cover path ownership, secret patterns, production stubs,
+workspace isolation, provider validation, cache traversal/integrity, broker
+denial and checkpoint tampering. Shared auth/CSRF/session, SBOM and dependency
+scanning remain C0 release gates.
