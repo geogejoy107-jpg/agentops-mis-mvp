@@ -1,6 +1,6 @@
 # Quant Research Template 1.0.0 Candidate
 
-Implemented internally: versioned manifest/profile; 17 Quant domain models;
+Implemented internally: versioned manifest/profile; 18 Quant domain models;
 truthful provider abstraction; immutable snapshot/cutoff/lineage/cache; data
 quality; research/signal/ranking; portfolio and risk policy; deterministic
 cost/slippage backtest; point-in-time/no-lookahead/OOS guards; trades/metrics;
@@ -27,6 +27,14 @@ hash-bound, fsync-persisted recovery journal outside the overwritten database;
 fault injection after database overwrite proves that a restarted adapter
 restores both the domain database and its migration ledger without consuming a
 second approval.
+
+The proposal approval chain now hashes the complete execution semantics,
+including scope, snapshot, positions, cash, turnover, risk budget, policy and
+every decision-date allocation. A Core proposal Artifact and risk Evaluation,
+durable RiskDecision, checkpoint, protocol, computation, backtest Artifact,
+report, audit and QuantReceipt all carry the same proposal hash. Restart reads
+the approved proposal and decision from durable storage and revalidates Core
+evidence; approval-after-substitution and same-ID body rewrites fail closed.
 
 This is not a production-complete line release. External gates remain:
 

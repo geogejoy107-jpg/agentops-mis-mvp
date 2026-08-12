@@ -5,6 +5,10 @@
 - Domain records are immutable and hash-bound, every read rehashes stored JSON,
   reconstructed snapshots rehash their complete market-data body, and checkpoint
   state is hash-verified and optimistically versioned.
+- Risk approval binds the complete canonical proposal body, not just a proposal
+  or Evaluation ID. The same proposal hash is required by RiskDecision,
+  protocol, backtest, report, audit and final receipt; restart performs durable
+  record plus Core Artifact/Evaluation readback before any execution.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
   credentials are denied. Secrets are opaque external references only.
 - Import row counts are bounded. CSV schema, numeric finiteness, duplicates,

@@ -54,7 +54,7 @@ class SDKIntegrationTests(unittest.TestCase):
         self.assertIsInstance(sdk, TemplateSDKPort)
         result = mount_quant_template(sdk, manifest)
         snapshot = result["sdk_snapshot"]
-        self.assertEqual(len(snapshot["domain_objects"]), 17)
+        self.assertEqual(len(snapshot["domain_objects"]), 18)
         for field in StrictManifestSDK.FIELDS.values():
             self.assertEqual(snapshot[field], sorted(item["id"] for item in manifest[field]))
         self.assertEqual(snapshot["memory"], ["quant_research.memory_policy.default"])

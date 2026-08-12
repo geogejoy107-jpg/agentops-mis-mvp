@@ -302,6 +302,7 @@ class PortfolioProposal:
     project_id: str
     run_id: str
     snapshot_id: str
+    snapshot_hash: str
     cutoff: str
     positions: tuple[Position, ...]
     cash_weight: float
@@ -312,6 +313,18 @@ class PortfolioProposal:
     risk_evaluation_id: str | None = None
 
     def __post_init__(self) -> None:
+        for name in (
+            "proposal_id", "workspace_id", "project_id", "run_id", "snapshot_id",
+        ):
+            require_id(getattr(self, name), name)
+        if any(
+            position.workspace_id != self.workspace_id
+            or position.project_id != self.project_id
+            for position in self.positions
+        ):
+            raise QuantContractError("proposal positions must share proposal scope")
+        if len({position.position_id for position in self.positions}) != len(self.positions):
+            raise QuantContractError("proposal position ids must be unique")
         total = self.cash_weight + sum(item.target_weight for item in self.positions)
         if abs(total - 1.0) > 1e-9:
             raise QuantContractError("position and cash weights must sum to one")
@@ -333,6 +346,35 @@ class PortfolioProposal:
             if abs(sum(weights.values()) + self.cash_weight - 1.0) > 1e-9:
                 raise QuantContractError("decision weights and cash must sum to one")
         require_sha256(self.policy_hash, "policy_hash")
+        require_sha256(self.snapshot_hash, "snapshot_hash")
+
+    @property
+    def execution_payload(self) -> Mapping[str, Any]:
+        """Canonical pre-approval body covering every execution-relevant input."""
+
+        return {
+            "schema_version": "quant-portfolio-proposal/v1",
+            "proposal_id": self.proposal_id,
+            "workspace_id": self.workspace_id,
+            "project_id": self.project_id,
+            "run_id": self.run_id,
+            "snapshot_id": self.snapshot_id,
+            "snapshot_hash": self.snapshot_hash,
+            "cutoff": self.cutoff,
+            "positions": self.positions,
+            "cash_weight": self.cash_weight,
+            "expected_turnover": self.expected_turnover,
+            "risk_budget": self.risk_budget,
+            "policy_hash": self.policy_hash,
+            "decision_weights": {
+                decision_date: dict(weights)
+                for decision_date, weights in self.decision_weights.items()
+            },
+        }
+
+    @property
+    def proposal_hash(self) -> str:
+        return canonical_sha256(self.execution_payload)
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,6 +394,11 @@ class RiskLimit:
 @dataclass(frozen=True, slots=True)
 class RiskDecision:
     decision_id: str
+    workspace_id: str
+    project_id: str
+    run_id: str
+    proposal_id: str
+    proposal_hash: str
     passed: bool
     violations: tuple[str, ...]
     stress_losses: Mapping[str, float]
@@ -362,8 +409,15 @@ class RiskDecision:
     policy_hash: str
 
     def __post_init__(self) -> None:
+        for name in (
+            "decision_id", "workspace_id", "project_id", "run_id",
+            "proposal_id", "evaluation_id", "risk_officer_agent_id",
+        ):
+            require_id(getattr(self, name), name)
+        require_sha256(self.proposal_hash, "proposal_hash")
         require_id(self.runtime_receipt_id, "runtime_receipt_id")
         require_sha256(self.runtime_output_hash, "runtime_output_hash")
+        require_sha256(self.policy_hash, "policy_hash")
 
 
 @dataclass(frozen=True, slots=True)
@@ -374,6 +428,10 @@ class BacktestProtocol:
     version: str
     snapshot_id: str
     cutoff: str
+    proposal_id: str
+    proposal_hash: str
+    risk_decision_id: str
+    risk_evaluation_id: str
     start_date: str
     end_date: str
     lookback_sessions: int
@@ -390,6 +448,11 @@ class BacktestProtocol:
     lookahead_policy: str = "available_at_lte_decision_time"
 
     def __post_init__(self) -> None:
+        for name in (
+            "protocol_id", "workspace_id", "project_id", "snapshot_id",
+            "proposal_id", "risk_decision_id", "risk_evaluation_id",
+        ):
+            require_id(getattr(self, name), name)
         if self.rebalance_every < 1 or self.top_n < 1 or self.annualization < 1:
             raise QuantContractError("backtest cadence, top_n and annualization must be positive")
         if self.lookback_sessions < 2:
@@ -402,6 +465,7 @@ class BacktestProtocol:
             raise QuantContractError("v1 supports only the explicit equal_weight benchmark")
         for output_hash in self.runtime_output_hashes:
             require_sha256(output_hash, "runtime_output_hash")
+        require_sha256(self.proposal_hash, "proposal_hash")
 
     @property
     def protocol_hash(self) -> str:
@@ -449,6 +513,9 @@ class BacktestRun:
     cutoff: str
     code_commit: str
     protocol_hash: str
+    proposal_id: str
+    proposal_hash: str
+    risk_decision_id: str
     status: str
     source_mode: str
     risk_evaluation_id: str
@@ -457,6 +524,15 @@ class BacktestRun:
     trades: tuple[TradeRecord, ...]
     metrics: tuple[PerformanceMetric, ...]
     receipt_hash: str
+
+    def __post_init__(self) -> None:
+        for name in (
+            "backtest_run_id", "workspace_id", "project_id", "run_id",
+            "snapshot_id", "proposal_id", "risk_decision_id", "risk_evaluation_id",
+        ):
+            require_id(getattr(self, name), name)
+        for name in ("protocol_hash", "proposal_hash", "receipt_hash"):
+            require_sha256(getattr(self, name), name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -472,8 +548,14 @@ class InvestmentClaim:
     evaluation_id: str
     snapshot_hash: str
     protocol_hash: str
+    proposal_hash: str
     limitations: tuple[str, ...]
     status: str = "evidence_bound"
+
+    def __post_init__(self) -> None:
+        require_sha256(self.snapshot_hash, "snapshot_hash")
+        require_sha256(self.protocol_hash, "protocol_hash")
+        require_sha256(self.proposal_hash, "proposal_hash")
 
 
 @dataclass(frozen=True, slots=True)
@@ -486,11 +568,13 @@ class QuantReport:
     claim_ids: tuple[str, ...]
     metric_artifact_bindings: Mapping[str, str]
     report_artifact_id: str
+    proposal_hash: str
     evidence_coverage: float
     disclaimer: str
     limitations: tuple[str, ...]
 
     def __post_init__(self) -> None:
+        require_sha256(self.proposal_hash, "proposal_hash")
         if self.evidence_coverage != 1.0:
             raise QuantContractError("report evidence coverage must equal 1.0")
         if not self.disclaimer:
@@ -516,6 +600,8 @@ class QuantReceipt:
     protocol_hash: str
     cost_assumptions: Mapping[str, float]
     portfolio_id: str
+    proposal_hash: str
+    risk_decision_id: str
     risk_evaluation_id: str
     backtest_run_id: str
     report_id: str
@@ -545,7 +631,7 @@ class QuantReceipt:
             "task_id", "plan_id", "run_id", "prepared_action_id", "approval_id",
         ):
             require_id(getattr(self, name), name)
-        for name in ("snapshot_hash", "protocol_hash", "receipt_hash"):
+        for name in ("snapshot_hash", "protocol_hash", "proposal_hash", "receipt_hash"):
             require_sha256(getattr(self, name), name)
         if len(self.runtime_receipt_ids) != 9 or len(self.runtime_output_hashes) != 9:
             raise QuantContractError("Quant receipt requires all nine runtime role receipts and outputs")
@@ -582,6 +668,7 @@ DOMAIN_OBJECT_TYPES = (
     PortfolioProposal,
     Position,
     RiskLimit,
+    RiskDecision,
     BacktestProtocol,
     BacktestRun,
     TradeRecord,

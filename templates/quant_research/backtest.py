@@ -16,6 +16,7 @@ from .models import (
     MarketBar,
     MarketDataSnapshot,
     PortfolioProposal,
+    RiskDecision,
     RiskLimit,
     PerformanceMetric,
     QuantContractError,
@@ -45,6 +46,10 @@ class BacktestComputation:
     metrics: Mapping[str, float]
     daily_returns: tuple[float, ...]
     out_of_sample_returns: tuple[float, ...]
+    proposal_id: str
+    proposal_hash: str
+    risk_decision_id: str
+    risk_evaluation_id: str
     deterministic_hash: str
 
 
@@ -73,16 +78,26 @@ class DeterministicBacktester:
         protocol: BacktestProtocol,
         approved_proposal: PortfolioProposal,
         risk_limit: RiskLimit,
-        risk_evaluation_id: str,
+        risk_decision: RiskDecision,
     ) -> BacktestComputation:
         if snapshot.snapshot_id != protocol.snapshot_id or snapshot.cutoff != protocol.cutoff:
             raise QuantContractError("protocol is not bound to the supplied snapshot and cutoff")
+        proposal_hash = approved_proposal.proposal_hash
         if (
             approved_proposal.snapshot_id != snapshot.snapshot_id
+            or approved_proposal.snapshot_hash != snapshot.content_hash
             or approved_proposal.cutoff != snapshot.cutoff
-            or approved_proposal.risk_evaluation_id != risk_evaluation_id
+            or approved_proposal.risk_evaluation_id != risk_decision.evaluation_id
+            or approved_proposal.proposal_id != risk_decision.proposal_id
+            or proposal_hash != risk_decision.proposal_hash
+            or protocol.proposal_id != approved_proposal.proposal_id
+            or protocol.proposal_hash != proposal_hash
+            or protocol.risk_decision_id != risk_decision.decision_id
+            or protocol.risk_evaluation_id != risk_decision.evaluation_id
         ):
             raise QuantContractError("backtest requires the exact Risk Officer-approved proposal")
+        if not risk_decision.passed or risk_decision.violations:
+            raise QuantContractError("backtest requires a passing Risk Officer decision")
         if len(approved_proposal.positions) > protocol.top_n:
             raise QuantContractError("approved proposal exceeds protocol top_n")
         if (
@@ -90,6 +105,9 @@ class DeterministicBacktester:
             or approved_proposal.project_id != protocol.project_id
             or risk_limit.workspace_id != protocol.workspace_id
             or risk_limit.project_id != protocol.project_id
+            or risk_decision.workspace_id != protocol.workspace_id
+            or risk_decision.project_id != protocol.project_id
+            or risk_decision.run_id != approved_proposal.run_id
         ):
             raise QuantContractError("proposal and risk policy must share protocol scope")
         if not approved_proposal.decision_weights:
@@ -272,6 +290,10 @@ class DeterministicBacktester:
             "schema_version": "quant-backtest-computation/v1",
             "snapshot_hash": snapshot.content_hash,
             "protocol_hash": protocol.protocol_hash,
+            "proposal_id": approved_proposal.proposal_id,
+            "proposal_hash": proposal_hash,
+            "risk_decision_id": risk_decision.decision_id,
+            "risk_evaluation_id": risk_decision.evaluation_id,
             "equity_curve": equity_curve,
             "benchmark_curve": benchmark_curve,
             "trades": trades,
@@ -284,6 +306,10 @@ class DeterministicBacktester:
             metrics=metrics,
             daily_returns=tuple(daily_returns),
             out_of_sample_returns=tuple(oos_returns),
+            proposal_id=approved_proposal.proposal_id,
+            proposal_hash=proposal_hash,
+            risk_decision_id=risk_decision.decision_id,
+            risk_evaluation_id=risk_decision.evaluation_id,
             deterministic_hash=canonical_sha256(payload),
         )
 
@@ -297,7 +323,7 @@ class DeterministicBacktester:
         run_id: str,
         code_commit: str,
         source_mode: str,
-        risk_evaluation_id: str,
+        risk_decision: RiskDecision,
         artifact_id: str,
     ) -> BacktestRun:
         backtest_run_id = f"qbt_{canonical_sha256((run_id, protocol.protocol_hash, computation.deterministic_hash))[:24]}"
@@ -338,6 +364,10 @@ class DeterministicBacktester:
             "backtest_run_id": backtest_run_id,
             "snapshot_id": protocol.snapshot_id,
             "protocol_hash": protocol.protocol_hash,
+            "proposal_id": protocol.proposal_id,
+            "proposal_hash": computation.proposal_hash,
+            "risk_decision_id": risk_decision.decision_id,
+            "risk_evaluation_id": risk_decision.evaluation_id,
             "computation_hash": computation.deterministic_hash,
             "artifact_id": artifact_id,
         })
@@ -350,9 +380,12 @@ class DeterministicBacktester:
             cutoff=protocol.cutoff,
             code_commit=code_commit,
             protocol_hash=protocol.protocol_hash,
+            proposal_id=protocol.proposal_id,
+            proposal_hash=computation.proposal_hash,
+            risk_decision_id=risk_decision.decision_id,
             status="completed",
             source_mode=source_mode,
-            risk_evaluation_id=risk_evaluation_id,
+            risk_evaluation_id=risk_decision.evaluation_id,
             equity_curve=computation.equity_curve,
             benchmark_curve=computation.benchmark_curve,
             trades=trades,

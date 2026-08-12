@@ -20,6 +20,7 @@ from .models import (
     QuantReport,
     ResearchThesis,
     RiskLimit,
+    RiskDecision,
     SignalDefinition,
     TradeRecord,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "QuantResearchService",
     "ResearchThesis",
     "RiskLimit",
+    "RiskDecision",
     "SignalDefinition",
     "TradeRecord",
     "mount_quant_template",

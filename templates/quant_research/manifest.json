@@ -26,6 +26,7 @@
     {"id": "quant_research.domain.portfolio_proposal", "name": "PortfolioProposal", "authority": "template_domain"},
     {"id": "quant_research.domain.position", "name": "Position", "authority": "template_domain"},
     {"id": "quant_research.domain.risk_limit", "name": "RiskLimit", "authority": "template_domain"},
+    {"id": "quant_research.domain.risk_decision", "name": "RiskDecision", "authority": "template_domain"},
     {"id": "quant_research.domain.backtest_protocol", "name": "BacktestProtocol", "authority": "template_domain"},
     {"id": "quant_research.domain.backtest_run", "name": "BacktestRun", "authority": "template_domain"},
     {"id": "quant_research.domain.trade_record", "name": "TradeRecord", "authority": "template_domain"},
@@ -99,5 +100,5 @@
   "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
   "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
   "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "80de32fac05377e89e0d20271af3df8a29fa3c02", "built_at": "2026-08-12T00:00:00Z"},
-  "integrity": {"algorithm": "sha256", "content_sha256": "3261be65db93c2bddf1d4beb1cd1d34c23de522a5b4b04c6af2041b8ab553b5e", "signature": {"status": "unsigned_candidate"}}
+  "integrity": {"algorithm": "sha256", "content_sha256": "678aefc1446287baa1d1d45ab9f7030498b5c5fb60cd289470b8db4f28fd903c", "signature": {"status": "unsigned_candidate"}}
 }

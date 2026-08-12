@@ -76,3 +76,9 @@ journal so receipt, restore, and the post-backup operation ledger survive a
 process exit after database overwrite; Core issues and is authoritative for
 LifecycleReceipt. Memory is
 candidate-only with source refs and explicit stale/superseded transitions.
+Risk approval is content-addressed rather than ID-only. `PortfolioProposal`
+defines a canonical execution payload and `proposal_hash`; `RiskDecision`
+binds that hash, proposal ID, workspace/project/run scope, Evaluation, runtime
+receipt and runtime output. Restart must read both records from durable storage,
+verify the Core proposal Artifact and risk Evaluation, and match governed
+recomputation before backtest execution.

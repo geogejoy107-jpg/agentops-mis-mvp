@@ -115,6 +115,7 @@ def construct_portfolio(
         project_id=project_id,
         run_id=run_id,
         snapshot_id=snapshot.snapshot_id,
+        snapshot_hash=snapshot.content_hash,
         cutoff=snapshot.cutoff,
         positions=positions,
         cash_weight=cash_weight,
@@ -270,7 +271,12 @@ def materialize_risk_decision(
     runtime_output_hash: str,
 ) -> RiskDecision:
     return RiskDecision(
-        decision_id=f"qrd_{canonical_sha256((proposal.proposal_id, assessment.policy_hash))[:24]}",
+        decision_id=f"qrd_{canonical_sha256((proposal.proposal_id, proposal.proposal_hash, assessment.policy_hash))[:24]}",
+        workspace_id=proposal.workspace_id,
+        project_id=proposal.project_id,
+        run_id=proposal.run_id,
+        proposal_id=proposal.proposal_id,
+        proposal_hash=proposal.proposal_hash,
         passed=assessment.passed,
         violations=assessment.violations,
         stress_losses=assessment.stress_losses,

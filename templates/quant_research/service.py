@@ -24,10 +24,12 @@ from .models import (
     MarketDataSource,
     MarketUniverse,
     PortfolioProposal,
+    Position,
     QuantContractError,
     QuantReceipt,
     ResearchThesis,
     RiskLimit,
+    RiskDecision,
     SignalDefinition,
     canonical_sha256,
     utc_now,
@@ -623,7 +625,7 @@ class QuantResearchService:
         proposal_candidates = tuple(
             item for item in candidates if item.symbol in latest_weights
         )
-        proposal = construct_portfolio(
+        computed_proposal = construct_portfolio(
             proposal_id=f"qpp_{canonical_sha256((request.workflow_id, snapshot.snapshot_id, 'portfolio'))[:24]}",
             workspace_id=request.core.workspace_id,
             project_id=request.core.project_id,
@@ -637,52 +639,104 @@ class QuantResearchService:
             decision_weights=decision_weights,
         )
         if not state.get("portfolio_persisted"):
-            for position in proposal.positions:
+            for position in computed_proposal.positions:
                 self.repository.put_immutable(position)
             self.repository.put_immutable(request.risk_limit)
             state["portfolio_persisted"] = True
             version = self._checkpoint(request, "portfolio_persisted", state, version)
             self._interrupt("portfolio_persisted", interrupt_after_phase)
 
-        assessment = assess_portfolio_risk(
-            proposal, request.risk_limit, snapshot=snapshot
-        )
         risk_runtime_output = runtime_structured_outputs["risk_officer"]
         if (
             risk_runtime_output.get("decision") != "approve"
             or tuple(risk_runtime_output.get("violations", ()))
         ):
             raise QuantContractError("Risk Officer rejected the governed portfolio")
-        risk_eval_id = self._create_evaluation(
-            run_id=request.core.run_id,
-            evaluator="quant_research.risk_officer/v1",
-            passed=assessment.passed,
-            summary="Pre-backtest concentration, sector, turnover, cash and stress policy evaluated.",
-            artifact_ids=(snapshot.artifact_id,),
-            metadata={
-                "policy_hash": assessment.policy_hash,
-                "violation_count": len(assessment.violations),
-                "stress_scenario_count": len(assessment.stress_losses),
-                "risk_officer_required": True,
-            },
-            idempotency_key=f"{prefix}:risk_officer",
-        )
-        risk_decision = materialize_risk_decision(
-            proposal=proposal,
-            assessment=assessment,
-            evaluation_id=risk_eval_id,
-            risk_officer_agent_id="quant_research.risk_officer",
-            runtime_receipt_id=runtime_receipt_ids[AGENT_ROLES.index("risk_officer")],
-            runtime_output_hash=runtime_output_hashes[AGENT_ROLES.index("risk_officer")],
-        )
-        if not risk_decision.passed:
-            raise QuantContractError("Risk Officer rejected portfolio: " + ", ".join(risk_decision.violations))
-        proposal = replace(proposal, risk_evaluation_id=risk_eval_id)
-        if not state.get("risk_passed"):
+        risk_receipt_id = runtime_receipt_ids[AGENT_ROLES.index("risk_officer")]
+        risk_output_hash = runtime_output_hashes[AGENT_ROLES.index("risk_officer")]
+        if state.get("risk_passed"):
+            proposal, risk_decision = self._load_approved_portfolio(
+                state=state,
+                workspace_id=request.core.workspace_id,
+                project_id=request.core.project_id,
+                run_id=request.core.run_id,
+                snapshot=snapshot,
+                risk_limit=request.risk_limit,
+                snapshot_artifact_id=snapshot.artifact_id,
+                risk_runtime_receipt_id=risk_receipt_id,
+                risk_runtime_output_hash=risk_output_hash,
+            )
+            if (
+                proposal.proposal_id != computed_proposal.proposal_id
+                or proposal.proposal_hash != computed_proposal.proposal_hash
+            ):
+                raise QuantContractError(
+                    "durable Risk Officer-approved proposal differs from governed recomputation"
+                )
+        else:
+            proposal = computed_proposal
+            assessment = assess_portfolio_risk(
+                proposal, request.risk_limit, snapshot=snapshot
+            )
+            proposal_artifact_id = self._create_artifact(
+                run_id=request.core.run_id,
+                kind="quant_portfolio_proposal",
+                content_hash=proposal.proposal_hash,
+                content=proposal.execution_payload,
+                summary="Exact pre-approval portfolio proposal and decision schedule.",
+                metadata={
+                    "proposal_id": proposal.proposal_id,
+                    "proposal_hash": proposal.proposal_hash,
+                    "snapshot_id": proposal.snapshot_id,
+                    "workspace_id": proposal.workspace_id,
+                    "project_id": proposal.project_id,
+                    "run_id": proposal.run_id,
+                },
+                idempotency_key=f"{prefix}:portfolio_proposal_artifact",
+            )
+            risk_eval_id = self._create_evaluation(
+                run_id=request.core.run_id,
+                evaluator="quant_research.risk_officer/v1",
+                passed=assessment.passed,
+                summary="Pre-backtest concentration, sector, turnover, cash and stress policy evaluated.",
+                artifact_ids=(snapshot.artifact_id, proposal_artifact_id),
+                metadata={
+                    "proposal_id": proposal.proposal_id,
+                    "proposal_hash": proposal.proposal_hash,
+                    "workspace_id": proposal.workspace_id,
+                    "project_id": proposal.project_id,
+                    "policy_hash": assessment.policy_hash,
+                    "violation_count": len(assessment.violations),
+                    "stress_scenario_count": len(assessment.stress_losses),
+                    "risk_officer_required": True,
+                },
+                idempotency_key=f"{prefix}:risk_officer",
+            )
+            risk_decision = materialize_risk_decision(
+                proposal=proposal,
+                assessment=assessment,
+                evaluation_id=risk_eval_id,
+                risk_officer_agent_id="quant_research.risk_officer",
+                runtime_receipt_id=risk_receipt_id,
+                runtime_output_hash=risk_output_hash,
+            )
+            if not risk_decision.passed:
+                raise QuantContractError("Risk Officer rejected portfolio: " + ", ".join(risk_decision.violations))
+            proposal = replace(proposal, risk_evaluation_id=risk_eval_id)
             self.repository.put_immutable(proposal)
-            state.update(risk_passed=True, risk_evaluation_id=risk_eval_id)
+            self.repository.put_immutable(risk_decision)
+            state.update(
+                risk_passed=True,
+                proposal_id=proposal.proposal_id,
+                proposal_hash=proposal.proposal_hash,
+                proposal_artifact_id=proposal_artifact_id,
+                risk_decision_id=risk_decision.decision_id,
+                risk_evaluation_id=risk_eval_id,
+            )
             version = self._checkpoint(request, "risk_passed", state, version)
             self._interrupt("risk_passed", interrupt_after_phase)
+
+        risk_eval_id = risk_decision.evaluation_id
 
         protocol = BacktestProtocol(
             protocol_id=f"qbp_{canonical_sha256((request.workflow_id, snapshot.snapshot_id, 'protocol'))[:24]}",
@@ -691,6 +745,10 @@ class QuantResearchService:
             version="1.0.0",
             snapshot_id=snapshot.snapshot_id,
             cutoff=snapshot.cutoff,
+            proposal_id=proposal.proposal_id,
+            proposal_hash=proposal.proposal_hash,
+            risk_decision_id=risk_decision.decision_id,
+            risk_evaluation_id=risk_decision.evaluation_id,
             start_date=request.backtest_start_date,
             end_date=request.backtest_end_date,
             lookback_sessions=int(runtime_parameters["signal_lookback_sessions"]),
@@ -709,7 +767,7 @@ class QuantResearchService:
         )
         computation = self.backtester.compute(
             snapshot=snapshot, protocol=protocol, approved_proposal=proposal,
-            risk_limit=request.risk_limit, risk_evaluation_id=risk_eval_id,
+            risk_limit=request.risk_limit, risk_decision=risk_decision,
         )
         if runtime_structured_outputs["backtest_reviewer"].get("decision") != "approve":
             raise QuantContractError("Backtest Reviewer rejected the governed protocol")
@@ -721,6 +779,10 @@ class QuantResearchService:
                 "schema_version": "quant-backtest-computation/v1",
                 "snapshot_hash": snapshot.content_hash,
                 "protocol_hash": protocol.protocol_hash,
+                "proposal_id": proposal.proposal_id,
+                "proposal_hash": proposal.proposal_hash,
+                "risk_decision_id": risk_decision.decision_id,
+                "risk_evaluation_id": risk_decision.evaluation_id,
                 "equity_curve": computation.equity_curve,
                 "benchmark_curve": computation.benchmark_curve,
                 "trades": computation.raw_trades,
@@ -731,6 +793,9 @@ class QuantResearchService:
                 "snapshot_hash": snapshot.content_hash,
                 "cutoff": snapshot.cutoff,
                 "protocol_hash": protocol.protocol_hash,
+                "proposal_id": proposal.proposal_id,
+                "proposal_hash": proposal.proposal_hash,
+                "risk_decision_id": risk_decision.decision_id,
                 "cost_bps": request.transaction_cost_bps,
                 "slippage_bps": request.slippage_bps,
                 "source_mode": snapshot.source_mode,
@@ -746,7 +811,7 @@ class QuantResearchService:
             run_id=request.core.run_id,
             code_commit=request.code_commit,
             source_mode=snapshot.source_mode,
-            risk_evaluation_id=risk_eval_id,
+            risk_decision=risk_decision,
             artifact_id=backtest_artifact_id,
         )
         realized_violations = check_risk_limits(
@@ -804,6 +869,7 @@ class QuantResearchService:
             run_id=request.core.run_id,
             backtest=backtest,
             snapshot_hash=snapshot.content_hash,
+            proposal_hash=proposal.proposal_hash,
             evidence=self.evidence,
             limitations=limitations,
             idempotency_prefix=prefix,
@@ -822,7 +888,8 @@ class QuantResearchService:
                 f"memory_curator_output={role_outputs['memory_curator']}."
             ),
             source_refs=(
-                snapshot.artifact_id, backtest_artifact_id, report.report_artifact_id,
+                snapshot.artifact_id, str(state["proposal_artifact_id"]),
+                backtest_artifact_id, report.report_artifact_id,
                 runtime_receipt_ids[AGENT_ROLES.index("memory_curator")],
             ),
             snapshot_hash=snapshot.content_hash,
@@ -841,10 +908,16 @@ class QuantResearchService:
             run_id=request.core.run_id,
             event_type="quant_research.workflow.completed",
             summary="Quant research workflow completed its available domain path with external gates stated explicitly.",
-            refs=(snapshot.artifact_id, backtest_artifact_id, report.report_artifact_id),
+            refs=(
+                snapshot.artifact_id, str(state["proposal_artifact_id"]),
+                backtest_artifact_id, report.report_artifact_id,
+            ),
             metadata={
                 "snapshot_hash": snapshot.content_hash,
                 "protocol_hash": protocol.protocol_hash,
+                "proposal_id": proposal.proposal_id,
+                "proposal_hash": proposal.proposal_hash,
+                "risk_decision_id": risk_decision.decision_id,
                 "source_mode": snapshot.source_mode,
                 "official_data_integration_pass": (
                     snapshot.source_mode == "official"
@@ -860,7 +933,10 @@ class QuantResearchService:
             },
             idempotency_key=f"{prefix}:completion_audit",
         )
-        artifact_ids = (snapshot.artifact_id, backtest_artifact_id, report.report_artifact_id)
+        artifact_ids = (
+            snapshot.artifact_id, str(state["proposal_artifact_id"]),
+            backtest_artifact_id, report.report_artifact_id,
+        )
         evaluation_ids = (
             str(state["snapshot_evaluation_id"]),
             risk_eval_id,
@@ -902,6 +978,8 @@ class QuantResearchService:
                 "slippage_bps": request.slippage_bps,
             },
             "portfolio_id": proposal.proposal_id,
+            "proposal_hash": proposal.proposal_hash,
+            "risk_decision_id": risk_decision.decision_id,
             "risk_evaluation_id": risk_eval_id,
             "backtest_run_id": backtest.backtest_run_id,
             "report_id": report.report_id,
@@ -944,6 +1022,8 @@ class QuantResearchService:
             protocol_hash=protocol.protocol_hash,
             cost_assumptions=receipt_payload["cost_assumptions"],
             portfolio_id=proposal.proposal_id,
+            proposal_hash=proposal.proposal_hash,
+            risk_decision_id=risk_decision.decision_id,
             risk_evaluation_id=risk_eval_id,
             backtest_run_id=backtest.backtest_run_id,
             report_id=report.report_id,
@@ -1077,3 +1157,132 @@ class QuantResearchService:
             official_verification_receipt_hash=payload.get("official_verification_receipt_hash"),
             official_data_binding_hash=payload.get("official_data_binding_hash"),
         )
+
+    def _load_approved_portfolio(
+        self,
+        *,
+        state: Mapping[str, Any],
+        workspace_id: str,
+        project_id: str,
+        run_id: str,
+        snapshot: MarketDataSnapshot,
+        risk_limit: RiskLimit,
+        snapshot_artifact_id: str,
+        risk_runtime_receipt_id: str,
+        risk_runtime_output_hash: str,
+    ) -> tuple[PortfolioProposal, RiskDecision]:
+        required = (
+            "proposal_id", "proposal_hash", "proposal_artifact_id",
+            "risk_decision_id", "risk_evaluation_id",
+        )
+        if any(not isinstance(state.get(key), str) or not state[key] for key in required):
+            raise QuantContractError("risk checkpoint binding is incomplete")
+        proposal_payload = self.repository.get(
+            "PortfolioProposal", str(state["proposal_id"]), workspace_id, project_id
+        )
+        decision_payload = self.repository.get(
+            "RiskDecision", str(state["risk_decision_id"]), workspace_id, project_id
+        )
+        if proposal_payload is None or decision_payload is None:
+            raise QuantContractError("risk checkpoint references missing durable approval records")
+        proposal = PortfolioProposal(
+            proposal_id=proposal_payload["proposal_id"],
+            workspace_id=proposal_payload["workspace_id"],
+            project_id=proposal_payload["project_id"],
+            run_id=proposal_payload["run_id"],
+            snapshot_id=proposal_payload["snapshot_id"],
+            snapshot_hash=proposal_payload["snapshot_hash"],
+            cutoff=proposal_payload["cutoff"],
+            positions=tuple(Position(**item) for item in proposal_payload["positions"]),
+            cash_weight=proposal_payload["cash_weight"],
+            expected_turnover=proposal_payload["expected_turnover"],
+            risk_budget=proposal_payload["risk_budget"],
+            policy_hash=proposal_payload["policy_hash"],
+            decision_weights={
+                key: dict(value)
+                for key, value in proposal_payload.get("decision_weights", {}).items()
+            },
+            risk_evaluation_id=proposal_payload.get("risk_evaluation_id"),
+        )
+        decision = RiskDecision(
+            decision_id=decision_payload["decision_id"],
+            workspace_id=decision_payload["workspace_id"],
+            project_id=decision_payload["project_id"],
+            run_id=decision_payload["run_id"],
+            proposal_id=decision_payload["proposal_id"],
+            proposal_hash=decision_payload["proposal_hash"],
+            passed=decision_payload["passed"],
+            violations=tuple(decision_payload["violations"]),
+            stress_losses=dict(decision_payload["stress_losses"]),
+            evaluation_id=decision_payload["evaluation_id"],
+            risk_officer_agent_id=decision_payload["risk_officer_agent_id"],
+            runtime_receipt_id=decision_payload["runtime_receipt_id"],
+            runtime_output_hash=decision_payload["runtime_output_hash"],
+            policy_hash=decision_payload["policy_hash"],
+        )
+        expected = {
+            "proposal_id": proposal.proposal_id,
+            "proposal_hash": proposal.proposal_hash,
+            "risk_decision_id": decision.decision_id,
+            "risk_evaluation_id": decision.evaluation_id,
+        }
+        if any(state.get(key) != value for key, value in expected.items()):
+            raise QuantContractError("durable risk approval differs from checkpoint binding")
+        if (
+            proposal.workspace_id != workspace_id
+            or proposal.project_id != project_id
+            or proposal.run_id != run_id
+            or proposal.risk_evaluation_id != decision.evaluation_id
+            or decision.workspace_id != workspace_id
+            or decision.project_id != project_id
+            or decision.run_id != run_id
+            or decision.proposal_id != proposal.proposal_id
+            or decision.proposal_hash != proposal.proposal_hash
+            or decision.runtime_receipt_id != risk_runtime_receipt_id
+            or decision.runtime_output_hash != risk_runtime_output_hash
+            or not decision.passed
+            or bool(decision.violations)
+        ):
+            raise QuantContractError("durable Risk Officer decision binding is invalid")
+        assessment = assess_portfolio_risk(proposal, risk_limit, snapshot=snapshot)
+        if (
+            decision.passed != assessment.passed
+            or decision.violations != assessment.violations
+            or dict(decision.stress_losses) != dict(assessment.stress_losses)
+            or decision.policy_hash != assessment.policy_hash
+        ):
+            raise QuantContractError("durable Risk Officer decision readback is not exact")
+        artifact = self.evidence.read_artifact(
+            artifact_id=str(state["proposal_artifact_id"]),
+            run_id=run_id,
+            content_hash=proposal.proposal_hash,
+        )
+        artifact_expected = {
+            "verified": True,
+            "artifact_id": str(state["proposal_artifact_id"]),
+            "run_id": run_id,
+            "content_hash": proposal.proposal_hash,
+            "kind": "quant_portfolio_proposal",
+        }
+        if not isinstance(artifact, Mapping) or any(
+            artifact.get(key) != value for key, value in artifact_expected.items()
+        ):
+            raise QuantContractError("durable proposal artifact readback failed")
+        evaluation = self.evidence.read_evaluation(
+            evaluation_id=decision.evaluation_id,
+            run_id=run_id,
+            artifact_ids=(snapshot_artifact_id, str(state["proposal_artifact_id"])),
+        )
+        evaluation_expected = {
+            "verified": True,
+            "evaluation_id": decision.evaluation_id,
+            "run_id": run_id,
+            "artifact_ids": (snapshot_artifact_id, str(state["proposal_artifact_id"])),
+            "passed": True,
+            "evaluator": "quant_research.risk_officer/v1",
+        }
+        if not isinstance(evaluation, Mapping) or any(
+            evaluation.get(key) != value for key, value in evaluation_expected.items()
+        ):
+            raise QuantContractError("durable risk evaluation readback failed")
+        return proposal, decision

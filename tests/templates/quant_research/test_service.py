@@ -47,14 +47,77 @@ class ServiceTests(unittest.TestCase):
         self.assertIsNone(result.receipt.provider_integration_receipt_id)
         self.assertEqual(len(result.receipt.runtime_receipt_ids), 9)
         self.assertFalse(result.receipt.live_trading)
-        self.assertEqual(len(result.receipt.artifact_ids), 3)
+        self.assertEqual(len(result.receipt.artifact_ids), 4)
         self.assertGreaterEqual(len(result.receipt.evaluation_ids), 4)
         self.assertEqual(len(result.receipt.audit_ids), 1)
         self.assertTrue(result.backtest.trades)
         self.assertEqual(result.portfolio.risk_evaluation_id, result.receipt.risk_evaluation_id)
+        self.assertEqual(result.portfolio.proposal_hash, result.receipt.proposal_hash)
+        self.assertEqual(result.backtest.proposal_hash, result.receipt.proposal_hash)
+        self.assertEqual(result.backtest.risk_decision_id, result.receipt.risk_decision_id)
+        checkpoint = repository.load_checkpoint(
+            "qwf_reference", "local-demo", "proj_quant"
+        )
+        self.assertEqual(checkpoint["state"]["proposal_hash"], result.receipt.proposal_hash)
+        proposal_artifact = evidence.ids[checkpoint["state"]["proposal_artifact_id"]]
+        self.assertEqual(proposal_artifact["content_hash"], result.receipt.proposal_hash)
+        risk_evaluation = evidence.ids[result.receipt.risk_evaluation_id]
+        self.assertIn(checkpoint["state"]["proposal_artifact_id"], risk_evaluation["artifact_ids"])
+        self.assertEqual(risk_evaluation["metadata"]["proposal_hash"], result.receipt.proposal_hash)
+        report = repository.get(
+            "QuantReport", result.receipt.report_id, "local-demo", "proj_quant"
+        )
+        self.assertEqual(report["proposal_hash"], result.receipt.proposal_hash)
         self.assertEqual(repository.load_checkpoint(
             "qwf_reference", "local-demo", "proj_quant"
         )["phase"], "receipt_persisted")
+
+    def test_proposal_hash_covers_all_execution_semantics(self) -> None:
+        result = make_service(make_repository(), FakeEvidence()).run(
+            request=make_request(workflow_id="qwf_proposal_hash_coverage"),
+            provider=make_provider(),
+        )
+        proposal = result.portfolio
+        first, second = proposal.positions
+        mutations = (
+            replace(
+                proposal, workspace_id="other-workspace",
+                positions=tuple(replace(item, workspace_id="other-workspace") for item in proposal.positions),
+            ),
+            replace(
+                proposal, project_id="other-project",
+                positions=tuple(replace(item, project_id="other-project") for item in proposal.positions),
+            ),
+            replace(proposal, run_id="other-run"),
+            replace(proposal, snapshot_id="other-snapshot"),
+            replace(proposal, snapshot_hash="f" * 64),
+            replace(proposal, cutoff="2026-01-17T23:59:59Z"),
+            replace(
+                proposal,
+                positions=(replace(first, target_weight=0.4),
+                           replace(second, target_weight=0.6)),
+            ),
+            replace(proposal, cash_weight=0.1,
+                    positions=(replace(first, target_weight=0.45),
+                               replace(second, target_weight=0.45)),
+                    decision_weights={
+                        date: {symbol: 0.45 for symbol in weights}
+                        for date, weights in proposal.decision_weights.items()
+                    }),
+            replace(proposal, expected_turnover=proposal.expected_turnover + 0.1),
+            replace(proposal, risk_budget=proposal.risk_budget + 0.01),
+            replace(proposal, policy_hash="e" * 64),
+            replace(
+                proposal,
+                decision_weights={
+                    date: {symbol: weight for symbol, weight in zip(
+                        sorted(weights), (0.4, 0.6), strict=True
+                    )}
+                    for date, weights in proposal.decision_weights.items()
+                },
+            ),
+        )
+        self.assertTrue(all(item.proposal_hash != proposal.proposal_hash for item in mutations))
 
     def test_restart_resumes_from_hashed_checkpoint(self) -> None:
         evidence = FakeEvidence()
@@ -273,6 +336,89 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(QuantContractError, "snapshot content hash"):
             service.run(request=request, provider=make_provider())
 
+    def test_restart_rejects_rehashed_proposal_body_rewrite_and_same_id_fork(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        request = make_request(workflow_id="qwf_proposal_body_tamper")
+        service = QuantResearchService(
+            repository=repository, evidence=evidence, runtime=make_runtime(),
+            governance=FakeGovernance(), memory=make_memory(),
+        )
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="risk_passed",
+            )
+        checkpoint = repository.load_checkpoint(
+            request.workflow_id, request.core.workspace_id, request.core.project_id
+        )
+        original_hash = checkpoint["state"]["proposal_hash"]
+        row = repository.connection.execute(
+            """SELECT record_id,payload_json FROM quant_research_records
+               WHERE domain_type='PortfolioProposal'"""
+        ).fetchone()
+        payload = json.loads(row["payload_json"])
+        decision_date = sorted(payload["decision_weights"])[0]
+        symbols = sorted(payload["decision_weights"][decision_date])
+        payload["decision_weights"][decision_date] = {
+            symbols[0]: 0.4, symbols[1]: 0.6,
+        }
+        tampered_json = json.dumps(
+            payload, ensure_ascii=False, allow_nan=False, sort_keys=True,
+            separators=(",", ":"),
+        )
+        repository.connection.execute(
+            """UPDATE quant_research_records SET payload_json=?,payload_hash=?
+               WHERE domain_type='PortfolioProposal'""",
+            (tampered_json, canonical_sha256(payload)),
+        )
+        repository.connection.commit()
+        self.assertEqual(payload["proposal_id"], checkpoint["state"]["proposal_id"])
+        self.assertNotEqual(
+            canonical_sha256({
+                key: value for key, value in payload.items()
+                if key not in {"schema_version", "domain_type", "risk_evaluation_id"}
+            }),
+            original_hash,
+        )
+        with self.assertRaisesRegex(
+            QuantContractError,
+            "durable risk approval|durable Risk Officer|governed recomputation",
+        ):
+            service.run(request=request, provider=make_provider())
+
+    def test_restart_rejects_rehashed_risk_decision_rebinding(self) -> None:
+        repository = make_repository()
+        evidence = FakeEvidence()
+        request = make_request(workflow_id="qwf_risk_decision_tamper")
+        service = QuantResearchService(
+            repository=repository, evidence=evidence, runtime=make_runtime(),
+            governance=FakeGovernance(), memory=make_memory(),
+        )
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="risk_passed",
+            )
+        row = repository.connection.execute(
+            """SELECT payload_json FROM quant_research_records
+               WHERE domain_type='RiskDecision'"""
+        ).fetchone()
+        payload = json.loads(row["payload_json"])
+        payload["proposal_hash"] = "f" * 64
+        repository.connection.execute(
+            """UPDATE quant_research_records SET payload_json=?,payload_hash=?
+               WHERE domain_type='RiskDecision'""",
+            (
+                json.dumps(payload, ensure_ascii=False, allow_nan=False,
+                           sort_keys=True, separators=(",", ":")),
+                canonical_sha256(payload),
+            ),
+        )
+        repository.connection.commit()
+        with self.assertRaisesRegex(QuantContractError, "durable Risk Officer"):
+            service.run(request=request, provider=make_provider())
+
     def test_migration_backup_and_safe_rollback(self) -> None:
         repository = make_repository()
         preview = repository.migration_preview()
@@ -360,6 +506,7 @@ class ServiceTests(unittest.TestCase):
             workspace_id="local-demo", project_id="proj_quant",
             run_id="run_quant_reference", backtest=result.backtest,
             snapshot_hash=result.snapshot.content_hash, evidence=evidence,
+            proposal_hash=result.portfolio.proposal_hash,
             limitations=("research-only",), idempotency_prefix="claim-tamper",
         )
         poisoned = (replace(claims[0], metric_value=claims[0].metric_value + 1.0), *claims[1:])
