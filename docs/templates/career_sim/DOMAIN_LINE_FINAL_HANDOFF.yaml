@@ -65,7 +65,6 @@ open_defects:
   p1:
     - C0 shared router/AppShell has not invoked the Career SDK mount hook on integration head
     - C0 shared TransactionalOutboxPort real adapter reliable-protocol crash/restart is not integration-fault-tested
-    - C0 shared UI dependency audit reports 4 high and 1 critical vulnerability
   p2: []
   p3: []
 docs:
@@ -87,7 +86,7 @@ memory_candidates: []
 change_requests:
   - C0 invoke mount_career_template with authenticated Core and shared outbox dependencies, then browser E2E
   - C0 fault-inject the reliable dual-write protocol across domain/Core crash boundaries
-  - C0 remediate shared UI dependency audit without a C2 ownership violation
+  - rerun C0 UI dependency audit on the exact integration head (current C0 candidate reports 0 vulnerabilities)
   - exact authorized official Career simulator distribution/version
 known_product_boundaries:
   - not for real hiring, firing, promotion or sensitive employee decisions
@@ -98,7 +97,7 @@ remaining_work:
   - integrate and run through C0 shared openJiuwen runtime
   - invoke real AppShell/API/CLI mount hook and run UI E2E at integration head
   - pass C0 shared outbox adapter crash/restart/idempotent reconciliation fault injection
-  - clear C0 shared UI high/critical dependency findings
+  - confirm C0 shared UI audit remains at 0 vulnerabilities after integration
   - obtain independent C0 corrective re-review
   - create Draft PR and complete cross-template/release gates in C0
 canonical: false
