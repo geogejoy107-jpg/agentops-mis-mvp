@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from typing import Any, Mapping, Sequence
 
@@ -17,6 +18,27 @@ _FUTURE_KEYS = {
     "all_events",
 }
 _FUTURE_KEY_FRAGMENTS = ("future", "hidden", "unobserved", "lookahead", "next_event", "rng_state")
+
+_OBSERVATION_KEYS = frozenset({
+    "schema_version", "episode_id", "observed_through_month", "state_month",
+    "state_hash", "current_event", "organization", "relationships", "skills",
+    "health", "wealth", "performance", "active_risks", "legal_actions",
+    "future_fields_omitted", "field_provenance",
+})
+_PROVENANCE_KEYS = frozenset({
+    "current_event", "organization", "relationships", "skills", "health",
+    "wealth", "performance", "active_risks", "legal_actions",
+})
+_OBJECT_KEYS = {
+    "current_event": frozenset({"event_id", "month", "kind", "summary", "observed"}),
+    "organization": frozenset({"role", "level", "tenure_months"}),
+    "relationships": frozenset({"manager", "peers", "network"}),
+    "skills": frozenset({"technical", "leadership", "communication"}),
+    "health": frozenset({"energy", "stress"}),
+    "wealth": frozenset({"cash", "income", "expense"}),
+}
+_RISK_KEYS = frozenset({"risk_id", "month", "kind", "severity", "status", "source_ref"})
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def independent_reference_score(state: CareerState) -> float:
@@ -89,7 +111,75 @@ def _walk(value: Any, *, path: str = "$", depth: int = 0) -> list[str]:
 
 def evaluate_future_isolation(observation: Mapping[str, Any]) -> dict[str, Any]:
     violations = _walk(observation)
-    observed_through = int(observation.get("observed_through_month", -1))
+    if set(observation) != _OBSERVATION_KEYS:
+        for key in sorted(set(observation) - _OBSERVATION_KEYS):
+            violations.append(f"$.{key}<unknown>")
+        for key in sorted(_OBSERVATION_KEYS - set(observation)):
+            violations.append(f"$.{key}<missing>")
+    if observation.get("schema_version") != "career-observation/v1":
+        violations.append("$.schema_version")
+    try:
+        observed_through = int(observation.get("observed_through_month", -1))
+        state_month = int(observation.get("state_month", -1))
+    except (TypeError, ValueError):
+        observed_through = state_month = -1
+        violations.append("$.observed_through_month")
+    if not 0 <= state_month <= observed_through <= 48:
+        violations.append("$.observed_through_month")
+    if not isinstance(observation.get("episode_id"), str) or not observation.get("episode_id"):
+        violations.append("$.episode_id")
+    if not isinstance(observation.get("state_hash"), str) or _SHA256_RE.fullmatch(str(observation.get("state_hash"))) is None:
+        violations.append("$.state_hash")
+
+    for field, allowed in _OBJECT_KEYS.items():
+        value = observation.get(field)
+        if field == "current_event" and value is None:
+            continue
+        if not isinstance(value, Mapping):
+            violations.append(f"$.{field}<type>")
+            continue
+        for key in sorted(set(value) - allowed):
+            violations.append(f"$.{field}.{key}<unknown>")
+        for key in sorted(allowed - set(value)):
+            violations.append(f"$.{field}.{key}<missing>")
+    risks = observation.get("active_risks")
+    if not isinstance(risks, (list, tuple)):
+        violations.append("$.active_risks<type>")
+    else:
+        for index, risk in enumerate(risks):
+            if not isinstance(risk, Mapping):
+                violations.append(f"$.active_risks[{index}]<type>")
+                continue
+            for key in sorted(set(risk) - _RISK_KEYS):
+                violations.append(f"$.active_risks[{index}].{key}<unknown>")
+            for key in sorted(_RISK_KEYS - set(risk)):
+                violations.append(f"$.active_risks[{index}].{key}<missing>")
+    actions = observation.get("legal_actions")
+    if not isinstance(actions, (list, tuple)) or any(
+        not isinstance(item, str) or not item for item in actions
+    ):
+        violations.append("$.legal_actions<type>")
+
+    provenance = observation.get("field_provenance")
+    if not isinstance(provenance, Mapping) or set(provenance) != _PROVENANCE_KEYS:
+        violations.append("$.field_provenance<schema>")
+    else:
+        for field in sorted(_PROVENANCE_KEYS):
+            try:
+                source_month = int(provenance[field])
+            except (TypeError, ValueError):
+                violations.append(f"$.field_provenance.{field}")
+                continue
+            if not 0 <= source_month <= observed_through:
+                violations.append(f"$.field_provenance.{field}")
+        event_value = observation.get("current_event")
+        if isinstance(event_value, Mapping):
+            try:
+                if int(event_value.get("month", -1)) != int(provenance["current_event"]):
+                    violations.append("$.field_provenance.current_event")
+            except (TypeError, ValueError):
+                violations.append("$.field_provenance.current_event")
+
     event = observation.get("current_event")
     if isinstance(event, Mapping) and int(event.get("month", -1)) > observed_through:
         violations.append("$.current_event.month")
@@ -100,7 +190,10 @@ def evaluate_future_isolation(observation: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(value, Mapping):
             for key, child in value.items():
                 child_path = f"{path}.{key}"
-                if _normalized_key(key) in {"month", "effective_month", "event_month", "available_month"}:
+                if _normalized_key(key) in {
+                    "month", "source_month", "effective_month", "event_month",
+                    "available_month", "period", "as_of_month",
+                }:
                     try:
                         if int(child) > observed_through:
                             violations.append(child_path)

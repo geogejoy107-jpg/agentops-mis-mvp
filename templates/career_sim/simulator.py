@@ -149,7 +149,7 @@ class ReferenceCareerSimulator:
         event = self._event_for_month(next_month) if not state.terminated else None
         # This object deliberately contains no event schedule, RNG state or
         # information whose source month is later than next_month.
-        return {
+        observation = {
             "schema_version": "career-observation/v1",
             "episode_id": state.episode_id,
             "observed_through_month": next_month,
@@ -165,7 +165,26 @@ class ReferenceCareerSimulator:
             "active_risks": [asdict(item) for item in state.risks if item.status == "open"],
             "legal_actions": [item["action_id"] for item in self.legal_actions()],
             "future_fields_omitted": True,
+            "field_provenance": {
+                "current_event": next_month,
+                "organization": state.month,
+                "relationships": state.month,
+                "skills": state.month,
+                "health": state.month,
+                "wealth": state.month,
+                "performance": state.month,
+                "active_risks": state.month,
+                "legal_actions": state.month,
+            },
         }
+        isolation = evaluate_future_isolation(observation)
+        if not isolation["pass"]:
+            raise CareerError(
+                ErrorCode.FUTURE_ACCESS_DENIED,
+                "reference observation failed its versioned envelope: "
+                + ", ".join(isolation["violation_paths"]),
+            )
+        return observation
 
     def legal_actions(self) -> tuple[dict[str, str], ...]:
         if self.state.terminated:
@@ -407,6 +426,7 @@ class ReferenceCareerSimulator:
         except ValueError as exc:
             raise CareerError(ErrorCode.HASH_MISMATCH, str(exc)) from exc
         self._state = restored
+        self._receipts_by_key.clear()
 
     def terminate(self) -> StateSnapshot:
         self.state.terminated = True

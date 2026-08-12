@@ -74,6 +74,16 @@ class SimulatorTests(unittest.TestCase):
         self.assertFalse(result["pass"])
         self.assertTrue(any("ＦＵＴＵＲＥ_events" in path for path in result["violation_paths"]))
 
+    def test_leakage_evaluator_rejects_unknown_temporal_fields_and_bad_provenance(self):
+        observation = self.engine.observe()
+        observation["roadmap"] = [{"period": 48, "event": "promotion"}]
+        observation["field_provenance"]["skills"] = 48
+        result = evaluate_future_isolation(observation)
+        self.assertFalse(result["pass"])
+        self.assertIn("$.roadmap<unknown>", result["violation_paths"])
+        self.assertIn("$.roadmap[0].period", result["violation_paths"])
+        self.assertIn("$.field_provenance.skills", result["violation_paths"])
+
     def test_invalid_action_fails_without_state_change(self):
         before = self.engine.state.state_hash()
         action = CareerAction(

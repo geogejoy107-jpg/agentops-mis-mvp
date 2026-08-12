@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from template_runtime.protocols import OutboxRecord
+
 from .models import CareerProfile
 from .models import content_hash
 
@@ -14,6 +16,7 @@ class FakeMisCorePort:
     def __init__(self):
         self.events = {}
         self.reviews = {}
+        self.outbox = {}
 
     def read_authority(self, kind, reference, *, workspace_id):
         value = {"kind": kind, "id": reference, "workspace_id": workspace_id, "status": "active", "readback_ok": True}
@@ -52,13 +55,36 @@ class FakeMisCorePort:
             "model_calls": calls, "cost_usd": cost,
         }
 
-    def append_domain_event(self, event, *, idempotency_key):
-        event_id = "event:" + idempotency_key.replace(":", "_")
-        self.events.setdefault(event_id, {"event_id": event_id, "idempotency_key": idempotency_key, "payload": dict(event), "status": "delivered", "readback_ok": True})
-        return {"event_id": event_id}
+    def append_in_transaction(self, event):
+        key = str(event["idempotency_key"])
+        record = self.outbox.get(key)
+        if record is None:
+            record = OutboxRecord(
+                outbox_id="outbox:" + content_hash(event)[:24],
+                workspace_id=str(event["workspace_id"]), template_id=str(event["template_id"]),
+                event_id=str(event["event_id"]), event_type=str(event["event_type"]),
+                schema_version=str(event["schema_version"]), idempotency_key=key,
+                correlation_id=str(event["correlation_id"]), sequence=int(event["sequence"]),
+                payload_hash=content_hash(event["payload"]), status="pending", attempts=0,
+                next_attempt_at=None,
+            )
+            self.outbox[key] = record
+        return record
 
-    def read_domain_event(self, event_id, *, idempotency_key):
-        return self.events.get(event_id, {})
+    def claim(self, consumer_id, limit):
+        return tuple(self.outbox.values())[:limit]
+
+    def acknowledge(self, outbox_id, delivery_receipt_hash):
+        return None
+
+    def fail(self, outbox_id, error_code, retryable):
+        return None
+
+    def replay(self, outbox_id, idempotency_key):
+        return self.outbox[idempotency_key]
+
+    def dead_letter(self, outbox_id, reason):
+        return None
 
     def propose_memory(self, candidate, *, idempotency_key):
         review_id = "memory_review:" + idempotency_key[-24:]

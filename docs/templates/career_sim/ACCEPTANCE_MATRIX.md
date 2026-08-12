@@ -10,7 +10,7 @@ Reference evidence never satisfies official acceptance.
 | 48-month hierarchy/event/action/allocation/reviews | PASS_INTERNAL | simulator/policy/store plus full-episode tests |
 | Deterministic seed/state/action hashes/receipts | PASS_INTERNAL | canonical hash models and replay/idempotency tests |
 | Initialize/observe/legal_actions/step/score/snapshot/restore/replay/terminate | PASS_INTERNAL | Protocol, reference executor and official adapter contract |
-| No future-state access | PASS_INTERNAL | observation projection, refusing policy, recursive evaluator and negative tests |
+| No future-state access | PASS_INTERNAL | allowlist envelope, field source-month provenance and unknown/encoded negative tests |
 | Invalid action/duplicate event/idempotency | PASS_INTERNAL | fail-before-mutation and conflict tests |
 | Month-24 restart from persistent state | PASS_INTERNAL | `test_restart_restores_and_continues` |
 | 48-month replay hash equality | PASS_INTERNAL | persisted replay test |
@@ -18,12 +18,12 @@ Reference evidence never satisfies official acceptance.
 | Independent score evaluation | PASS_INTERNAL_REFERENCE_ONLY | evaluator matches reference formula; not official score |
 | Candidate-only memory/source refs/month/status | PASS_INTERNAL | shared-Core proposal/readback tests; no Career memory authority table |
 | Workspace/template permission isolation | PASS_INTERNAL | permission/workspace negative tests and path-scope test |
-| Local step + Core event transactional semantics | PASS_INTERNAL | step and durable outbox insert in one SQLite transaction; injected Core failure leaves retryable failed outbox and no false Core binding |
-| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | frozen TemplateMigrationPort plus persisted backup/transaction ledger that survives adapter restart; reviewed v1 candidate schema repairs under a verified backup |
+| Domain step + shared Core outbox port | PASS_INTERNAL_PORT / INTEGRATION_PENDING | no Career outbox table; shared port failure or receipt mismatch rolls the step back. C0 adapter fault injection remains required |
+| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | backup binds workspace/template/database/actor/approval/action/command with Core readback; cross-workspace and revoked failures tested |
 | Core identity/task/plan/run/action/approval/permission | PASS_INTERNAL | exact Task→Project→Plan→Run→Identity relationship graph and action/approval binding negative tests |
 | Runtime cost/call budgets | PASS_INTERNAL | RuntimeReceipt trust/revocation/hash/request/provider/model/policy binding plus budget denial tests |
-| API/CLI/UI/report/export registration | PASS_INTERNAL | callable handlers, CLI API invocation, POST resume, approval-wait state, distinct page projections, no BDCI reference hard-code |
-| AppShell/backend route mounting and browser UI E2E | INTEGRATION_PENDING | C0-owned shared paths and integration worktree |
+| API/CLI/UI/report/export registration | PASS_INTERNAL | single SDK mount hook registers bound handlers, CLI operations and 20 AppShell descriptors |
+| C0 AppShell/backend invocation and browser UI E2E | INTEGRATION_PENDING | hook is ready; C0-owned router/AppShell call and browser evidence remain required |
 | Shared openJiuwen real execution | BLOCKED_EXTERNAL | frozen handoff reports dependency `NOT_INSTALLED` |
 | Official/target Career simulator exact pin | BLOCKED_EXTERNAL | distribution/protocol/version `NOT_AVAILABLE` |
 | Official 48-month/restart/replay/multiseed/score/submission | BLOCKED_EXTERNAL | requires authorized official integration receipt |

@@ -25,6 +25,11 @@ The client resumes via POST, renders pending human approval as recoverable,
 resolves profiles through the host adapter, and never hard-codes a reference
 BDCI payload. Surface handlers project distinct persisted models per page.
 
+Production registration uses
+`templates.career_sim.integration:mount_career_template`. It binds these
+handlers and CLI operations through the frozen Template SDK. C0 still owns the
+actual shared router/AppShell invocation and integration browser gate.
+
 Stable Career errors include invalid action/allocation, state conflict,
 duplicate conflict, future access denied, permission/workspace denial,
 simulator unavailable/incompatible/timeout, hash/replay mismatch, migration and

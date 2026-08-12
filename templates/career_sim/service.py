@@ -5,9 +5,13 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import fmean
 from typing import Any, Callable, Mapping, Sequence
+
+from template_runtime.contracts import validate_event_envelope
+from template_runtime.protocols import TransactionalOutboxPort
 
 from .errors import CareerError, ErrorCode, IntegrationUnavailable
 from .models import CareerAction, CareerProfile, CareerReceipt, StateSnapshot, content_hash
@@ -70,10 +74,12 @@ class CareerSimService:
         store: CareerStore,
         *,
         core_port: MisCorePort | None = None,
+        outbox_port: TransactionalOutboxPort | None = None,
         official_factory: Callable[[CareerProfile], CareerSimulatorExecutor] | None = None,
     ):
         self.store = store
         self.core_port = core_port
+        self.outbox_port = outbox_port
         self.official_factory = official_factory
         self._executors: dict[str, CareerSimulatorExecutor] = {}
 
@@ -84,6 +90,13 @@ class CareerSimService:
         if self.core_port is None:
             raise IntegrationUnavailable("MIS Core port is required for governed Career operations")
         return self.core_port
+
+    def _outbox(self) -> TransactionalOutboxPort:
+        if self.outbox_port is None:
+            raise IntegrationUnavailable(
+                "shared transactional outbox port is required for governed Career steps"
+            )
+        return self.outbox_port
 
     def _read_core(
         self, kind: str, reference: str, workspace_id: str,
@@ -323,7 +336,6 @@ class CareerSimService:
             if requested_hash != existing["action_hash"]:
                 raise CareerError(ErrorCode.DUPLICATE_CONFLICT, "idempotency key reused with another action")
             stored_receipt = CareerReceipt.from_dict(existing["receipt"])
-            self._ensure_core_event(stored_receipt, permission.workspace_id)
             return _snapshot_from_mapping(existing["snapshot"]), stored_receipt
         executor = self._executor(episode_id, permission)
         next_month = int(row["latest_month"]) + 1
@@ -437,9 +449,8 @@ class CareerSimService:
                     idempotency_key=idempotency_key,
                     core_run_id=core_run_id.removeprefix("run:"),
                 )
-            event = self._domain_event(receipt, permission.workspace_id)
-            event_key = f"career_sim:{receipt.episode_id}:{receipt.month}"
-            stored = self.store.save_step(
+            event = self._domain_event(receipt, row, permission)
+            stored, _outbox_record = self.store.save_step(
                 action=action,
                 snapshot=snapshot,
                 receipt=receipt,
@@ -447,10 +458,9 @@ class CareerSimService:
                 model_budget_usd=CareerProfile(**row["profile"]).model_budget_usd,
                 max_model_calls_per_month=CareerProfile(**row["profile"]).max_model_calls_per_month,
                 event=event,
-                event_idempotency_key=event_key,
+                outbox_port=self._outbox(),
             )
             local_committed = True
-            self._ensure_core_event(stored, permission.workspace_id)
             return snapshot, stored
         except Exception as exc:
             if executor.acceptance_kind == "official_target" and not official_completed:
@@ -463,65 +473,40 @@ class CareerSimService:
                 executor.restore(before)
             raise
 
-    def _ensure_core_event(self, receipt: CareerReceipt, workspace_id: str) -> Mapping[str, Any]:
-        key = f"career_sim:{receipt.episode_id}:{receipt.month}"
-        event = self._domain_event(receipt, workspace_id)
-        outbox = self.store.outbox_record(
-            episode_id=receipt.episode_id,
-            workspace_id=workspace_id,
-            month=receipt.month,
-        )
-        if (
-            outbox["idempotency_key"] != key
-            or outbox["payload"] != event
-            or outbox["payload_hash"] != content_hash(event)
-        ):
-            raise CareerError(ErrorCode.STATE_CONFLICT, "local transactional outbox binding failed")
-        if outbox["status"] == "delivered" and outbox["core_event_id"]:
-            event_id = str(outbox["core_event_id"])
-            readback = self._core().read_domain_event(event_id, idempotency_key=key)
-        else:
-            try:
-                appended = self._core().append_domain_event(event, idempotency_key=key)
-                event_id = str(appended.get("event_id", ""))
-                readback = self._core().read_domain_event(event_id, idempotency_key=key)
-            except Exception as exc:
-                self.store.fail_outbox(
-                    outbox_id=str(outbox["outbox_id"]),
-                    error_code=type(exc).__name__,
-                )
-                raise
-        if (
-            not event_id
-            or readback.get("event_id") != event_id
-            or readback.get("idempotency_key") != key
-            or readback.get("payload") != event
-            or readback.get("status") not in {"pending", "delivered"}
-            or readback.get("readback_ok") is not True
-        ):
-            self.store.fail_outbox(
-                outbox_id=str(outbox["outbox_id"]), error_code="core_readback_failed"
-            )
-            raise CareerError(ErrorCode.STATE_CONFLICT, "MIS Core outbox readback failed")
-        self.store.acknowledge_outbox(
-            outbox_id=str(outbox["outbox_id"]),
-            event_id=event_id,
-            expected_payload_hash=str(outbox["payload_hash"]),
-        )
-        return readback
-
     @staticmethod
-    def _domain_event(receipt: CareerReceipt, workspace_id: str) -> Mapping[str, Any]:
-        return {
-            "schema_version": "career-domain-event/v1",
-            "type": "career_sim.month.completed",
-            "workspace_id": workspace_id,
-            "episode_id": receipt.episode_id,
-            "month": receipt.month,
-            "receipt_id": receipt.receipt_id,
-            "state_hash": receipt.state_hash,
-            "run_id": f"run:{receipt.core_run_id}",
+    def _domain_event(
+        receipt: CareerReceipt,
+        episode: Mapping[str, Any],
+        permission: PermissionContext,
+    ) -> Mapping[str, Any]:
+        event_id = f"career_evt_{content_hash([receipt.episode_id, receipt.month])[:24]}"
+        idempotency_key = f"career_sim:{receipt.episode_id}:{receipt.month}"
+        event = {
+            "event_id": event_id,
+            "event_type": "career_sim.month.completed",
+            "schema_version": "template-event/v1",
+            "workspace_id": permission.workspace_id,
+            "project_id": episode["core_project_id"],
+            "template_id": "career_sim",
+            "profile_id": episode["profile_id"],
+            "task_id": episode["core_task_id"],
+            "run_id": episode["core_run_id"],
+            "actor": {"type": "user", "id": permission.core_identity_id},
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+            "idempotency_key": idempotency_key,
+            "correlation_id": receipt.episode_id,
+            "sequence": receipt.month,
+            "payload": {
+                "episode_id": receipt.episode_id,
+                "month": receipt.month,
+                "receipt_id": receipt.receipt_id,
+                "state_hash": receipt.state_hash,
+                "action_hash": receipt.action_hash,
+            },
+            "evidence_refs": [f"run:{receipt.core_run_id}"],
         }
+        validate_event_envelope(event)
+        return event
 
     def propose_memory(
         self,
@@ -756,9 +741,23 @@ class CareerSimService:
         }
 
 
-def create_service(database_path: str, *, core_port: MisCorePort | None = None) -> CareerSimService:
-    return CareerSimService(CareerStore(database_path), core_port=core_port)
+def create_service(
+    database_path: str,
+    *,
+    core_port: MisCorePort | None = None,
+    outbox_port: TransactionalOutboxPort | None = None,
+) -> CareerSimService:
+    return CareerSimService(
+        CareerStore(database_path), core_port=core_port, outbox_port=outbox_port
+    )
 
 
-def create_workflow(database_path: str, *, core_port: MisCorePort | None = None) -> CareerSimService:
-    return create_service(database_path, core_port=core_port)
+def create_workflow(
+    database_path: str,
+    *,
+    core_port: MisCorePort | None = None,
+    outbox_port: TransactionalOutboxPort | None = None,
+) -> CareerSimService:
+    return create_service(
+        database_path, core_port=core_port, outbox_port=outbox_port
+    )

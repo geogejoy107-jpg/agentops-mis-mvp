@@ -3,9 +3,9 @@ LINE_COMPLETE: false
 line_status: INTEGRATION_PENDING
 repository: geogejoy107-jpg/agentops-mis-mvp
 branch: feature/template-career-sim-v1
-base_commit: 4c24ecf8b51cf38fea5306b7da0d84ada7991457
-reviewed_head: 4c24ecf8b51cf38fea5306b7da0d84ada7991457
-head_commit: null # exact post-fix commit is reported from git readback in the delivery message
+base_commit: 43fc666576c33523eac7316ec1f93a35ec8fc80b
+reviewed_head: null # a new independent reviewer must set this from exact git readback
+head_commit: null # self-referential commit IDs cannot be embedded; delivery reports exact git readback
 pr: null
 target_branch: integration/template-platform-v1
 manifest_version: template-manifest/v1
@@ -44,10 +44,10 @@ real_integrations:
     receipt: null
 tests:
   passed:
-    - Python 3.11 Career domain suite (61 passed)
-    - Python 3.14 Career domain suite (61 passed)
-    - Python 3.11 shared template runtime suite (26 passed, 1 skipped)
-    - Python 3.14 shared template runtime suite (26 passed, 1 skipped)
+    - Python 3.11 Career domain suite (64 passed)
+    - Python 3.14 Career domain suite (64 passed)
+    - Python 3.11 shared template runtime suite (25 passed, 1 skipped; 26 total)
+    - Python 3.14 shared template runtime suite (25 passed, 1 skipped; 26 total)
     - JSON Schema Draft 2020-12 manifest/profile validation
     - frozen dependency-free manifest/profile semantic validation
     - Python 3.11 and 3.14 compile
@@ -57,12 +57,15 @@ tests:
     - official simulator real 48-month acceptance (external distribution/version unavailable)
     - shared AppShell browser E2E (C0 mount pending)
     - shared openJiuwen real run (external/shared runtime gate)
-security_review: CORRECTIVE_INTERNAL_PASS_REVIEW_PENDING
-concurrency_recovery_review: CORRECTIVE_INTERNAL_PASS_REVIEW_PENDING
+security_review: CORRECTIVE_INTERNAL_TESTS_PASS_INDEPENDENT_REVIEW_PENDING
+concurrency_recovery_review: CORRECTIVE_INTERNAL_TESTS_PASS_INDEPENDENT_REVIEW_PENDING
 domain_review: INDEPENDENT_REREVIEW_PENDING
 open_defects:
   p0: []
-  p1: []
+  p1:
+    - C0 shared router/AppShell has not invoked the Career SDK mount hook on integration head
+    - C0 shared TransactionalOutboxPort adapter cross-database atomicity is not integration-fault-tested
+    - C0 shared UI dependency audit reports 4 high and 1 critical vulnerability
   p2: []
   p3: []
 docs:
@@ -82,7 +85,9 @@ operations:
 artifacts: []
 memory_candidates: []
 change_requests:
-  - C0 shared router/AppShell mount and browser E2E
+  - C0 invoke mount_career_template with authenticated Core and shared outbox dependencies, then browser E2E
+  - C0 fault-inject the shared outbox adapter across domain/Core transaction boundaries
+  - C0 remediate shared UI dependency audit without a C2 ownership violation
   - exact authorized official Career simulator distribution/version
 known_product_boundaries:
   - not for real hiring, firing, promotion or sensitive employee decisions
@@ -91,7 +96,9 @@ remaining_work:
   - provide and authorize exact official/target Career simulator
   - pass real official 48-month/restart/replay/multiseed/independent-score acceptance
   - integrate and run through C0 shared openJiuwen runtime
-  - integrate real AppShell/API/CLI routes and run UI E2E at integration head
+  - invoke real AppShell/API/CLI mount hook and run UI E2E at integration head
+  - pass C0 shared outbox adapter cross-database fault injection
+  - clear C0 shared UI high/critical dependency findings
   - obtain independent C0 corrective re-review
   - create Draft PR and complete cross-template/release gates in C0
 canonical: false

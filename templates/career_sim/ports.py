@@ -28,14 +28,6 @@ class MisCorePort(Protocol):
         request_hash: str, provider: str, model: str, policy_hash: str,
     ) -> Mapping[str, Any]: ...
 
-    def append_domain_event(
-        self, event: Mapping[str, Any], *, idempotency_key: str
-    ) -> Mapping[str, Any]: ...
-
-    def read_domain_event(
-        self, event_id: str, *, idempotency_key: str
-    ) -> Mapping[str, Any]: ...
-
     def propose_memory(
         self, candidate: Mapping[str, Any], *, idempotency_key: str
     ) -> Mapping[str, Any]: ...

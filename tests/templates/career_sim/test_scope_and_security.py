@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[3]
-BASE = "4c24ecf8b51cf38fea5306b7da0d84ada7991457"
+BASE = "43fc666576c33523eac7316ec1f93a35ec8fc80b"
 ALLOWED = (
     "templates/career_sim/",
     "profiles/bdci_2026_career/",

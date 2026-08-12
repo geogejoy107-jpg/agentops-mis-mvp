@@ -2,11 +2,35 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping, Sequence
 
 from .evaluators import evaluate_receipt_chain, independent_reference_score
 from .models import CareerState, content_hash
 from .ports import MisCorePort
+
+
+def _trusted_official_receipt(
+    core_port: MisCorePort,
+    receipt: Mapping[str, Any],
+    *,
+    expected: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    verification = core_port.verify_official_receipt(receipt, expected=expected)
+    if not (
+        verification.get("verified") is True
+        and verification.get("signature_verified") is True
+        and verification.get("binding_hash") == content_hash(expected)
+        and verification.get("receipt_status") == "final"
+        and verification.get("issuer_type") == "official_simulator"
+        and verification.get("official_distribution_verified") is True
+        and verification.get("trust_status") == "trusted"
+        and verification.get("revocation_checked") is True
+        and verification.get("revoked") is False
+        and verification.get("readback_ok") is True
+    ):
+        raise ValueError("official receipt failed exact trusted Core readback")
+    return verification
 
 
 def build_episode_report(
@@ -22,6 +46,7 @@ def build_episode_report(
         "verified": False,
         "reason": "not an official, terminal, trusted receipt chain",
     }
+    official_chain_verifications: list[Mapping[str, Any]] = []
     if (
         acceptance_kind == "official_target"
         and state.month == 48
@@ -34,41 +59,52 @@ def build_episode_report(
         and isinstance(receipts[-1].get("official_receipt_id"), str)
         and receipts[-1].get("official_receipt_id")
         and receipts[-1].get("state_hash") == state.state_hash()
+        and len({item.get("official_receipt_id") for item in receipts}) == 48
         and all(
             item.get("acceptance_kind") == "official_target"
             and isinstance(item.get("official_receipt_id"), str)
             and bool(item.get("official_receipt_id"))
             and isinstance(item.get("request_hash"), str)
-            and bool(item.get("request_hash"))
+            and re.fullmatch(r"[0-9a-f]{64}", item.get("request_hash")) is not None
+            and isinstance(item.get("action_hash"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", item.get("action_hash")) is not None
+            and isinstance(item.get("previous_state_hash"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", item.get("previous_state_hash")) is not None
+            and isinstance(item.get("state_hash"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", item.get("state_hash")) is not None
+            and isinstance(item.get("core_run_id"), str)
+            and bool(item.get("core_run_id"))
             and item.get("simulator_version") == state.simulator_version
             for item in receipts
         )
     ):
-        expected = {
-            "episode_id": state.episode_id,
-            "month": 48,
-            "terminated": True,
-            "state_hash": state.state_hash(),
-            "simulator_version": state.simulator_version,
-            "official_receipt_id": receipts[-1]["official_receipt_id"],
-            "acceptance_kind": "official_target",
-        }
-        official_verification = core_port.verify_official_receipt(
-            receipts[-1],
-            expected=expected,
-        )
-        official_acceptance = (
-            official_verification.get("verified") is True
-            and official_verification.get("signature_verified") is True
-            and official_verification.get("binding_hash") == content_hash(expected)
-            and official_verification.get("receipt_status") == "final"
-            and official_verification.get("issuer_type") == "official_simulator"
-            and official_verification.get("official_distribution_verified") is True
-            and official_verification.get("trust_status") == "trusted"
-            and official_verification.get("revocation_checked") is True
-            and official_verification.get("revoked") is False
-            and official_verification.get("readback_ok") is True
-        )
+        try:
+            for item in receipts:
+                expected = {
+                    "episode_id": state.episode_id,
+                    "month": int(item["month"]),
+                    "previous_state_hash": item["previous_state_hash"],
+                    "state_hash": item["state_hash"],
+                    "action_hash": item["action_hash"],
+                    "request_hash": item["request_hash"],
+                    "core_run_id": item["core_run_id"],
+                    "simulator_version": state.simulator_version,
+                    "official_receipt_id": item["official_receipt_id"],
+                    "acceptance_kind": "official_target",
+                    "terminated": int(item["month"]) == 48,
+                }
+                official_chain_verifications.append(
+                    _trusted_official_receipt(core_port, item, expected=expected)
+                )
+        except (TypeError, ValueError, KeyError) as exc:
+            official_chain_verifications = []
+            official_verification = {
+                "verified": False,
+                "reason": str(exc),
+            }
+        else:
+            official_verification = official_chain_verifications[-1]
+            official_acceptance = len(official_chain_verifications) == 48
     return {
         "schema_version": "career-episode-report/v1",
         "episode_id": state.episode_id,
@@ -79,6 +115,7 @@ def build_episode_report(
         "acceptance_kind": acceptance_kind,
         "official_acceptance": official_acceptance,
         "official_receipt_verification": dict(official_verification),
+        "official_chain_receipt_count": len(official_chain_verifications),
         "months_completed": state.month,
         "terminated": state.terminated,
         "score": independent_reference_score(state),
@@ -103,6 +140,7 @@ def export_submission(report: Mapping[str, Any]) -> dict[str, Any]:
         or report.get("official_receipt_verification", {}).get("verified") is not True
         or report.get("official_receipt_verification", {}).get("trust_status") != "trusted"
         or report.get("official_receipt_verification", {}).get("revocation_checked") is not True
+        or int(report.get("official_chain_receipt_count", 0)) != 48
     ):
         raise ValueError("official submission is not bound to a trusted terminal receipt")
     return {

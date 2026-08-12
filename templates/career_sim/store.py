@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import uuid
@@ -18,6 +19,8 @@ from template_runtime.protocols import (
     InstallationIdentity,
     LifecycleCommand,
     LifecycleReceipt,
+    OutboxRecord,
+    TransactionalOutboxPort,
 )
 
 from .errors import CareerError, ErrorCode
@@ -197,7 +200,6 @@ class CareerStore:
                 "career_episodes",
                 "career_steps",
                 "career_schema_receipts",
-                "career_outbox",
                 "career_official_operations",
             }
             return {
@@ -314,8 +316,8 @@ class CareerStore:
         model_budget_usd: float,
         max_model_calls_per_month: int,
         event: Mapping[str, Any],
-        event_idempotency_key: str,
-    ) -> CareerReceipt:
+        outbox_port: TransactionalOutboxPort,
+    ) -> tuple[CareerReceipt, OutboxRecord]:
         action_json = canonical_json(
             {
                 "action_id": action.action_id,
@@ -402,78 +404,24 @@ class CareerStore:
             ).rowcount
             if updated != 1:
                 raise CareerError(ErrorCode.STATE_CONFLICT, "optimistic update failed")
-            event_json = canonical_json(event)
-            event_hash = hashlib.sha256(event_json.encode()).hexdigest()
-            outbox_id = f"career-outbox:{hashlib.sha256(event_idempotency_key.encode()).hexdigest()[:24]}"
+            outbox_record = outbox_port.append_in_transaction(event)
+            if (
+                not isinstance(outbox_record, OutboxRecord)
+                or outbox_record.workspace_id != receipt.workspace_id
+                or outbox_record.template_id != "career_sim"
+                or outbox_record.event_id != event["event_id"]
+                or outbox_record.event_type != event["event_type"]
+                or outbox_record.schema_version != event["schema_version"]
+                or outbox_record.idempotency_key != event["idempotency_key"]
+                or outbox_record.correlation_id != event["correlation_id"]
+                or outbox_record.sequence != receipt.month
+            ):
+                raise CareerError(ErrorCode.STATE_CONFLICT, "shared outbox receipt binding failed")
             conn.execute(
-                """INSERT INTO career_outbox(
-                    outbox_id,episode_id,month,workspace_id,idempotency_key,payload_json,
-                    payload_hash,status,attempts,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,'pending',0,?,?)""",
-                (
-                    outbox_id, receipt.episode_id, receipt.month, receipt.workspace_id,
-                    event_idempotency_key, event_json, event_hash,
-                    datetime.now(timezone.utc).isoformat(),
-                    datetime.now(timezone.utc).isoformat(),
-                ),
+                "UPDATE career_steps SET core_event_id=? WHERE episode_id=? AND month=?",
+                (outbox_record.event_id, receipt.episode_id, receipt.month),
             )
-        return receipt
-
-    def outbox_record(
-        self, *, episode_id: str, workspace_id: str, month: int
-    ) -> dict[str, Any]:
-        self.episode(episode_id, workspace_id=workspace_id)
-        conn = self._connect()
-        try:
-            row = conn.execute(
-                "SELECT * FROM career_outbox WHERE episode_id=? AND month=?",
-                (episode_id, int(month)),
-            ).fetchone()
-        finally:
-            conn.close()
-        if row is None:
-            raise CareerError(ErrorCode.STATE_CONFLICT, "step outbox record is missing")
-        value = dict(row)
-        value["payload"] = json.loads(value.pop("payload_json"))
-        return value
-
-    def acknowledge_outbox(
-        self,
-        *,
-        outbox_id: str,
-        event_id: str,
-        expected_payload_hash: str,
-    ) -> None:
-        with self.transaction(immediate=True) as conn:
-            row = conn.execute(
-                "SELECT * FROM career_outbox WHERE outbox_id=?", (outbox_id,)
-            ).fetchone()
-            if row is None or row["payload_hash"] != expected_payload_hash:
-                raise CareerError(ErrorCode.STATE_CONFLICT, "outbox payload binding failed")
-            if row["core_event_id"] not in {None, event_id}:
-                raise CareerError(ErrorCode.STATE_CONFLICT, "outbox Core event binding conflicts")
-            conn.execute(
-                """UPDATE career_outbox SET status='delivered',core_event_id=?,
-                    attempts=attempts+1,last_error_code=NULL,updated_at=? WHERE outbox_id=?""",
-                (event_id, datetime.now(timezone.utc).isoformat(), outbox_id),
-            )
-            updated = conn.execute(
-                """UPDATE career_steps SET core_event_id=?
-                   WHERE episode_id=? AND month=? AND (core_event_id IS NULL OR core_event_id=?)""",
-                (event_id, row["episode_id"], row["month"], event_id),
-            ).rowcount
-            if updated != 1:
-                raise CareerError(ErrorCode.STATE_CONFLICT, "outbox step binding failed")
-
-    def fail_outbox(self, *, outbox_id: str, error_code: str) -> None:
-        with self.transaction(immediate=True) as conn:
-            updated = conn.execute(
-                """UPDATE career_outbox SET status='failed',attempts=attempts+1,
-                    last_error_code=?,updated_at=? WHERE outbox_id=? AND status!='delivered'""",
-                (error_code, datetime.now(timezone.utc).isoformat(), outbox_id),
-            ).rowcount
-            if updated != 1:
-                raise CareerError(ErrorCode.STATE_CONFLICT, "outbox failure update conflicts")
+        return receipt, outbox_record
 
     def reserve_official_operation(
         self,
@@ -688,9 +636,17 @@ class CareerTemplateMigrationAdapter:
         database_path: str,
         *,
         receipt_issuer: Callable[..., LifecycleReceipt],
+        lifecycle_authorizer: Callable[..., Mapping[str, Any]],
     ):
         self.store = CareerStore(database_path)
         self.receipt_issuer = receipt_issuer
+        self.lifecycle_authorizer = lifecycle_authorizer
+        self.database_identity_hash = hashlib.sha256(
+            canonical_json({
+                "template_id": "career_sim",
+                "database_path": str(self.store.path),
+            }).encode()
+        ).hexdigest()
         self.ledger_path = self.store.path.with_suffix(self.store.path.suffix + ".lifecycle.sqlite3")
         self._init_ledger()
 
@@ -702,9 +658,30 @@ class CareerTemplateMigrationAdapter:
     def _init_ledger(self) -> None:
         conn = self._ledger()
         try:
+            existing = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(migration_backups)").fetchall()
+            }
+            required = {
+                "backup_receipt_id", "receipt_json", "workspace_id", "template_id",
+                "database_identity_hash", "actor_id", "approval_id", "action_hash",
+                "command_json",
+            }
+            if existing and existing != required:
+                # Earlier candidate backups lacked authority bindings and are
+                # intentionally invalidated rather than silently promoted.
+                conn.execute("DROP TABLE migration_backups")
             conn.executescript(
                 """CREATE TABLE IF NOT EXISTS migration_backups(
-                       backup_receipt_id TEXT PRIMARY KEY, receipt_json TEXT NOT NULL);
+                       backup_receipt_id TEXT PRIMARY KEY,
+                       receipt_json TEXT NOT NULL,
+                       workspace_id TEXT NOT NULL,
+                       template_id TEXT NOT NULL,
+                       database_identity_hash TEXT NOT NULL,
+                       actor_id TEXT NOT NULL,
+                       approval_id TEXT NOT NULL,
+                       action_hash TEXT NOT NULL,
+                       command_json TEXT NOT NULL);
                    CREATE TABLE IF NOT EXISTS migration_transactions(
                        transaction_id TEXT PRIMARY KEY, action_hash TEXT NOT NULL,
                        command_json TEXT NOT NULL, migration_json TEXT NOT NULL,
@@ -719,22 +696,83 @@ class CareerTemplateMigrationAdapter:
             raise CareerError(ErrorCode.MIGRATION_FAILED, "migration identity/version mismatch")
         return {**self.store.migration_preview(), "workspace_id": identity.workspace_id, "target_version": target_version}
 
-    def backup(self, identity: InstallationIdentity) -> Mapping[str, Any]:
-        if identity.template_id != "career_sim":
+    def _authorize_lifecycle(
+        self,
+        command: LifecycleCommand,
+        *,
+        operation: str,
+        backup_receipt_id: str | None = None,
+    ) -> Mapping[str, Any]:
+        if (
+            command.template_id != "career_sim"
+            or not command.actor_id
+            or not command.approval_id
+            or re.fullmatch(r"[0-9a-f]{64}", command.action_hash) is None
+        ):
+            raise CareerError(ErrorCode.PERMISSION_DENIED, "lifecycle command binding is incomplete")
+        readback = self.lifecycle_authorizer(
+            command=command,
+            operation=operation,
+            backup_receipt_id=backup_receipt_id,
+            database_identity_hash=self.database_identity_hash,
+        )
+        expected = {
+            "workspace_id": command.workspace_id,
+            "template_id": command.template_id,
+            "actor_id": command.actor_id,
+            "approval_id": command.approval_id,
+            "action_hash": command.action_hash,
+            "operation": operation,
+            "database_identity_hash": self.database_identity_hash,
+        }
+        if (
+            readback.get("readback_ok") is not True
+            or readback.get("decision") != "allow"
+            or readback.get("approval_status") != "approved"
+            or readback.get("revoked") is not False
+            or any(readback.get(key) != value for key, value in expected.items())
+        ):
+            raise CareerError(ErrorCode.PERMISSION_DENIED, "Core lifecycle authorization readback failed")
+        return readback
+
+    def backup(
+        self,
+        identity: InstallationIdentity,
+        *,
+        command: LifecycleCommand | None = None,
+    ) -> Mapping[str, Any]:
+        if identity.template_id != "career_sim" or command is None:
             raise CareerError(ErrorCode.MIGRATION_FAILED, "migration identity mismatch")
+        if command.workspace_id != identity.workspace_id or command.template_id != identity.template_id:
+            raise CareerError(ErrorCode.WORKSPACE_MISMATCH, "backup command/identity binding mismatch")
+        self._authorize_lifecycle(command, operation="backup")
         backup_id = f"backup:{uuid.uuid4().hex}"
         path = self.store.path.with_name(f".{self.store.path.name}.{uuid.uuid4().hex}.bak")
         receipt = self.store.backup(path)
         conn = self._ledger()
         try:
             conn.execute(
-                "INSERT INTO migration_backups VALUES(?,?)",
-                (backup_id, canonical_json(asdict(receipt))),
+                "INSERT INTO migration_backups VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    backup_id, canonical_json(asdict(receipt)), identity.workspace_id,
+                    identity.template_id, self.database_identity_hash, command.actor_id,
+                    command.approval_id, command.action_hash,
+                    canonical_json(asdict(command)),
+                ),
             )
             conn.commit()
         finally:
             conn.close()
-        return {"backup_receipt_id": backup_id, **asdict(receipt)}
+        return {
+            "backup_receipt_id": backup_id,
+            "workspace_id": identity.workspace_id,
+            "template_id": identity.template_id,
+            "database_identity_hash": self.database_identity_hash,
+            "actor_id": command.actor_id,
+            "approval_id": command.approval_id,
+            "action_hash": command.action_hash,
+            **asdict(receipt),
+        }
 
     def apply_once(self, command: LifecycleCommand, migration_ids: Sequence[str]) -> Mapping[str, Any]:
         if command.template_id != "career_sim" or tuple(migration_ids) != (MIGRATION_ID,):
@@ -812,13 +850,25 @@ class CareerTemplateMigrationAdapter:
         conn = self._ledger()
         try:
             row = conn.execute(
-                "SELECT receipt_json FROM migration_backups WHERE backup_receipt_id=?",
+                "SELECT * FROM migration_backups WHERE backup_receipt_id=?",
                 (backup_receipt_id,),
             ).fetchone()
         finally:
             conn.close()
         if row is None or command.template_id != "career_sim":
             raise CareerError(ErrorCode.BACKUP_INVALID, "unknown migration backup receipt")
+        if (
+            row["workspace_id"] != command.workspace_id
+            or row["template_id"] != command.template_id
+            or row["database_identity_hash"] != self.database_identity_hash
+            or row["actor_id"] != command.actor_id
+            or row["approval_id"] != command.approval_id
+            or row["action_hash"] != command.action_hash
+        ):
+            raise CareerError(ErrorCode.BACKUP_INVALID, "backup scope/command binding mismatch")
+        self._authorize_lifecycle(
+            command, operation=operation, backup_receipt_id=backup_receipt_id
+        )
         backup = BackupReceipt(**json.loads(row["receipt_json"]))
         self.store = CareerStore.restore_backup(
             backup_path=backup.backup_path,

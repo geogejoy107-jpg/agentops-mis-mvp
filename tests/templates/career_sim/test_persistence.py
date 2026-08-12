@@ -27,7 +27,7 @@ class PersistenceTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.store = CareerStore(self.root / "career.db")
         self.core = FakeMisCorePort()
-        self.service = CareerSimService(self.store, core_port=self.core)
+        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core)
         self.migration = self.service.install()
         self.permission = PermissionContext(
             "workspace-a",
@@ -64,7 +64,7 @@ class PersistenceTests(unittest.TestCase):
         conn = sqlite3.connect(legacy_path)
         try:
             conn.execute("DROP TABLE career_official_operations")
-            conn.execute("DROP TABLE career_outbox")
+            conn.execute("CREATE TABLE career_outbox(outbox_id TEXT PRIMARY KEY)")
             conn.commit()
         finally:
             conn.close()
@@ -74,6 +74,13 @@ class PersistenceTests(unittest.TestCase):
         self.assertTrue(repaired.readback_ok)
         self.assertTrue(repaired.rollback_available)
         self.assertTrue(restarted.verify()["ok"])
+        conn = sqlite3.connect(legacy_path)
+        try:
+            self.assertIsNone(conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='career_outbox'"
+            ).fetchone())
+        finally:
+            conn.close()
 
     def test_restart_restores_and_continues(self):
         first = self.service.run_to_completion(
@@ -83,7 +90,7 @@ class PersistenceTests(unittest.TestCase):
             stop_after_month=24,
         )
         self.assertEqual(first.month, 24)
-        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core)
+        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
         restored = restarted.resume(self.snapshot.episode_id, permission=self.permission)
         self.assertEqual(restored.state_hash, first.state_hash)
         final = restarted.run_to_completion(
@@ -119,7 +126,7 @@ class PersistenceTests(unittest.TestCase):
             idempotency_key="durable:one",
             core_run_id="run:career",
         )
-        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core)
+        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
         second_snapshot, second_receipt = restarted.step(
             self.snapshot.episode_id,
             action,
@@ -132,8 +139,8 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(len(self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")), 1)
 
     def test_concurrent_stale_writers_allow_exactly_one(self):
-        service_a = CareerSimService(CareerStore(self.store.path), core_port=self.core)
-        service_b = CareerSimService(CareerStore(self.store.path), core_port=self.core)
+        service_a = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
+        service_b = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
         obs_a = service_a.observe(self.snapshot.episode_id, permission=self.permission)
         obs_b = service_b.observe(self.snapshot.episode_id, permission=self.permission)
         action_a = ExplainableCareerPolicy().decide(obs_a)
@@ -172,8 +179,8 @@ class PersistenceTests(unittest.TestCase):
             core_run_id="run:career",
         )
         steps = self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")
-        self.assertEqual(len(self.core.events), 1)
-        self.assertEqual(steps[0]["core_event_id"], next(iter(self.core.events)))
+        self.assertEqual(len(self.core.outbox), 1)
+        self.assertEqual(steps[0]["core_event_id"], next(iter(self.core.outbox.values())).event_id)
 
     def test_official_launch_fence_survives_restart_and_prevents_relaunch(self):
         action = ExplainableCareerPolicy().decide(
@@ -206,12 +213,12 @@ class PersistenceTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, ErrorCode.DUPLICATE_CONFLICT)
 
-    def test_core_failure_leaves_atomic_step_and_retryable_outbox(self):
+    def test_shared_outbox_failure_rolls_back_domain_step_atomically(self):
         action = ExplainableCareerPolicy().decide(
             self.service.observe(self.snapshot.episode_id, permission=self.permission)
         )
-        original = self.core.append_domain_event
-        self.core.append_domain_event = lambda *args, **kwargs: (_ for _ in ()).throw(
+        original = self.core.append_in_transaction
+        self.core.append_in_transaction = lambda *args, **kwargs: (_ for _ in ()).throw(
             RuntimeError("injected Core outage")
         )
         with self.assertRaises(RuntimeError):
@@ -219,21 +226,15 @@ class PersistenceTests(unittest.TestCase):
                 self.snapshot.episode_id, action, permission=self.permission,
                 idempotency_key="outbox:fault", core_run_id="run:career",
             )
-        step = self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")[0]
-        outbox = self.store.outbox_record(
-            episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1
-        )
-        self.assertIsNone(step["core_event_id"])
-        self.assertEqual(outbox["status"], "failed")
-        self.core.append_domain_event = original
+        self.assertEqual(self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a"), ())
+        self.assertEqual(self.store.episode(self.snapshot.episode_id, workspace_id="workspace-a")["latest_month"], 0)
+        self.core.append_in_transaction = original
         self.service.step(
             self.snapshot.episode_id, action, permission=self.permission,
             idempotency_key="outbox:fault", core_run_id="run:career",
         )
-        delivered = self.store.outbox_record(
-            episode_id=self.snapshot.episode_id, workspace_id="workspace-a", month=1
-        )
-        self.assertEqual(delivered["status"], "delivered")
+        self.assertEqual(len(self.core.outbox), 1)
+        self.assertEqual(len(self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")), 1)
         next_action = ExplainableCareerPolicy().decide(
             self.service.observe(self.snapshot.episode_id, permission=self.permission)
         )
@@ -300,7 +301,7 @@ class PersistenceTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertNotIn("career_memory_candidates", tables)
-        self.assertIn("career_outbox", tables)
+        self.assertNotIn("career_outbox", tables)
         with self.assertRaises(ValueError):
             self.service.propose_memory(
                 episode_id=self.snapshot.episode_id,
