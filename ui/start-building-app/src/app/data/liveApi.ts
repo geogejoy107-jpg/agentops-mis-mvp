@@ -11,7 +11,20 @@ import type {
   ToolCall,
 } from "./mockData";
 
-const API_BASE = import.meta.env.VITE_AGENTOPS_API_BASE || "/mis-api";
+function sameOriginApiBase(configured?: string): string {
+  const raw = configured || "/mis-api";
+  if (typeof window === "undefined") {
+    if (!raw.startsWith("/") || raw.startsWith("//")) return "/mis-api";
+    return raw.replace(/\/$/, "");
+  }
+  const resolved = new URL(raw, window.location.origin);
+  if (resolved.origin !== window.location.origin) {
+    throw new Error("VITE_AGENTOPS_API_BASE must resolve to the current origin");
+  }
+  return `${resolved.pathname}${resolved.search}`.replace(/\/$/, "");
+}
+
+const API_BASE = sameOriginApiBase(import.meta.env.VITE_AGENTOPS_API_BASE);
 const HUMAN_AUTH_CSRF_KEY = "agentops-human-auth-csrf";
 export const HUMAN_AUTH_UNAUTHORIZED_EVENT = "agentops:human-auth-unauthorized";
 const HUMAN_SESSION_UNAUTHORIZED_ERRORS = new Set([
@@ -4414,6 +4427,264 @@ export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
   }
   return res.json() as Promise<T>;
+}
+
+export interface TemplateManifestExtension {
+  id: string;
+  risk?: string;
+  side_effect?: string;
+  approval?: string;
+  action?: string;
+  default?: string;
+}
+
+export interface TemplateManifestV1 {
+  id: string;
+  name: string;
+  version: string;
+  category: string;
+  description: string;
+  publisher: string;
+  min_mis_version: string;
+  capabilities: string[];
+  agents: TemplateManifestExtension[];
+  tools: TemplateManifestExtension[];
+  permissions: TemplateManifestExtension[];
+  workflows: TemplateManifestExtension[];
+  migrations: TemplateManifestExtension[];
+  [key: string]: unknown;
+}
+
+export interface TemplatePackageV1 {
+  publisher: string;
+  template_id: string;
+  version: string;
+  manifest_hash: string;
+  signature_status: string;
+  compatibility_status: string;
+  status: string;
+  manifest: TemplateManifestV1;
+}
+
+export interface TemplateInstallationV1 {
+  workspace_id: string;
+  template_id: string;
+  publisher: string;
+  version: string;
+  profile_id?: string | null;
+  state: string;
+  previous_version?: string | null;
+  revision: number;
+  updated_at: string;
+}
+
+export interface ProductProfileV1 {
+  profile_id: string;
+  template_id: string;
+  version: string;
+  status: string;
+  profile: {
+    id: string;
+    name: string;
+    description: string;
+    budgets?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+}
+
+export interface TemplateHealthV1 {
+  status: string;
+  schema_version?: string;
+  contract_version?: string;
+  mis_version?: string;
+  pinned_version?: string;
+  installed_version?: string | null;
+  reasons?: string[];
+  counts?: Record<string, number>;
+  canonical?: boolean;
+  false_success?: boolean;
+}
+
+export interface TemplatePlatformSnapshot {
+  templates: TemplatePackageV1[];
+  installations: TemplateInstallationV1[];
+  profiles: ProductProfileV1[];
+  platformHealth: TemplateHealthV1;
+  runtimeHealth: TemplateHealthV1;
+  metrics: {
+    contract_version: string;
+    installations: number;
+    lifecycle_operations: Record<string, number>;
+    outbox: Record<string, number>;
+    runtime: {
+      requests: number;
+      receipts: number;
+      input_tokens: number;
+      output_tokens: number;
+      reasoning_tokens: number;
+      cost_usd: number;
+      latency_ms: number;
+      states: Record<string, number>;
+    };
+    sensitive_payloads_omitted: boolean;
+  };
+}
+
+export interface TemplateLifecycleOperationV1 {
+  operation_id: string;
+  workspace_id: string;
+  template_id: string;
+  operation: string;
+  target_version: string;
+  action_hash: string;
+  idempotency_key: string;
+  actor_id: string;
+  prepared_run_id: string;
+  prepared_audit_id: string;
+  status: string;
+  approval_id?: string | null;
+  approval_subject?: {
+    subject_type: string;
+    subject_id: string;
+    subject_hash: string;
+  };
+  prepared_action_requirement?: {
+    workspace_id: string;
+    run_id: string;
+    requested_by_agent_id: string;
+    action_type: string;
+    target_resource: string;
+    action_hash: string;
+  };
+}
+
+export interface TemplateLifecycleReceiptV1 {
+  receipt_id: string;
+  operation_id: string;
+  operation: string;
+  final_state: string;
+  final_version: string;
+  action_hash: string;
+  approval_id: string;
+  run_id: string;
+  audit_id: string;
+  readback_hash: string;
+  receipt_hash: string;
+  backup_id?: string | null;
+}
+
+export interface TemplateGovernancePreparationV1 {
+  prepared_action: { action_id: string; action_hash: string; status: string };
+  approval: { approval_id: string; decision: string };
+}
+
+export interface TemplateRuntimeReceiptV1 {
+  runtime_receipt_id: string;
+  runtime_request_id: string;
+  state: string;
+  revision: number;
+  previous_receipt_hash?: string | null;
+  receipt_hash: string;
+  output_ref?: string | null;
+  checkpoint_ref?: string | null;
+  error_code?: string | null;
+}
+
+export function prepareTemplateLifecycle(body: {
+  template_id: string;
+  operation: string;
+  target_version?: string;
+  profile_id?: string;
+  idempotency_key: string;
+  run_id: string;
+  audit_id: string;
+}): Promise<TemplateLifecycleOperationV1> {
+  return apiJson<TemplateLifecycleOperationV1>("/v1/templates/lifecycle/prepare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function bindTemplateLifecycleApproval(
+  operationId: string,
+  approvalId: string,
+): Promise<TemplateLifecycleOperationV1> {
+  return apiJson<TemplateLifecycleOperationV1>(
+    `/v1/templates/operations/${encodeURIComponent(operationId)}/approval`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approval_id: approvalId }),
+    },
+  );
+}
+
+export function prepareTemplateGovernance(operationId: string): Promise<TemplateGovernancePreparationV1> {
+  return apiJson<TemplateGovernancePreparationV1>(
+    `/v1/templates/operations/${encodeURIComponent(operationId)}/governance/prepare`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+  );
+}
+
+export function executeTemplateLifecycle(
+  operationId: string,
+  body: { run_id: string; audit_id: string; artifact_ids?: string[] },
+): Promise<TemplateLifecycleReceiptV1> {
+  return apiJson<TemplateLifecycleReceiptV1>(
+    `/v1/templates/operations/${encodeURIComponent(operationId)}/execute`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function restoreTemplateLifecycle(
+  operationId: string,
+  body: { backup_id: string; action_hash: string; run_id: string; audit_id: string },
+): Promise<Record<string, unknown>> {
+  return apiJson<Record<string, unknown>>(
+    `/v1/templates/operations/${encodeURIComponent(operationId)}/restore`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
+}
+
+export function startTemplateRuntime(body: Record<string, unknown>): Promise<TemplateRuntimeReceiptV1> {
+  return apiJson<TemplateRuntimeReceiptV1>("/v1/templates/runtime/start", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
+export function controlTemplateRuntime(
+  runtimeRequestId: string,
+  action: "interrupt" | "wait-approval" | "resume" | "cancel" | "reconcile",
+  body: Record<string, unknown> = {},
+): Promise<TemplateRuntimeReceiptV1> {
+  return apiJson<TemplateRuntimeReceiptV1>(
+    `/v1/templates/runtime/${encodeURIComponent(runtimeRequestId)}/${action}`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
+}
+
+export async function loadTemplatePlatformSnapshot(): Promise<TemplatePlatformSnapshot> {
+  const [catalog, installations, profiles, platformHealth, runtimeHealth, metrics] = await Promise.all([
+    apiJson<{ templates: TemplatePackageV1[] }>("/v1/templates"),
+    apiJson<{ installations: TemplateInstallationV1[] }>("/v1/templates/installations"),
+    apiJson<{ profiles: ProductProfileV1[] }>("/v1/templates/profiles"),
+    apiJson<TemplateHealthV1>("/v1/templates/health"),
+    apiJson<TemplateHealthV1>("/v1/templates/runtime/health"),
+    apiJson<TemplatePlatformSnapshot["metrics"]>("/v1/templates/metrics"),
+  ]);
+  return {
+    templates: catalog.templates,
+    installations: installations.installations,
+    profiles: profiles.profiles,
+    platformHealth,
+    runtimeHealth,
+    metrics,
+  };
 }
 
 async function optionalApiJson<T>(path: string, fallback: T): Promise<T> {

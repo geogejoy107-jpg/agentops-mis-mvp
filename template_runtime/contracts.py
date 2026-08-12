@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -1036,6 +1037,29 @@ def validate_product_profile(profile: Mapping[str, Any]) -> dict[str, Any]:
         errors.append("version must be semantic version")
     for field in ("configuration", "budgets", "submission"):
         _plain_mapping(profile.get(field), field, errors)
+    budgets = profile.get("budgets") if isinstance(profile.get("budgets"), Mapping) else {}
+    allowed_budget_fields = {
+        "model_usd",
+        "runtime_usd",
+        "input_tokens",
+        "output_tokens",
+        "reasoning_tokens",
+        "wall_time_sec",
+        "cpu_seconds",
+        "gpu_seconds",
+        "artifact_bytes",
+    }
+    unknown_budgets = sorted(set(budgets) - allowed_budget_fields)
+    if unknown_budgets:
+        errors.append("budgets has unknown fields: " + ", ".join(unknown_budgets))
+    for key, value in budgets.items():
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+            or value < 0
+        ):
+            errors.append(f"budgets.{key} must be a finite non-negative number")
     for field in ("policies", "evaluators"):
         _validate_namespaced_items(
             _plain_list(profile.get(field), field, errors),

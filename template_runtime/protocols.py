@@ -157,6 +157,9 @@ class RuntimeRequest:
 class RuntimeReceipt:
     runtime_receipt_id: str
     runtime_request_id: str
+    request_hash: str
+    revision: int
+    previous_receipt_hash: str | None
     state: RuntimeState
     provider: str
     model: str
@@ -173,7 +176,20 @@ class RuntimeReceipt:
     cost_usd: float
     latency_ms: int
     receipt_hash: str
+    created_at: str
     error_code: TemplateErrorCode | None
+
+
+@runtime_checkable
+class CoreReceiptVerifierPort(Protocol):
+    def verify(
+        self,
+        payload: Mapping[str, Any],
+        proof: Mapping[str, Any],
+        *,
+        purpose: str,
+        expected_bindings: Mapping[str, Any],
+    ) -> Mapping[str, Any]: ...
 
 
 @runtime_checkable
@@ -206,13 +222,17 @@ class TransactionalOutboxPort(Protocol):
 
     def claim(self, consumer_id: str, limit: int) -> Sequence[OutboxRecord]: ...
 
-    def acknowledge(self, outbox_id: str, delivery_receipt_hash: str) -> None: ...
+    def acknowledge(
+        self, outbox_id: str, delivery_receipt_hash: str, consumer_id: str
+    ) -> None: ...
 
-    def fail(self, outbox_id: str, error_code: str, retryable: bool) -> None: ...
+    def fail(
+        self, outbox_id: str, error_code: str, retryable: bool, consumer_id: str
+    ) -> None: ...
 
     def replay(self, outbox_id: str, idempotency_key: str) -> OutboxRecord: ...
 
-    def dead_letter(self, outbox_id: str, reason: str) -> None: ...
+    def dead_letter(self, outbox_id: str, reason: str, consumer_id: str) -> None: ...
 
 
 @runtime_checkable

@@ -33,6 +33,7 @@ import {
 import { pick, usePreferences } from "../../context/PreferencesContext";
 import { basicPixelProjectionAdapter } from "../../spatial/basicPixelProjection";
 import { SPATIAL_OS_FOUNDATION } from "../../spatial/catalog";
+import { safeExternalHttpUrl } from "../../security/safeUrl";
 import {
   agents as mockAgents,
   approvals as mockApprovals,
@@ -49,7 +50,9 @@ import {
   type Task,
 } from "../../data/mockData";
 
-const configuredStarOfficeUrl = import.meta.env.VITE_STAR_OFFICE_URL as string | undefined;
+const configuredStarOfficeUrl = safeExternalHttpUrl(
+  import.meta.env.VITE_STAR_OFFICE_URL as string | undefined,
+);
 
 interface PixelOfficeSnapshot {
   metrics: DashboardMetrics;
@@ -271,10 +274,12 @@ export function PixelOffice() {
   );
 
   const openRoute = (route: string) => {
-    if (route.startsWith("http")) {
-      window.open(route, "_blank", "noreferrer");
+    const external = safeExternalHttpUrl(route);
+    if (external) {
+      window.open(external, "_blank", "noopener,noreferrer");
       return;
     }
+    if (!route.startsWith("/")) return;
     navigate(route);
   };
 
@@ -325,7 +330,7 @@ export function PixelOffice() {
             <a
               href={configuredStarOfficeUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs"
               style={{ background: "var(--mis-surface2)", color: "var(--mis-dim)", border: "1px solid var(--mis-border)" }}
             >

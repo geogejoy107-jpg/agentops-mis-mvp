@@ -453,6 +453,19 @@ class ContractTests(unittest.TestCase):
         }
         self.assertEqual(validate_product_profile(profile)["id"], "bdci_2026_quant")
 
+        for invalid_budgets in (
+            {"model_usd": -1},
+            {"model_usd": float("nan")},
+            {"unknown_budget": 1},
+            {"input_tokens": True},
+        ):
+            invalid = copy.deepcopy(profile)
+            invalid["budgets"] = invalid_budgets
+            with self.subTest(budgets=invalid_budgets), self.assertRaises(
+                ContractViolation
+            ):
+                validate_product_profile(invalid)
+
     def test_product_profile_rejects_schema_drift(self) -> None:
         profile = {
             "schema_version": PROFILE_CONTRACT_VERSION,

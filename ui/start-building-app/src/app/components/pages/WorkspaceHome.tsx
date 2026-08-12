@@ -29,8 +29,11 @@ import {
   useLiveData,
   type LocalBriefResult,
 } from "../../data/liveApi";
+import { safeExternalHttpUrl } from "../../security/safeUrl";
 
-const STAR_OFFICE_URL = import.meta.env.VITE_STAR_OFFICE_URL as string | undefined;
+const STAR_OFFICE_URL = safeExternalHttpUrl(
+  import.meta.env.VITE_STAR_OFFICE_URL as string | undefined,
+);
 
 function formatRuntime(value: unknown) {
   if (!value || typeof value !== "object") return "unknown";
@@ -205,7 +208,7 @@ export function WorkspaceHome() {
                   <a
                     href={STAR_OFFICE_URL}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs"
                     style={{ background: "var(--mis-surface2)", color: "var(--mis-dim)", border: "1px solid var(--mis-border)" }}
                   >

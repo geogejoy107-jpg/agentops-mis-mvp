@@ -37,6 +37,7 @@ DEFAULT_BASE_URL = "http://127.0.0.1:8787"
 LOCAL_DEMO_DEFAULT_URL = os.environ.get("AGENTOPS_LOCAL_DEMO_DEFAULT_URL", DEFAULT_BASE_URL).rstrip("/")
 DEFAULT_WORKSPACE_ID = "local-demo"
 DEFAULT_REQUEST_TIMEOUT = 30
+MAX_TEMPLATE_JSON_BYTES = 2 * 1024 * 1024
 CONFIG_PATH = Path(os.environ.get("AGENTOPS_CONFIG", "~/.agentops/config.json")).expanduser()
 REORDERABLE_GLOBAL_OPTIONS = {
     "--base-url": True,
@@ -168,7 +169,17 @@ def parse_json_value(raw: str | None, fallback):
 def read_json_argument(value: str | None, *, label: str) -> dict:
     if not value:
         return {}
-    raw = sys.stdin.read() if value == "-" else Path(value).expanduser().read_text(encoding="utf-8")
+    if value == "-":
+        raw = sys.stdin.read(MAX_TEMPLATE_JSON_BYTES + 1)
+    else:
+        path = Path(value).expanduser()
+        if not path.is_file() or path.is_symlink():
+            raise SystemExit(f"{label} must be a regular non-symlink file")
+        if path.stat().st_size > MAX_TEMPLATE_JSON_BYTES:
+            raise SystemExit(f"{label} exceeds the bounded JSON file size")
+        raw = path.read_text(encoding="utf-8")
+    if len(raw.encode("utf-8")) > MAX_TEMPLATE_JSON_BYTES:
+        raise SystemExit(f"{label} exceeds the bounded JSON input size")
     parsed = parse_json_value(raw, {})
     if not isinstance(parsed, dict):
         raise SystemExit(f"{label} must decode to a JSON object")
@@ -4391,6 +4402,172 @@ def cmd_runtime_connectors(args, client: AgentOpsClient) -> dict:
     }
 
 
+def cmd_template_catalog(args, client: AgentOpsClient) -> dict:
+    query = {}
+    if args.template_id:
+        query["template_id"] = args.template_id
+    if args.version_constraint:
+        query["version_constraint"] = args.version_constraint
+    return client.get("/api/v1/templates", query=query)
+
+
+def cmd_template_health(args, client: AgentOpsClient) -> dict:
+    return client.get("/api/v1/templates/health")
+
+
+def cmd_template_metrics(args, client: AgentOpsClient) -> dict:
+    return client.get("/api/v1/templates/metrics")
+
+
+def cmd_template_audit(args, client: AgentOpsClient) -> dict:
+    query = {
+        key: value
+        for key, value in {
+            "template_id": args.template_id,
+            "correlation_id": args.correlation_id,
+            "limit": args.limit,
+        }.items()
+        if value is not None
+    }
+    return client.get("/api/v1/templates/audit", query=query)
+
+
+def cmd_template_runtime_health(args, client: AgentOpsClient) -> dict:
+    return client.get("/api/v1/templates/runtime/health")
+
+
+def cmd_template_installations(args, client: AgentOpsClient) -> dict:
+    return client.get("/api/v1/templates/installations")
+
+
+def cmd_template_profiles(args, client: AgentOpsClient) -> dict:
+    query = {"template_id": args.template_id} if args.template_id else None
+    return client.get("/api/v1/templates/profiles", query=query)
+
+
+def cmd_template_operation(args, client: AgentOpsClient) -> dict:
+    return client.get(f"/api/v1/templates/operations/{args.operation_id}")
+
+
+def cmd_template_register_manifest(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        "/api/v1/templates/manifests",
+        {"manifest": read_json_argument(args.file, label="manifest")},
+    )
+
+
+def cmd_template_register_profile(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        "/api/v1/templates/profiles",
+        {"profile": read_json_argument(args.file, label="profile")},
+    )
+
+
+def cmd_template_prepare(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        "/api/v1/templates/lifecycle/prepare",
+        {
+            "workspace_id": client.workspace_id,
+            "template_id": args.template_id,
+            "operation": args.operation,
+            "publisher": args.publisher,
+            "target_version": args.target_version,
+            "profile_id": args.profile_id,
+            "idempotency_key": args.idempotency_key,
+            "run_id": args.run_id,
+            "audit_id": args.audit_id,
+        },
+    )
+
+
+def cmd_template_bind_approval(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        f"/api/v1/templates/operations/{args.operation_id}/approval",
+        {"approval_id": args.approval_id},
+    )
+
+
+def cmd_template_execute(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        f"/api/v1/templates/operations/{args.operation_id}/execute",
+        {
+            "run_id": args.run_id,
+            "audit_id": args.audit_id,
+            "artifact_ids": split_csv(args.artifact_ids),
+        },
+    )
+
+
+def cmd_template_migration_dry_run(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        "/api/v1/templates/migration/dry-run",
+        {
+            "workspace_id": client.workspace_id,
+            "template_id": args.template_id,
+            "target_version": args.target_version,
+        },
+    )
+
+
+def cmd_template_migration_plan(args, client: AgentOpsClient) -> dict:
+    return client.get(f"/api/v1/templates/operations/{args.operation_id}/migration")
+
+
+def cmd_template_migration_backup(args, client: AgentOpsClient) -> dict:
+    return client.get(f"/api/v1/templates/migration/backups/{args.backup_id}")
+
+
+def cmd_template_restore(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        f"/api/v1/templates/operations/{args.operation_id}/restore",
+        {
+            "backup_id": args.backup_id,
+            "action_hash": args.action_hash,
+            "run_id": args.run_id,
+            "audit_id": args.audit_id,
+        },
+    )
+
+
+def cmd_template_runtime_get(args, client: AgentOpsClient) -> dict:
+    return client.get(f"/api/v1/templates/runtime/{args.runtime_request_id}")
+
+
+def cmd_template_runtime_start(args, client: AgentOpsClient) -> dict:
+    return client.post(
+        "/api/v1/templates/runtime/start",
+        {
+            "runtime_request_id": args.runtime_request_id,
+            "project_id": args.project_id,
+            "template_id": args.template_id,
+            "profile_id": args.profile_id,
+            "run_id": args.run_id,
+            "agent_id": args.agent_id or client.agent_id,
+            "team_id": args.team_id,
+            "provider": args.provider,
+            "model": args.model,
+            "policy_hash": args.policy_hash,
+            "idempotency_key": args.idempotency_key,
+            "checkpoint_ref": args.checkpoint_ref,
+            "input_ref": args.input_ref,
+        },
+    )
+
+
+def cmd_template_runtime_action(args, client: AgentOpsClient) -> dict:
+    payload = {
+        "reason": getattr(args, "reason", None),
+        "checkpoint_ref": getattr(args, "checkpoint_ref", None),
+        "action_hash": getattr(args, "action_hash", None),
+        "tool_call_id": getattr(args, "tool_call_id", None),
+        "approval_id": getattr(args, "approval_id", None),
+    }
+    return client.post(
+        f"/api/v1/templates/runtime/{args.runtime_request_id}/{args.runtime_action}",
+        {key: value for key, value in payload.items() if value is not None},
+    )
+
+
 def cmd_runtime_event_record(args, client: AgentOpsClient) -> dict:
     payload = {
         "workspace_id": client.workspace_id,
@@ -6217,6 +6394,108 @@ def build_parser() -> argparse.ArgumentParser:
     runtime_connectors = runtime_sub.add_parser("connectors", help="List runtime connector capability manifests and trust states.")
     runtime_connectors.set_defaults(handler="runtime_connectors")
 
+    template = sub.add_parser("template", help="Template Platform v1 catalog, lifecycle, profile, and diagnostic commands.")
+    template_sub = template.add_subparsers(dest="action", required=True)
+    template_catalog = template_sub.add_parser("catalog", help="List validated Template Platform packages.")
+    template_catalog.add_argument("--template-id", default=None)
+    template_catalog.add_argument("--version-constraint", default=None)
+    template_catalog.set_defaults(handler="template_catalog")
+    template_health = template_sub.add_parser("health", help="Read Template Platform schema, queue, and registry health.")
+    template_health.set_defaults(handler="template_health")
+    template_metrics = template_sub.add_parser("metrics", help="Read workspace-scoped lifecycle, queue, runtime token, cost, and latency metrics.")
+    template_metrics.set_defaults(handler="template_metrics")
+    template_audit = template_sub.add_parser("audit", help="Search workspace-scoped redaction-safe Template event metadata.")
+    template_audit.add_argument("--template-id", default=None)
+    template_audit.add_argument("--correlation-id", default=None)
+    template_audit.add_argument("--limit", type=int, default=100)
+    template_audit.set_defaults(handler="template_audit")
+    template_runtime_health = template_sub.add_parser("runtime-health", help="Read exact openJiuwen dependency and provider readiness without false success.")
+    template_runtime_health.set_defaults(handler="template_runtime_health")
+    template_installations = template_sub.add_parser("installations", help="List installations scoped to the configured workspace.")
+    template_installations.set_defaults(handler="template_installations")
+    template_profiles = template_sub.add_parser("profiles", help="List product profiles, optionally filtered by template.")
+    template_profiles.add_argument("--template-id", default=None)
+    template_profiles.set_defaults(handler="template_profiles")
+    template_operation = template_sub.add_parser("operation", help="Read one lifecycle operation and its approval/execution state.")
+    template_operation.add_argument("--operation-id", required=True)
+    template_operation.set_defaults(handler="template_operation")
+    template_manifest = template_sub.add_parser("register-manifest", help="Validate and register a manifest JSON file, or '-' for stdin.")
+    template_manifest.add_argument("--file", required=True)
+    template_manifest.set_defaults(handler="template_register_manifest")
+    template_profile = template_sub.add_parser("register-profile", help="Validate and register a product profile JSON file, or '-' for stdin.")
+    template_profile.add_argument("--file", required=True)
+    template_profile.set_defaults(handler="template_register_profile")
+    template_prepare = template_sub.add_parser("prepare", help="Preview one lifecycle action and return its exact approval subject hash.")
+    template_prepare.add_argument("--template-id", required=True)
+    template_prepare.add_argument("--operation", required=True, choices=["install", "activate", "disable", "upgrade", "rollback", "uninstall"])
+    template_prepare.add_argument("--publisher", default="agentops-mis")
+    template_prepare.add_argument("--target-version", default=None)
+    template_prepare.add_argument("--profile-id", default=None)
+    template_prepare.add_argument("--idempotency-key", required=True)
+    template_prepare.add_argument("--run-id", required=True)
+    template_prepare.add_argument("--audit-id", required=True)
+    template_prepare.set_defaults(handler="template_prepare")
+    template_approval = template_sub.add_parser("bind-approval", help="Bind an existing MIS Approval to a prepared lifecycle operation.")
+    template_approval.add_argument("--operation-id", required=True)
+    template_approval.add_argument("--approval-id", required=True)
+    template_approval.set_defaults(handler="template_bind_approval")
+    template_execute = template_sub.add_parser("execute", help="Execute an approved lifecycle operation exactly once and return its receipt.")
+    template_execute.add_argument("--operation-id", required=True)
+    template_execute.add_argument("--run-id", required=True)
+    template_execute.add_argument("--audit-id", required=True)
+    template_execute.add_argument("--artifact-ids", default="")
+    template_execute.set_defaults(handler="template_execute")
+    template_migration_dry_run = template_sub.add_parser("migration-dry-run", help="Read a checksum-bound migration plan without mutating installation state.")
+    template_migration_dry_run.add_argument("--template-id", required=True)
+    template_migration_dry_run.add_argument("--target-version", required=True)
+    template_migration_dry_run.set_defaults(handler="template_migration_dry_run")
+    template_migration_plan = template_sub.add_parser("migration-plan", help="Read the immutable migration plan bound to a lifecycle operation.")
+    template_migration_plan.add_argument("--operation-id", required=True)
+    template_migration_plan.set_defaults(handler="template_migration_plan")
+    template_migration_backup = template_sub.add_parser("migration-backup", help="Read and checksum-verify a migration backup.")
+    template_migration_backup.add_argument("--backup-id", required=True)
+    template_migration_backup.set_defaults(handler="template_migration_backup")
+    template_restore = template_sub.add_parser("restore", help="Restore a failed approved migration from its exact backup.")
+    template_restore.add_argument("--operation-id", required=True)
+    template_restore.add_argument("--backup-id", required=True)
+    template_restore.add_argument("--action-hash", required=True)
+    template_restore.add_argument("--run-id", required=True)
+    template_restore.add_argument("--audit-id", required=True)
+    template_restore.set_defaults(handler="template_restore")
+    template_runtime_get = template_sub.add_parser("runtime-get", help="Read one redaction-safe runtime request and latest receipt.")
+    template_runtime_get.add_argument("--runtime-request-id", required=True)
+    template_runtime_get.set_defaults(handler="template_runtime_get")
+    template_runtime_start = template_sub.add_parser("runtime-start", help="Start a Core-authorized openJiuwen runtime request.")
+    template_runtime_start.add_argument("--runtime-request-id", required=True)
+    template_runtime_start.add_argument("--project-id", required=True)
+    template_runtime_start.add_argument("--template-id", required=True)
+    template_runtime_start.add_argument("--profile-id", default=None)
+    template_runtime_start.add_argument("--run-id", required=True)
+    template_runtime_start.add_argument("--agent-id", default=None)
+    template_runtime_start.add_argument("--team-id", default=None)
+    template_runtime_start.add_argument("--provider", default="openjiuwen")
+    template_runtime_start.add_argument("--model", required=True)
+    template_runtime_start.add_argument("--policy-hash", required=True)
+    template_runtime_start.add_argument("--idempotency-key", required=True)
+    template_runtime_start.add_argument("--checkpoint-ref", default=None)
+    template_runtime_start.add_argument("--input-ref", required=True)
+    template_runtime_start.set_defaults(handler="template_runtime_start")
+    for runtime_action in ("interrupt", "wait-approval", "resume", "cancel", "reconcile"):
+        runtime_parser = template_sub.add_parser(f"runtime-{runtime_action}", help=f"{runtime_action.replace('-', ' ').title()} one Template runtime request.")
+        runtime_parser.add_argument("--runtime-request-id", required=True)
+        if runtime_action == "interrupt":
+            runtime_parser.add_argument("--reason", default="operator interrupt")
+        if runtime_action in {"wait-approval", "resume"}:
+            runtime_parser.add_argument("--checkpoint-ref", required=True)
+            runtime_parser.add_argument("--action-hash", required=True)
+        if runtime_action == "wait-approval":
+            runtime_parser.add_argument("--tool-call-id", required=True)
+        if runtime_action == "resume":
+            runtime_parser.add_argument("--approval-id", required=True)
+        if runtime_action == "cancel":
+            runtime_parser.add_argument("--action-hash", required=True)
+        runtime_parser.set_defaults(handler="template_runtime_action", runtime_action=runtime_action)
+
     runtime_event = sub.add_parser("runtime-event", help="Runtime internal event evidence commands.")
     runtime_event_sub = runtime_event.add_subparsers(dest="action", required=True)
     runtime_event_record = runtime_event_sub.add_parser("record", help="Record a redacted runtime/tool event summary for a run.")
@@ -6971,6 +7250,26 @@ HANDLERS = {
     "run_start": cmd_run_start,
     "run_heartbeat": cmd_run_heartbeat,
     "runtime_connectors": cmd_runtime_connectors,
+    "template_catalog": cmd_template_catalog,
+    "template_metrics": cmd_template_metrics,
+    "template_audit": cmd_template_audit,
+    "template_health": cmd_template_health,
+    "template_runtime_health": cmd_template_runtime_health,
+    "template_installations": cmd_template_installations,
+    "template_profiles": cmd_template_profiles,
+    "template_operation": cmd_template_operation,
+    "template_register_manifest": cmd_template_register_manifest,
+    "template_register_profile": cmd_template_register_profile,
+    "template_prepare": cmd_template_prepare,
+    "template_bind_approval": cmd_template_bind_approval,
+    "template_execute": cmd_template_execute,
+    "template_migration_dry_run": cmd_template_migration_dry_run,
+    "template_migration_plan": cmd_template_migration_plan,
+    "template_migration_backup": cmd_template_migration_backup,
+    "template_restore": cmd_template_restore,
+    "template_runtime_get": cmd_template_runtime_get,
+    "template_runtime_start": cmd_template_runtime_start,
+    "template_runtime_action": cmd_template_runtime_action,
     "runtime_event_record": cmd_runtime_event_record,
     "toolcall_record": cmd_toolcall_record,
     "artifact_list": cmd_artifact_list,

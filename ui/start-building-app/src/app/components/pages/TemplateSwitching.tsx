@@ -1,325 +1,226 @@
-import { useMemo, useState } from "react";
-import { ArrowRight, CheckCircle, Database, Layers3, Lock, Package, ShieldCheck, XCircle } from "lucide-react";
-import { StatusBadge } from "../shared/StatusBadge";
-import { templatePackages } from "../../data/mockData";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Box,
+  CheckCircle2,
+  ChevronRight,
+  Database,
+  HeartPulse,
+  Layers3,
+  LockKeyhole,
+  Package,
+  RefreshCw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench,
+} from "lucide-react";
 import { pick, usePreferences } from "../../context/PreferencesContext";
+import {
+  loadTemplatePlatformSnapshot,
+  ProductProfileV1,
+  TemplateInstallationV1,
+  TemplatePackageV1,
+  useLiveData,
+} from "../../data/liveApi";
+import { StatusBadge } from "../shared/StatusBadge";
+import { TemplateLifecycleConsole } from "./TemplateLifecycleConsole";
 
-type TargetBase = "notion" | "wb" | "plane" | "docmost";
+type View = "catalog" | "installed" | "profiles" | "health";
 
-const targetBases: Record<TargetBase, { name: string; status: string }> = {
-  notion: { name: "Notion", status: "dry_run" },
-  wb: { name: "W&B", status: "planned" },
-  plane: { name: "Plane", status: "planned" },
-  docmost: { name: "Docmost", status: "planned" },
+const surface = {
+  background: "var(--mis-surface)",
+  border: "1px solid var(--mis-border)",
 };
 
-const fieldMappingTable = [
-  { internal: "tasks.title", external: "page.title", migratable: true },
-  { internal: "tasks.description", external: "page.content", migratable: true },
-  { internal: "tasks.status", external: "select.status", migratable: true },
-  { internal: "memories.canonical_text", external: "page.content", migratable: true },
-  { internal: "runs.run_id", external: "N/A: stays in core", migratable: false },
-  { internal: "tool_calls.*", external: "N/A: stays in core", migratable: false },
-  { internal: "approvals.*", external: "N/A: stays in core", migratable: false },
-  { internal: "audit_logs.*", external: "N/A: stays in core", migratable: false },
-  { internal: "evaluations.*", external: "N/A: stays in core", migratable: false },
-];
+function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <section className={`rounded-lg ${className}`} style={surface}>{children}</section>;
+}
 
-const coreAlwaysLocal = [
-  "Run Ledger",
-  "Tool Call Ledger",
-  "Approval Workflow",
-  "Audit Log",
-  "Agent IAM",
-  "Evaluation / Quality Gate",
-];
-
-const capabilityGrid = [
-  { cap: "Task management", local: true, notion: true, wb: false, plane: true, docmost: false },
-  { cap: "Memory storage", local: true, notion: true, wb: false, plane: false, docmost: true },
-  { cap: "Artifact export", local: true, notion: true, wb: true, plane: false, docmost: false },
-  { cap: "Metrics & charts", local: true, notion: false, wb: true, plane: true, docmost: false },
-  { cap: "Webhook integration", local: false, notion: false, wb: true, plane: true, docmost: false },
-  { cap: "Audit trail", local: true, notion: false, wb: false, plane: false, docmost: false },
-  { cap: "OAuth support", local: false, notion: true, wb: true, plane: true, docmost: true },
-];
-
-export function TemplateSwitching() {
-  const { locale } = usePreferences();
-  const [selectedTemplate, setSelectedTemplate] = useState(templatePackages[0].template_id);
-  const [targetBase, setTargetBase] = useState<TargetBase>("notion");
-
-  const template = templatePackages.find(t => t.template_id === selectedTemplate)!;
-  const migratableCount = fieldMappingTable.filter(row => row.migratable).length;
-  const copy = useMemo(() => pick(locale, {
-    en: {
-      eyebrow: "Admin Console",
-      title: "Template + Base Switching",
-      subtitle: "Choose an operating template, preview what can move to an external base, and keep the sensitive AgentOps ledger local.",
-      packages: "Template packages",
-      currentPlan: "Current migration plan",
-      currentBase: "Current base",
-      targetBase: "Target base",
-      coreProtection: "Core protection",
-      coreProtectionBody: "These records stay in AgentOps MIS because they are audit, approval, identity, and quality-gate evidence.",
-      fieldMapping: "Field mapping",
-      internalField: "Internal field",
-      migratable: "Migratable",
-      capability: "Capability comparison",
-      selectedTemplate: "Selected template",
-      migrationMode: "Migration mode",
-      protectedObjects: "Protected objects",
-      previewOnly: "Preview only",
-      ready: "Ready",
-      dryRun: "Dry-run",
-      planned: "Planned",
-      demoChecks: "Demo checks",
-      demo1: "Show template choice",
-      demo2: "Switch Notion target",
-      demo3: "Point out local-only ledger",
-      demo4: "Open backend audit if needed",
-      protectedCount: "protected tables",
-      fieldsReady: "fields ready",
-    },
-    zh: {
-      eyebrow: "后台管理端",
-      title: "模板与外部库切换",
-      subtitle: "选择运营模板，预览哪些内容能迁移到外部知识库，同时把敏感的 AgentOps 账本留在本地核心。",
-      packages: "模板包",
-      currentPlan: "当前迁移计划",
-      currentBase: "当前本地库",
-      targetBase: "目标外部库",
-      coreProtection: "核心保护边界",
-      coreProtectionBody: "这些记录属于审计、审批、身份和质量门证据，必须保留在 AgentOps MIS 本地核心。",
-      fieldMapping: "字段映射",
-      internalField: "内部字段",
-      migratable: "可迁移",
-      capability: "能力对比",
-      selectedTemplate: "已选模板",
-      migrationMode: "迁移模式",
-      protectedObjects: "受保护对象",
-      previewOnly: "仅预览",
-      ready: "可用",
-      dryRun: "安全预演",
-      planned: "规划中",
-      demoChecks: "录屏检查",
-      demo1: "展示模板选择",
-      demo2: "切换 Notion 目标",
-      demo3: "指出本地账本不外迁",
-      demo4: "需要时跳转后台审计",
-      protectedCount: "张受保护表",
-      fieldsReady: "个字段可迁移",
-    },
-  }), [locale]);
-
+function EmptyState({ title, body }: { title: string; body: string }) {
   return (
-    <div className="space-y-4 w-full">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--mis-muted)" }}>
-            {copy.eyebrow}
-          </div>
-          <h1 className="text-xl font-semibold mt-1" style={{ color: "var(--mis-text)" }}>
-            {copy.title}
-          </h1>
-          <p className="text-xs mt-1 max-w-3xl" style={{ color: "var(--mis-dim)" }}>
-            {copy.subtitle}
-          </p>
-        </div>
+    <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
+      <Box size={28} style={{ color: "var(--mis-muted)" }} />
+      <div className="mt-3 text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{title}</div>
+      <p className="mt-1 max-w-lg text-xs leading-relaxed" style={{ color: "var(--mis-dim)" }}>{body}</p>
+    </div>
+  );
+}
 
-        <div className="grid grid-cols-3 gap-2 min-w-full xl:min-w-[460px]">
-          {[
-            { label: copy.selectedTemplate, value: template.name, icon: <Package size={14} /> },
-            { label: copy.migrationMode, value: targetBases[targetBase].name, icon: <Database size={14} /> },
-            { label: copy.protectedObjects, value: `${coreAlwaysLocal.length} ${copy.protectedCount}`, icon: <ShieldCheck size={14} /> },
-          ].map(item => (
-            <div key={item.label} className="rounded-lg p-2.5" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-              <div className="flex items-center gap-1.5 text-[10px]" style={{ color: "var(--mis-muted)" }}>
-                <span style={{ color: "var(--mis-cyan)" }}>{item.icon}</span>
-                {item.label}
-              </div>
-              <div className="text-xs font-semibold truncate mt-1" style={{ color: "var(--mis-text)" }}>{item.value}</div>
-            </div>
-          ))}
+function LoadingState() {
+  return (
+    <div className="space-y-3" aria-label="Loading template platform">
+      {[0, 1, 2].map((item) => (
+        <div key={item} className="h-24 animate-pulse rounded-lg" style={{ background: "var(--mis-surface2)" }} />
+      ))}
+    </div>
+  );
+}
+
+function ErrorState({ message, retry, copy }: { message: string; retry: () => void; copy: Record<string, string> }) {
+  const denied = /401|403|forbidden|unauthorized/i.test(message);
+  return (
+    <Panel className="p-6">
+      <div className="flex items-start gap-3">
+        {denied ? <LockKeyhole size={18} style={{ color: "var(--mis-warning)" }} /> : <AlertTriangle size={18} style={{ color: "var(--mis-warning)" }} />}
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{denied ? copy.permissionDenied : copy.loadFailed}</div>
+          <p className="mt-1 break-words text-xs" style={{ color: "var(--mis-dim)" }}>{message}</p>
+          <button type="button" onClick={retry} className="mt-4 inline-flex items-center gap-2 rounded px-3 py-2 text-xs font-semibold" style={{ background: "rgba(46,134,171,0.15)", color: "var(--mis-primary)" }}>
+            <RefreshCw size={13} /> {copy.retry}
+          </button>
         </div>
       </div>
+    </Panel>
+  );
+}
 
-      <div className="grid grid-cols-12 gap-4 items-start">
-        <section className="col-span-12 xl:col-span-8 space-y-4">
-          <div className="rounded-lg p-4" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-sm font-semibold flex items-center gap-2" style={{ color: "var(--mis-text)" }}>
-                <Layers3 size={15} style={{ color: "var(--mis-cyan)" }} />
-                {copy.packages}
-              </div>
-              <StatusBadge status={template.status} />
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {templatePackages.map(tpl => (
-                <button
-                  key={tpl.template_id}
-                  onClick={() => setSelectedTemplate(tpl.template_id)}
-                  className="text-left p-4 rounded-lg transition-all min-h-[132px]"
-                  style={{
-                    background: selectedTemplate === tpl.template_id ? "rgba(34,211,238,0.08)" : "var(--mis-surface2)",
-                    border: `1px solid ${selectedTemplate === tpl.template_id ? "rgba(34,211,238,0.34)" : "var(--mis-border)"}`,
-                  }}
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <Package size={14} style={{ color: selectedTemplate === tpl.template_id ? "var(--mis-cyan)" : "var(--mis-muted)" }} />
-                    <span className="text-xs font-semibold" style={{ color: selectedTemplate === tpl.template_id ? "var(--mis-cyan)" : "var(--mis-text)" }}>
-                      {tpl.name}
-                    </span>
-                    <StatusBadge status={tpl.status} />
-                  </div>
-                  <p className="text-[11px] leading-relaxed" style={{ color: "var(--mis-dim)" }}>{tpl.description}</p>
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {tpl.agent_roles.map(role => (
-                      <span key={role} className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: "var(--mis-bg)", color: "var(--mis-muted)" }}>
-                        {role}
-                      </span>
-                    ))}
-                  </div>
-                </button>
-              ))}
-            </div>
+function PackageCard({ item, selected, onSelect }: { item: TemplatePackageV1; selected: boolean; onSelect: () => void }) {
+  const manifest = item.manifest;
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="min-h-40 rounded-lg p-4 text-left transition-colors focus:outline-none focus:ring-2"
+      style={{
+        background: selected ? "rgba(34,211,238,0.08)" : "var(--mis-surface2)",
+        border: `1px solid ${selected ? "rgba(34,211,238,0.38)" : "var(--mis-border)"}`,
+      }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Package size={14} style={{ color: selected ? "var(--mis-cyan)" : "var(--mis-muted)" }} />
+            <span className="truncate text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{manifest.name}</span>
           </div>
+          <div className="mt-1 font-mono text-[10px]" style={{ color: "var(--mis-muted)" }}>{item.template_id} · v{item.version}</div>
+        </div>
+        <StatusBadge status={item.status} />
+      </div>
+      <p className="mt-3 line-clamp-2 text-[11px] leading-relaxed" style={{ color: "var(--mis-dim)" }}>{manifest.description}</p>
+      <div className="mt-3 flex items-center justify-between text-[10px]" style={{ color: "var(--mis-muted)" }}>
+        <span>{manifest.publisher}</span>
+        <span className="inline-flex items-center gap-1">{manifest.agents.length} agents <ChevronRight size={11} /></span>
+      </div>
+    </button>
+  );
+}
 
-          <div className="rounded-lg p-4" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <div className="text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{copy.fieldMapping}</div>
-              <div className="text-[11px]" style={{ color: "var(--mis-muted)" }}>
-                {migratableCount} / {fieldMappingTable.length} {copy.fieldsReady}
-              </div>
+function PackageDetail({ item, installation, copy, onCompleted }: { item: TemplatePackageV1; installation?: TemplateInstallationV1; copy: Record<string, string>; onCompleted: () => void }) {
+  const manifest = item.manifest;
+  return (
+    <div className="space-y-4">
+      <Panel className="p-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold" style={{ color: "var(--mis-text)" }}>{manifest.name}</h2>
+              <StatusBadge status={installation?.state || item.status} />
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[680px]">
-                <thead>
-                  <tr style={{ color: "var(--mis-muted)" }}>
-                    {[copy.internalField, `→ ${targetBases[targetBase].name}`, copy.migratable].map(h => (
-                      <th key={h} className="text-left pb-2 font-medium pr-4">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {fieldMappingTable.map(row => (
-                    <tr key={row.internal} style={{ color: "var(--mis-dim)", borderTop: "1px solid var(--mis-border)" }}>
-                      <td className="py-2 pr-4 font-mono text-[11px]">{row.internal}</td>
-                      <td className="py-2 pr-4 text-[11px]" style={{ color: row.migratable ? "var(--mis-dim)" : "var(--mis-muted)" }}>
-                        {row.external}
-                      </td>
-                      <td className="py-2 pr-4">
-                        {row.migratable
-                          ? <CheckCircle size={13} style={{ color: "var(--mis-success)" }} />
-                          : <XCircle size={13} style={{ color: "var(--mis-muted)" }} />
-                        }
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <p className="mt-2 max-w-3xl text-xs leading-relaxed" style={{ color: "var(--mis-dim)" }}>{manifest.description}</p>
           </div>
-        </section>
-
-        <aside className="col-span-12 xl:col-span-4 space-y-4">
-          <div className="rounded-lg p-4" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-            <div className="text-sm font-semibold mb-3" style={{ color: "var(--mis-text)" }}>{copy.currentPlan}</div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex-1 p-3 rounded-lg text-center" style={{ background: "rgba(42,157,143,0.1)", border: "1px solid rgba(42,157,143,0.24)" }}>
-                <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--mis-muted)" }}>{copy.currentBase}</div>
-                <div className="text-sm font-semibold mt-0.5" style={{ color: "var(--mis-success)" }}>Agent-MIS Local</div>
-                <StatusBadge status="ready" />
-              </div>
-              <ArrowRight size={18} style={{ color: "var(--mis-muted)" }} />
-              <div className="flex-1 p-3 rounded-lg text-center" style={{ background: "rgba(46,134,171,0.1)", border: "1px solid rgba(46,134,171,0.24)" }}>
-                <div className="text-[10px] uppercase tracking-wide" style={{ color: "var(--mis-muted)" }}>{copy.targetBase}</div>
-                <div className="text-sm font-semibold mt-0.5" style={{ color: "var(--mis-primary)" }}>{targetBases[targetBase].name}</div>
-                <StatusBadge status={targetBases[targetBase].status} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {(Object.entries(targetBases) as [TargetBase, { name: string; status: string }][]).map(([key, base]) => (
-                <button
-                  key={key}
-                  onClick={() => setTargetBase(key)}
-                  className="p-2.5 rounded-lg text-xs text-left transition-all"
-                  style={{
-                    background: targetBase === key ? "rgba(46,134,171,0.14)" : "var(--mis-surface2)",
-                    border: `1px solid ${targetBase === key ? "rgba(46,134,171,0.36)" : "var(--mis-border)"}`,
-                    color: targetBase === key ? "var(--mis-primary)" : "var(--mis-dim)",
-                  }}
-                >
-                  <div className="font-semibold">{base.name}</div>
-                  <div className="text-[10px] mt-0.5" style={{ color: "var(--mis-muted)" }}>
-                    {base.status === "dry_run" ? copy.dryRun : copy.planned}
-                  </div>
-                </button>
-              ))}
-            </div>
+          <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-[11px] lg:min-w-80">
+            <span style={{ color: "var(--mis-muted)" }}>{copy.version}</span><span className="font-mono" style={{ color: "var(--mis-text)" }}>{item.version}</span>
+            <span style={{ color: "var(--mis-muted)" }}>{copy.compatibility}</span><StatusBadge status={item.compatibility_status === "compatible" ? "ready" : "blocked"} label={item.compatibility_status} />
+            <span style={{ color: "var(--mis-muted)" }}>{copy.signature}</span><span style={{ color: "var(--mis-dim)" }}>{item.signature_status}</span>
+            <span style={{ color: "var(--mis-muted)" }}>{copy.minMis}</span><span className="font-mono" style={{ color: "var(--mis-dim)" }}>{manifest.min_mis_version}</span>
           </div>
+        </div>
+      </Panel>
+      <TemplateLifecycleConsole
+        key={`${item.publisher}:${item.template_id}:${item.version}:${installation?.revision ?? "uninstalled"}`}
+        item={item}
+        installation={installation}
+        copy={copy}
+        onCompleted={onCompleted}
+      />
 
-          <div className="rounded-lg p-4" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-            <div className="flex items-start gap-2">
-              <Lock size={14} className="mt-0.5 shrink-0" style={{ color: "var(--mis-purple)" }} />
-              <div>
-                <div className="text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{copy.coreProtection}</div>
-                <p className="text-[11px] leading-relaxed mt-1" style={{ color: "var(--mis-dim)" }}>
-                  {copy.coreProtectionBody}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {coreAlwaysLocal.map(item => (
-                <span key={item} className="text-[10px] px-2 py-1 rounded" style={{ background: "rgba(122,90,248,0.1)", color: "var(--mis-purple)" }}>
-                  {item}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-lg p-4" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-            <div className="text-sm font-semibold mb-3" style={{ color: "var(--mis-text)" }}>{copy.demoChecks}</div>
-            {[copy.demo1, copy.demo2, copy.demo3, copy.demo4].map((item, index) => (
-              <div key={item} className="flex items-center gap-2 py-2" style={{ borderTop: index === 0 ? "0" : "1px solid var(--mis-border)" }}>
-                <CheckCircle size={13} style={{ color: "var(--mis-success)" }} />
-                <span className="text-[11px]" style={{ color: "var(--mis-dim)" }}>{item}</span>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel className="p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--mis-text)" }}><Wrench size={14} style={{ color: "var(--mis-cyan)" }} />{copy.permissionsTools}</div>
+          <div className="mt-3 space-y-2">
+            {manifest.tools.length === 0 ? <p className="text-xs" style={{ color: "var(--mis-muted)" }}>{copy.noTools}</p> : manifest.tools.map((tool) => (
+              <div key={tool.id} className="flex items-center justify-between gap-3 rounded p-2.5" style={{ background: "var(--mis-surface2)" }}>
+                <div className="min-w-0"><div className="truncate font-mono text-[10px]" style={{ color: "var(--mis-text)" }}>{tool.id}</div><div className="mt-1 text-[10px]" style={{ color: "var(--mis-muted)" }}>{tool.side_effect || "none"} · approval {tool.approval || "policy"}</div></div>
+                <StatusBadge status={tool.risk === "high" || tool.risk === "critical" ? "attention" : "ready"} label={tool.risk || "bounded"} />
               </div>
             ))}
           </div>
-        </aside>
+        </Panel>
+        <Panel className="p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--mis-text)" }}><Layers3 size={14} style={{ color: "var(--mis-purple)" }} />{copy.versionsUpgrades}</div>
+          <div className="mt-3 space-y-3 text-xs">
+            <div className="flex justify-between"><span style={{ color: "var(--mis-muted)" }}>{copy.availableVersion}</span><span className="font-mono" style={{ color: "var(--mis-text)" }}>{item.version}</span></div>
+            <div className="flex justify-between"><span style={{ color: "var(--mis-muted)" }}>{copy.installedVersion}</span><span className="font-mono" style={{ color: "var(--mis-text)" }}>{installation?.version || copy.notInstalled}</span></div>
+            <div className="rounded p-3 text-[11px] leading-relaxed" style={{ background: "rgba(122,90,248,0.08)", color: "var(--mis-dim)" }}>
+              {copy.upgradeBoundary}
+            </div>
+          </div>
+        </Panel>
       </div>
 
-      <div className="rounded-lg p-4" style={{ background: "var(--mis-surface)", border: "1px solid var(--mis-border)" }}>
-        <div className="text-sm font-semibold mb-3" style={{ color: "var(--mis-text)" }}>{copy.capability}</div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs min-w-[760px]">
-            <thead>
-              <tr style={{ color: "var(--mis-muted)" }}>
-                {["Capability", "Agent-MIS Local", "Notion", "W&B", "Plane", "Docmost"].map(h => (
-                  <th key={h} className="text-left pb-2 font-medium pr-4">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {capabilityGrid.map(row => (
-                <tr key={row.cap} style={{ borderTop: "1px solid var(--mis-border)" }}>
-                  <td className="py-2 pr-4 text-xs" style={{ color: "var(--mis-dim)" }}>{row.cap}</td>
-                  {[row.local, row.notion, row.wb, row.plane, row.docmost].map((has, i) => (
-                    <td key={i} className="py-2 pr-4">
-                      {has
-                        ? <CheckCircle size={13} style={{ color: "var(--mis-success)" }} />
-                        : <XCircle size={13} style={{ color: "var(--mis-border)" }} />
-                      }
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <Panel className="p-4">
+        <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--mis-text)" }}><ShieldCheck size={14} style={{ color: "var(--mis-success)" }} />{copy.installPreview}</div>
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {[
+            [copy.agents, manifest.agents.length],
+            [copy.workflows, manifest.workflows.length],
+            [copy.permissions, manifest.permissions.length],
+          ].map(([label, value]) => <div key={label} className="rounded p-3" style={{ background: "var(--mis-surface2)" }}><div className="text-[10px]" style={{ color: "var(--mis-muted)" }}>{label}</div><div className="mt-1 text-lg font-semibold" style={{ color: "var(--mis-text)" }}>{value}</div></div>)}
         </div>
-      </div>
+        <p className="mt-3 text-[11px] leading-relaxed" style={{ color: "var(--mis-dim)" }}>{copy.approvalBoundary}</p>
+      </Panel>
+    </div>
+  );
+}
+
+function InstalledView({ installations, copy }: { installations: TemplateInstallationV1[]; copy: Record<string, string> }) {
+  if (!installations.length) return <Panel><EmptyState title={copy.noInstalled} body={copy.noInstalledBody} /></Panel>;
+  return <Panel className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-xs"><thead><tr style={{ color: "var(--mis-muted)", borderBottom: "1px solid var(--mis-border)" }}>{[copy.template, copy.version, copy.profile, copy.state, copy.revision, copy.updated].map((label) => <th key={label} className="px-4 py-3 text-left font-medium">{label}</th>)}</tr></thead><tbody>{installations.map((item) => <tr key={item.template_id} style={{ borderTop: "1px solid var(--mis-border)" }}><td className="px-4 py-3 font-mono" style={{ color: "var(--mis-text)" }}>{item.template_id}</td><td className="px-4 py-3" style={{ color: "var(--mis-dim)" }}>{item.version}</td><td className="px-4 py-3" style={{ color: "var(--mis-dim)" }}>{item.profile_id || "—"}</td><td className="px-4 py-3"><StatusBadge status={item.state} /></td><td className="px-4 py-3" style={{ color: "var(--mis-dim)" }}>r{item.revision}</td><td className="px-4 py-3" style={{ color: "var(--mis-muted)" }}>{item.updated_at}</td></tr>)}</tbody></table></div></Panel>;
+}
+
+function ProfilesView({ profiles, copy }: { profiles: ProductProfileV1[]; copy: Record<string, string> }) {
+  if (!profiles.length) return <Panel><EmptyState title={copy.noProfiles} body={copy.noProfilesBody} /></Panel>;
+  return <div className="grid gap-3 lg:grid-cols-2">{profiles.map((item) => <Panel key={item.profile_id} className="p-4"><div className="flex items-start justify-between gap-3"><div><div className="text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{item.profile.name}</div><div className="mt-1 font-mono text-[10px]" style={{ color: "var(--mis-muted)" }}>{item.profile_id} · {item.template_id}</div></div><StatusBadge status={item.status} /></div><p className="mt-3 text-[11px] leading-relaxed" style={{ color: "var(--mis-dim)" }}>{item.profile.description}</p></Panel>)}</div>;
+}
+
+export function TemplateSwitching() {
+  const { locale } = usePreferences();
+  const [view, setView] = useState<View>("catalog");
+  const [selectedId, setSelectedId] = useState("");
+  const { data, loading, error, refresh } = useLiveData(loadTemplatePlatformSnapshot, []);
+  const copy = useMemo(() => pick(locale, {
+    en: {
+      title: "Template Platform", subtitle: "Governed packages, product profiles, lifecycle state, permissions, and runtime diagnostics.", catalog: "Catalog", installed: "Installed", profiles: "Product profiles", health: "Health & diagnostics", loadFailed: "Template Platform could not be loaded", permissionDenied: "Template Platform access denied", retry: "Retry", noPackages: "No validated template packages", noPackagesBody: "The registry is reachable, but no packages have been registered. Register a signed or explicitly candidate-scoped manifest to begin.", noInstalled: "No templates installed", noInstalledBody: "Installation state is empty for this workspace. Use a governed lifecycle preview and matching MIS Approval before execution.", noProfiles: "No product profiles", noProfilesBody: "No bounded product profiles are registered yet.", version: "Version", compatibility: "Compatibility", signature: "Signature", minMis: "Minimum MIS", permissionsTools: "Permissions & tools", noTools: "This manifest declares no tools.", versionsUpgrades: "Versions & upgrades", availableVersion: "Available", installedVersion: "Installed", notInstalled: "Not installed", upgradeBoundary: "Upgrade, rollback, disable, and uninstall execute only after a fresh preview, exact action hash, MIS Approval, transactional readback, and receipt.", installPreview: "Install preview", agents: "Agents", workflows: "Workflows", permissions: "Permissions", approvalBoundary: "Preview is non-mutating. Installation never starts from this screen without an exact, approved lifecycle operation.", template: "Template", profile: "Profile", state: "State", revision: "Revision", updated: "Updated", platform: "Platform registry", runtime: "openJiuwen runtime", canonical: "Canonical promotion", canonicalOff: "Off by contract", reasons: "Reasons", counts: "Registry counts", degradedBody: "The platform is usable in a bounded mode, but one or more runtime dependencies are unavailable. No false success is reported.", healthyBody: "Registry schema and bounded lifecycle services are ready.", recovery: "Recovery", recoveryBody: "Retry diagnostics after restoring the exact pinned dependency/provider. Failed operations remain receipt-bound and replay-safe.", packageDetail: "Package detail", usage: "Workspace usage", requests: "Runtime requests", receipts: "Runtime receipts", tokens: "Tokens", cost: "Cost USD", latency: "Latency ms", lifecycleConsole: "Governed lifecycle", lifecycleBoundary: "Prepare is non-mutating. Binding and execution still require exact Core Approval, PreparedAction, Run and Audit readback.", operation: "Operation", targetVersion: "Target version", runId: "Core Run ID", auditId: "Run-bound Audit ID", idempotencyKey: "Idempotency key", prepareAction: "Prepare action", operationId: "Operation ID", preparedAction: "PreparedAction type", approvalId: "Core Approval ID", bindApproval: "Bind approval", executeAction: "Execute once", executionComplete: "Receipt readback",
+    },
+    zh: {
+      title: "模板平台", subtitle: "统一查看受治理模板包、产品配置、生命周期、权限和运行时诊断。", catalog: "模板目录", installed: "已安装", profiles: "产品配置", health: "健康与诊断", loadFailed: "模板平台加载失败", permissionDenied: "无权访问模板平台", retry: "重试", noPackages: "暂无已验证模板包", noPackagesBody: "注册表已连通，但还没有模板包。请先注册带签名或明确标记为候选范围的 Manifest。", noInstalled: "当前工作区未安装模板", noInstalledBody: "安装状态为空。执行前必须先生成受治理预览并绑定匹配的 MIS 审批。", noProfiles: "暂无产品配置", noProfilesBody: "尚未注册有边界的产品配置。", version: "版本", compatibility: "兼容性", signature: "签名", minMis: "最低 MIS", permissionsTools: "权限与工具", noTools: "该 Manifest 未声明工具。", versionsUpgrades: "版本与升级", availableVersion: "可用版本", installedVersion: "已安装版本", notInstalled: "未安装", upgradeBoundary: "升级、回滚、禁用和卸载仅在重新预览、精确 action hash、MIS 审批、事务读回和回执全部成立后执行。", installPreview: "安装预览", agents: "Agent", workflows: "工作流", permissions: "权限", approvalBoundary: "预览不会写入状态。没有精确审批的生命周期操作，本页面不会直接安装。", template: "模板", profile: "配置", state: "状态", revision: "修订", updated: "更新时间", platform: "平台注册表", runtime: "openJiuwen 运行时", canonical: "权威晋升", canonicalOff: "按契约关闭", reasons: "原因", counts: "注册表计数", degradedBody: "平台仍可在受限模式工作，但部分运行时依赖不可用；系统不会伪报成功。", healthyBody: "注册表结构和受治理生命周期服务已就绪。", recovery: "恢复方式", recoveryBody: "恢复精确锁定的依赖和 Provider 后重试诊断。失败操作仍受回执约束并可安全重放。", packageDetail: "模板详情", usage: "工作区用量", requests: "运行请求", receipts: "运行回执", tokens: "Token", cost: "成本 USD", latency: "延迟 ms", lifecycleConsole: "受治理生命周期", lifecycleBoundary: "预览不修改状态；绑定和执行仍需精确回读 Core Approval、PreparedAction、Run 与 Audit。", operation: "操作", targetVersion: "目标版本", runId: "Core Run ID", auditId: "绑定该 Run 的 Audit ID", idempotencyKey: "幂等键", prepareAction: "生成预览", operationId: "操作 ID", preparedAction: "PreparedAction 类型", approvalId: "Core Approval ID", bindApproval: "绑定审批", executeAction: "单次执行", executionComplete: "回执读回",
+    },
+  }), [locale]);
+
+  useEffect(() => {
+    if (!selectedId && data?.templates.length) setSelectedId(data.templates[0].template_id);
+  }, [data, selectedId]);
+
+  const selected = data?.templates.find((item) => item.template_id === selectedId) || data?.templates[0];
+  const installation = data?.installations.find((item) => item.template_id === selected?.template_id);
+  const nav: Array<[View, string, React.ReactNode]> = [["catalog", copy.catalog, <Package size={13} />], ["installed", copy.installed, <Database size={13} />], ["profiles", copy.profiles, <SlidersHorizontal size={13} />], ["health", copy.health, <HeartPulse size={13} />]];
+
+  return (
+    <div className="w-full space-y-4">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div><h1 className="text-xl font-semibold" style={{ color: "var(--mis-text)" }}>{copy.title}</h1><p className="mt-1 max-w-3xl text-xs" style={{ color: "var(--mis-dim)" }}>{copy.subtitle}</p></div>
+        <div className="flex flex-wrap gap-1 rounded-lg p-1" style={{ ...surface, background: "var(--mis-surface2)" }}>{nav.map(([id, label, icon]) => <button key={id} type="button" onClick={() => setView(id)} className="inline-flex items-center gap-1.5 rounded px-3 py-2 text-[11px] font-semibold" style={{ background: view === id ? "var(--mis-surface)" : "transparent", color: view === id ? "var(--mis-cyan)" : "var(--mis-dim)", border: view === id ? "1px solid var(--mis-border)" : "1px solid transparent" }}>{icon}{label}</button>)}</div>
+      </header>
+
+      {loading ? <LoadingState /> : error ? <ErrorState message={error} retry={refresh} copy={copy} /> : data ? (
+        <>
+          {view === "catalog" && (data.templates.length === 0 ? <Panel><EmptyState title={copy.noPackages} body={copy.noPackagesBody} /></Panel> : <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]"><Panel className="p-3"><div className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold" style={{ color: "var(--mis-text)" }}><Sparkles size={14} style={{ color: "var(--mis-cyan)" }} />{copy.catalog}</div><div className="space-y-2">{data.templates.map((item) => <PackageCard key={`${item.publisher}:${item.template_id}:${item.version}`} item={item} selected={item.template_id === selected?.template_id} onSelect={() => setSelectedId(item.template_id)} />)}</div></Panel>{selected ? <PackageDetail item={selected} installation={installation} copy={copy} onCompleted={refresh} /> : null}</div>)}
+          {view === "installed" && <InstalledView installations={data.installations} copy={copy} />}
+          {view === "profiles" && <ProfilesView profiles={data.profiles} copy={copy} />}
+          {view === "health" && <div className="grid gap-4 xl:grid-cols-2">{[[copy.platform, data.platformHealth], [copy.runtime, data.runtimeHealth]].map(([label, health]) => { const item = health as typeof data.platformHealth; const ready = item.status === "ready"; return <Panel key={label as string} className="p-4"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{ready ? <CheckCircle2 size={15} style={{ color: "var(--mis-success)" }} /> : <AlertTriangle size={15} style={{ color: "var(--mis-warning)" }} />}{label as string}</div><StatusBadge status={item.status} /></div><p className="mt-3 text-[11px] leading-relaxed" style={{ color: "var(--mis-dim)" }}>{ready ? copy.healthyBody : copy.degradedBody}</p>{item.reasons?.length ? <div className="mt-3"><div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--mis-muted)" }}>{copy.reasons}</div><div className="mt-2 flex flex-wrap gap-1.5">{item.reasons.map((reason) => <StatusBadge key={reason} status="attention" label={reason} />)}</div></div> : null}{item.counts ? <div className="mt-3 grid grid-cols-2 gap-2">{Object.entries(item.counts).map(([key, value]) => <div key={key} className="rounded p-2" style={{ background: "var(--mis-surface2)" }}><div className="text-[10px]" style={{ color: "var(--mis-muted)" }}>{key}</div><div className="mt-1 text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{value}</div></div>)}</div> : null}<div className="mt-4 flex items-center justify-between border-t pt-3 text-[11px]" style={{ borderColor: "var(--mis-border)", color: "var(--mis-muted)" }}><span>{copy.canonical}</span><StatusBadge status="disabled" label={copy.canonicalOff} /></div></Panel>; })}<Panel className="p-4 xl:col-span-2"><div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--mis-text)" }}><Database size={14} style={{ color: "var(--mis-cyan)" }} />{copy.usage}</div><div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-5">{[[copy.requests, data.metrics.runtime.requests], [copy.receipts, data.metrics.runtime.receipts], [copy.tokens, data.metrics.runtime.input_tokens + data.metrics.runtime.output_tokens + data.metrics.runtime.reasoning_tokens], [copy.cost, data.metrics.runtime.cost_usd], [copy.latency, data.metrics.runtime.latency_ms]].map(([label, value]) => <div key={label} className="rounded p-3" style={{ background: "var(--mis-surface2)" }}><div className="text-[10px]" style={{ color: "var(--mis-muted)" }}>{label}</div><div className="mt-1 text-sm font-semibold" style={{ color: "var(--mis-text)" }}>{value}</div></div>)}</div></Panel><Panel className="p-4 xl:col-span-2"><div className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--mis-text)" }}><RefreshCw size={14} style={{ color: "var(--mis-primary)" }} />{copy.recovery}</div><p className="mt-2 text-[11px] leading-relaxed" style={{ color: "var(--mis-dim)" }}>{copy.recoveryBody}</p><button type="button" onClick={refresh} className="mt-3 inline-flex items-center gap-2 rounded px-3 py-2 text-xs font-semibold" style={{ background: "rgba(46,134,171,0.15)", color: "var(--mis-primary)" }}><RefreshCw size={13} />{copy.retry}</button></Panel></div>}
+        </>
+      ) : null}
     </div>
   );
 }

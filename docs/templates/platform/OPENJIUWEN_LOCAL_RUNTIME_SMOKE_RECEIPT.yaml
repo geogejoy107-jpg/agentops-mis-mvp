@@ -1,0 +1,38 @@
+schema_version: openjiuwen-local-runtime-smoke-receipt/v1
+executed_at: "2026-08-12T12:24:13+08:00"
+canonical: false
+environment:
+  python: "3.11"
+  isolation: temporary_virtual_environment
+  credentials_used: false
+source:
+  repository: https://github.com/openJiuwen-ai/agent-core
+  tag: v0.1.16
+  annotated_tag_object: 3a322735253ce43b576620eeba41e7689e883864
+  peeled_commit: 1bd42cfebfc45205cfd81183f8fa7ba254a566d2
+distribution:
+  requirement: openjiuwen==0.1.16
+  wheel: openjiuwen-0.1.16-py3-none-any.whl
+  wheel_sha256: cbdf01cf7d0fd8d5137841a029161d49c0bf493ebf8d65eedb3496ff524af57f
+  structural_lock_verification: PASS
+  dependency_install: PASS
+  pip_check: PASS
+imports:
+  installed_version: "0.1.16"
+  required_modules: 5
+  runner: PASS
+  base_team: PASS
+execution:
+  upstream_example: examples/multi_agent/runtime_p2p.py
+  runtime: openJiuwen TeamRuntime
+  agents:
+    - planner
+    - coder
+    - reviewer
+  result: PASS
+boundaries:
+  model_or_external_provider_executed: false
+  mis_gateway_executed: false
+  core_run_artifact_receipt_readback: false
+  jiuwenswarm_executed: false
+  production_acceptance: false

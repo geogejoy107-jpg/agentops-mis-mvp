@@ -1,0 +1,1126 @@
+"""Pinned, fail-closed openJiuwen runtime adapter for Template Platform v1."""
+
+from __future__ import annotations
+
+import importlib.metadata
+import importlib.util
+import json
+import math
+import re
+import sqlite3
+import sys
+from dataclasses import asdict
+from typing import Any, Callable, Mapping, Protocol
+
+from .contracts import canonical_json_sha256
+from .platform import TemplatePlatformError, _json, _new_id, _utc_now
+from .protocols import RuntimeReceipt, RuntimeRequest, RuntimeState, TemplateErrorCode
+
+
+OPENJIUWEN_DISTRIBUTION = "openjiuwen"
+OPENJIUWEN_PINNED_VERSION = "0.1.16"
+OPENJIUWEN_SOURCE_TAG = "v0.1.16"
+OPENJIUWEN_SOURCE_TAG_OBJECT = "3a322735253ce43b576620eeba41e7689e883864"
+OPENJIUWEN_SOURCE_COMMIT = "1bd42cfebfc45205cfd81183f8fa7ba254a566d2"
+OPENJIUWEN_REQUIRED_PYTHON = ">=3.11,<3.14"
+
+
+class RuntimeProvider(Protocol):
+    def start(self, request: Mapping[str, Any]) -> Mapping[str, Any]: ...
+
+    def interrupt(self, runtime_request_id: str, reason: str) -> Mapping[str, Any]: ...
+
+    def resume(
+        self, runtime_request_id: str, checkpoint_ref: str
+    ) -> Mapping[str, Any]: ...
+
+    def cancel(self, runtime_request_id: str) -> Mapping[str, Any]: ...
+
+    def reconcile(self, runtime_request_id: str) -> Mapping[str, Any]: ...
+
+
+RUNTIME_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS template_runtime_requests_v1 (
+    runtime_request_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    template_id TEXT NOT NULL,
+    profile_id TEXT,
+    run_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    team_id TEXT,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    policy_hash TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    input_ref TEXT NOT NULL,
+    initial_checkpoint_ref TEXT,
+    checkpoint_ref TEXT,
+    request_hash TEXT NOT NULL,
+    pending_action_hash TEXT,
+    action_hash_consumed_at TEXT,
+    state TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(workspace_id, idempotency_key)
+);
+
+CREATE TABLE IF NOT EXISTS template_runtime_receipts_v1 (
+    runtime_receipt_id TEXT PRIMARY KEY,
+    runtime_request_id TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    previous_receipt_hash TEXT,
+    state TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    upstream_version TEXT NOT NULL,
+    output_schema_version TEXT NOT NULL,
+    output_ref TEXT,
+    checkpoint_ref TEXT,
+    event_ids_json TEXT NOT NULL DEFAULT '[]',
+    tool_call_ids_json TEXT NOT NULL DEFAULT '[]',
+    approval_ids_json TEXT NOT NULL DEFAULT '[]',
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT,
+    receipt_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(runtime_request_id, revision),
+    FOREIGN KEY(runtime_request_id) REFERENCES template_runtime_requests_v1(runtime_request_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_template_runtime_scope_v1
+ON template_runtime_requests_v1(workspace_id,template_id,run_id,updated_at);
+
+CREATE INDEX IF NOT EXISTS idx_template_runtime_receipt_request_v1
+ON template_runtime_receipts_v1(runtime_request_id,revision);
+"""
+
+
+class OpenJiuwenRuntimeService:
+    """Persisted runtime lifecycle with exact upstream compatibility gates."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        provider: RuntimeProvider | None = None,
+        version_probe: Callable[[], str | None] | None = None,
+        python_version_probe: Callable[[], tuple[int, int]] | None = None,
+    ) -> None:
+        self.conn = conn
+        self.conn.row_factory = sqlite3.Row
+        self.provider = provider
+        self.version_probe = version_probe or self._installed_version
+        self.python_version_probe = python_version_probe or (
+            lambda: (sys.version_info.major, sys.version_info.minor)
+        )
+
+    def initialize(self) -> None:
+        with self.conn:
+            self.conn.executescript(RUNTIME_SCHEMA_SQL)
+            request_columns = {
+                row[1]
+                for row in self.conn.execute(
+                    "PRAGMA table_info(template_runtime_requests_v1)"
+                ).fetchall()
+            }
+            if "initial_checkpoint_ref" not in request_columns:
+                self.conn.execute(
+                    "ALTER TABLE template_runtime_requests_v1 ADD COLUMN initial_checkpoint_ref TEXT"
+                )
+                self.conn.execute(
+                    "UPDATE template_runtime_requests_v1 SET initial_checkpoint_ref=checkpoint_ref"
+                )
+            if "request_hash" not in request_columns:
+                self.conn.execute(
+                    "ALTER TABLE template_runtime_requests_v1 ADD COLUMN request_hash TEXT NOT NULL DEFAULT ''"
+                )
+            for row in self.conn.execute(
+                "SELECT * FROM template_runtime_requests_v1 WHERE request_hash=''"
+            ).fetchall():
+                self.conn.execute(
+                    "UPDATE template_runtime_requests_v1 SET request_hash=? WHERE runtime_request_id=?",
+                    (self._request_hash(row), row["runtime_request_id"]),
+                )
+            receipt_columns = {
+                row[1]
+                for row in self.conn.execute(
+                    "PRAGMA table_info(template_runtime_receipts_v1)"
+                ).fetchall()
+            }
+            if "request_hash" not in receipt_columns:
+                self.conn.execute(
+                    "ALTER TABLE template_runtime_receipts_v1 ADD COLUMN request_hash TEXT NOT NULL DEFAULT ''"
+                )
+                self.conn.execute(
+                    """UPDATE template_runtime_receipts_v1
+                       SET request_hash=(SELECT request_hash FROM template_runtime_requests_v1 r
+                       WHERE r.runtime_request_id=template_runtime_receipts_v1.runtime_request_id)"""
+                )
+            receipt_chain_upgrade = "previous_receipt_hash" not in receipt_columns
+            if receipt_chain_upgrade:
+                self.conn.execute(
+                    "ALTER TABLE template_runtime_receipts_v1 ADD COLUMN previous_receipt_hash TEXT"
+                )
+                self._backfill_receipt_chain()
+
+    def health(self) -> dict[str, Any]:
+        python_version = self.python_version_probe()
+        python_compatible = (3, 11) <= python_version < (3, 14)
+        installed_version = self.version_probe()
+        exact_version = installed_version == OPENJIUWEN_PINNED_VERSION
+        provider_ready = self.provider is not None
+        reasons = []
+        if not python_compatible:
+            reasons.append("python_version_incompatible")
+        if installed_version is None:
+            reasons.append("dependency_not_installed")
+        elif not exact_version:
+            reasons.append("upstream_version_mismatch")
+        if not provider_ready:
+            reasons.append("provider_not_configured")
+        return {
+            "status": "ready" if not reasons else "unavailable",
+            "contract_version": "openjiuwen-runtime/v1",
+            "distribution": OPENJIUWEN_DISTRIBUTION,
+            "pinned_version": OPENJIUWEN_PINNED_VERSION,
+            "installed_version": installed_version,
+            "source_tag": OPENJIUWEN_SOURCE_TAG,
+            "source_tag_object": OPENJIUWEN_SOURCE_TAG_OBJECT,
+            "source_commit": OPENJIUWEN_SOURCE_COMMIT,
+            "python_requirement": OPENJIUWEN_REQUIRED_PYTHON,
+            "python_version": ".".join(str(part) for part in python_version),
+            "python_compatible": python_compatible,
+            "provider_ready": provider_ready,
+            "reasons": reasons,
+            "false_success": False,
+            "raw_prompt_response_storage": False,
+        }
+
+    def start(self, request: RuntimeRequest) -> RuntimeReceipt:
+        self._validate_request(request)
+        request_hash = self._request_hash(request)
+        existing = self.conn.execute(
+            """SELECT * FROM template_runtime_requests_v1
+               WHERE workspace_id=? AND idempotency_key=?""",
+            (request.workspace_id, request.idempotency_key),
+        ).fetchone()
+        if existing:
+            if (
+                existing["runtime_request_id"] != request.runtime_request_id
+                or existing["request_hash"] != request_hash
+                or existing["request_hash"] != self._request_hash(existing)
+            ):
+                raise TemplatePlatformError(
+                    TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                    "Runtime idempotency key is bound to different request content.",
+                )
+            return self.latest_receipt(request.runtime_request_id)
+        now = _utc_now()
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO template_runtime_requests_v1(
+                    runtime_request_id,workspace_id,project_id,template_id,profile_id,
+                    run_id,agent_id,team_id,provider,model,policy_hash,idempotency_key,
+                    input_ref,initial_checkpoint_ref,checkpoint_ref,request_hash,state,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    request.runtime_request_id,
+                    request.workspace_id,
+                    request.project_id,
+                    request.template_id,
+                    request.profile_id,
+                    request.run_id,
+                    request.agent_id,
+                    request.team_id,
+                    request.provider,
+                    request.model,
+                    request.policy_hash,
+                    request.idempotency_key,
+                    request.input_ref,
+                    request.checkpoint_ref,
+                    request.checkpoint_ref,
+                    request_hash,
+                    RuntimeState.PREPARED.value,
+                    now,
+                    now,
+                ),
+            )
+        health = self.health()
+        if health["status"] != "ready":
+            return self._record_receipt(
+                request.runtime_request_id,
+                state=RuntimeState.DEGRADED,
+                error_code=TemplateErrorCode.RUNTIME_UNAVAILABLE,
+            )
+        self._set_state(request.runtime_request_id, RuntimeState.STARTING)
+        try:
+            result = self._safe_provider_result(self.provider.start(asdict(request)))
+            state = self._runtime_state(result, RuntimeState.COMPLETED)
+            if state == RuntimeState.COMPLETED and not result.get("output_ref"):
+                return self._record_receipt(
+                    request.runtime_request_id,
+                    state=RuntimeState.FAILED,
+                    error_code=TemplateErrorCode.RECEIPT_INVALID,
+                )
+            return self._record_receipt(
+                request.runtime_request_id, state=state, result=result
+            )
+        except Exception:
+            return self._record_receipt(
+                request.runtime_request_id,
+                state=RuntimeState.FAILED,
+                error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+            )
+
+    def wait_for_approval(
+        self,
+        runtime_request_id: str,
+        *,
+        action_hash: str,
+        checkpoint_ref: str,
+        tool_call_id: str,
+    ) -> RuntimeReceipt:
+        if (
+            not re.fullmatch(r"[0-9a-f]{64}", action_hash)
+            or not checkpoint_ref
+            or not tool_call_id
+        ):
+            raise TemplatePlatformError(
+                TemplateErrorCode.ACTION_HASH_MISMATCH,
+                "Approval wait requires action hash, checkpoint and tool call reference.",
+            )
+        row = self._request_row(runtime_request_id)
+        if row["state"] not in {
+            RuntimeState.RUNNING.value,
+            RuntimeState.INTERRUPTED.value,
+        }:
+            raise TemplatePlatformError(
+                TemplateErrorCode.INVALID_STATE,
+                "Only an active runtime can enter approval wait.",
+            )
+        with self.conn:
+            self.conn.execute(
+                """UPDATE template_runtime_requests_v1 SET state=?,checkpoint_ref=?,
+                   pending_action_hash=?,action_hash_consumed_at=NULL,updated_at=?
+                   WHERE runtime_request_id=?""",
+                (
+                    RuntimeState.WAITING_APPROVAL.value,
+                    checkpoint_ref,
+                    action_hash,
+                    _utc_now(),
+                    runtime_request_id,
+                ),
+            )
+        return self._record_receipt(
+            runtime_request_id,
+            state=RuntimeState.WAITING_APPROVAL,
+            result={"checkpoint_ref": checkpoint_ref, "tool_call_ids": [tool_call_id]},
+        )
+
+    def interrupt(self, runtime_request_id: str, reason: str) -> RuntimeReceipt:
+        self._require_ready()
+        self._request_row(runtime_request_id)
+        try:
+            result = self._safe_provider_result(
+                self.provider.interrupt(runtime_request_id, reason[:500])
+            )
+            checkpoint_ref = self._bounded_reference(
+                result.get("checkpoint_ref"), "checkpoint_ref", allow_opaque=True
+            )
+            if not checkpoint_ref:
+                raise TemplatePlatformError(
+                    TemplateErrorCode.RECEIPT_INVALID,
+                    "Runtime interrupt requires a bounded checkpoint reference.",
+                )
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE template_runtime_requests_v1 SET checkpoint_ref=?,updated_at=? WHERE runtime_request_id=?",
+                    (checkpoint_ref, _utc_now(), runtime_request_id),
+                )
+            return self._record_receipt(
+                runtime_request_id, state=RuntimeState.INTERRUPTED, result=result
+            )
+        except Exception:
+            return self._record_receipt(
+                runtime_request_id,
+                state=RuntimeState.FAILED,
+                error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+            )
+
+    def resume(
+        self,
+        runtime_request_id: str,
+        checkpoint_ref: str,
+        action_hash: str,
+        *,
+        approval_id: str | None = None,
+        core_prepared_action: Mapping[str, Any] | None = None,
+    ) -> RuntimeReceipt:
+        self._require_ready()
+        row = self._request_row(runtime_request_id)
+        if row["action_hash_consumed_at"]:
+            if (
+                row["checkpoint_ref"] != checkpoint_ref
+                or row["pending_action_hash"] != action_hash
+                or not approval_id
+            ):
+                raise TemplatePlatformError(
+                    TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                    "Runtime resume replay differs from the consumed action.",
+                )
+            receipt = self.latest_receipt(runtime_request_id)
+            if approval_id not in receipt.approval_ids:
+                raise TemplatePlatformError(
+                    TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                    "Runtime resume replay uses another Approval.",
+                )
+            return receipt
+        if row["state"] != RuntimeState.WAITING_APPROVAL.value:
+            raise TemplatePlatformError(
+                TemplateErrorCode.INVALID_STATE, "Runtime is not resumable."
+            )
+        if row["checkpoint_ref"] != checkpoint_ref:
+            raise TemplatePlatformError(
+                TemplateErrorCode.ACTION_HASH_MISMATCH,
+                "Checkpoint does not match interrupted runtime state.",
+            )
+        if not row["pending_action_hash"] or row["pending_action_hash"] != action_hash:
+            raise TemplatePlatformError(
+                TemplateErrorCode.ACTION_HASH_MISMATCH,
+                "Approval action hash does not match prepared tool action.",
+            )
+        if not approval_id:
+            raise TemplatePlatformError(
+                TemplateErrorCode.APPROVAL_REQUIRED,
+                "Runtime resume requires an MIS Approval reference.",
+            )
+        self._require_core_authority_argument(core_prepared_action)
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            if core_prepared_action is not None:
+                self._consume_core_prepared_action(
+                    row,
+                    core_prepared_action,
+                    approval_id=approval_id,
+                )
+            self.conn.execute(
+                """UPDATE template_runtime_requests_v1 SET state=?,
+                   action_hash_consumed_at=?,updated_at=? WHERE runtime_request_id=?""",
+                (
+                    RuntimeState.RESUMING.value,
+                    _utc_now(),
+                    _utc_now(),
+                    runtime_request_id,
+                ),
+            )
+        except Exception:
+            self.conn.rollback()
+            raise
+        try:
+            result = self._safe_provider_result(
+                self.provider.resume(runtime_request_id, checkpoint_ref)
+            )
+            state = self._runtime_state(result, RuntimeState.RUNNING)
+            receipt = self._record_receipt(
+                runtime_request_id,
+                state=state,
+                result={**result, "approval_ids": [approval_id]},
+                commit=False,
+            )
+            self.conn.commit()
+            return receipt
+        except Exception:
+            try:
+                receipt = self._record_receipt(
+                    runtime_request_id,
+                    state=RuntimeState.FAILED,
+                    result={"approval_ids": [approval_id]},
+                    error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+                    commit=False,
+                )
+                self.conn.commit()
+                return receipt
+            except Exception:
+                self.conn.rollback()
+                raise
+
+    def cancel(self, runtime_request_id: str, action_hash: str) -> RuntimeReceipt:
+        self._require_ready()
+        row = self._request_row(runtime_request_id)
+        expected = canonical_json_sha256(
+            {"runtime_request_id": runtime_request_id, "operation": "cancel"}
+        )
+        if action_hash != expected:
+            raise TemplatePlatformError(
+                TemplateErrorCode.ACTION_HASH_MISMATCH,
+                "Cancel action hash does not match the bounded runtime action.",
+            )
+        try:
+            result = self._safe_provider_result(self.provider.cancel(runtime_request_id))
+            return self._record_receipt(
+                runtime_request_id, state=RuntimeState.CANCELLED, result=result
+            )
+        except Exception:
+            return self._record_receipt(
+                runtime_request_id,
+                state=RuntimeState.FAILED,
+                error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+            )
+
+    def reconcile(self, runtime_request_id: str) -> RuntimeReceipt:
+        self._require_ready()
+        self._request_row(runtime_request_id)
+        try:
+            result = self._safe_provider_result(self.provider.reconcile(runtime_request_id))
+            state = self._runtime_state(result, RuntimeState.DEGRADED)
+            if state == RuntimeState.COMPLETED and not result.get("output_ref"):
+                return self._record_receipt(
+                    runtime_request_id,
+                    state=RuntimeState.FAILED,
+                    error_code=TemplateErrorCode.RECEIPT_INVALID,
+                )
+            return self._record_receipt(runtime_request_id, state=state, result=result)
+        except Exception:
+            return self._record_receipt(
+                runtime_request_id,
+                state=RuntimeState.DEGRADED,
+                error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+            )
+
+    def latest_receipt(self, runtime_request_id: str) -> RuntimeReceipt:
+        self._verify_receipt_chain(runtime_request_id)
+        row = self.conn.execute(
+            """SELECT * FROM template_runtime_receipts_v1
+               WHERE runtime_request_id=? ORDER BY revision DESC LIMIT 1""",
+            (runtime_request_id,),
+        ).fetchone()
+        if not row:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID, "Runtime receipt was not found."
+            )
+        return self._receipt_from_row(row)
+
+    def get_request(self, runtime_request_id: str) -> dict[str, Any]:
+        """Return redaction-safe runtime request metadata for scope readback."""
+        row = dict(self._request_row(runtime_request_id))
+        row.pop("input_ref", None)
+        return row
+
+    def _record_receipt(
+        self,
+        runtime_request_id: str,
+        *,
+        state: RuntimeState,
+        result: Mapping[str, Any] | None = None,
+        error_code: TemplateErrorCode | None = None,
+        commit: bool = True,
+    ) -> RuntimeReceipt:
+        request = self._request_row(runtime_request_id)
+        request_hash = self._request_hash(request)
+        if request["request_hash"] != request_hash:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime request checksum verification failed.",
+            )
+        result = dict(result or {})
+        output_ref = self._bounded_reference(result.get("output_ref"), "output_ref")
+        if state == RuntimeState.COMPLETED:
+            self._require_output_artifact(request, output_ref)
+        checkpoint_ref = self._bounded_reference(
+            result.get("checkpoint_ref") or request["checkpoint_ref"],
+            "checkpoint_ref",
+            allow_opaque=True,
+        )
+        event_ids = self._bounded_ids(result.get("event_ids", ()), "event_ids")
+        tool_call_ids = self._bounded_ids(
+            result.get("tool_call_ids", ()), "tool_call_ids"
+        )
+        approval_ids = self._bounded_ids(
+            result.get("approval_ids", ()), "approval_ids"
+        )
+        previous = self.conn.execute(
+            """SELECT revision,receipt_hash FROM template_runtime_receipts_v1
+               WHERE runtime_request_id=? ORDER BY revision DESC LIMIT 1""",
+            (runtime_request_id,),
+        ).fetchone()
+        revision = int(previous["revision"]) + 1 if previous else 1
+        previous_receipt_hash = previous["receipt_hash"] if previous else None
+        now = _utc_now()
+        payload = {
+            "runtime_receipt_id": _new_id("tplrtrcp"),
+            "runtime_request_id": runtime_request_id,
+            "request_hash": request_hash,
+            "revision": revision,
+            "previous_receipt_hash": previous_receipt_hash,
+            "state": state,
+            "provider": request["provider"],
+            "model": request["model"],
+            "upstream_version": self.version_probe() or "unavailable",
+            "output_schema_version": "template-runtime-output/v1",
+            "output_ref": output_ref,
+            "checkpoint_ref": checkpoint_ref,
+            "event_ids": event_ids,
+            "tool_call_ids": tool_call_ids,
+            "approval_ids": approval_ids,
+            "input_tokens": self._bounded_integer(result.get("input_tokens", 0), "input_tokens", 10**12),
+            "output_tokens": self._bounded_integer(result.get("output_tokens", 0), "output_tokens", 10**12),
+            "reasoning_tokens": self._bounded_integer(result.get("reasoning_tokens", 0), "reasoning_tokens", 10**12),
+            "cost_usd": self._bounded_number(result.get("cost_usd", 0), "cost_usd", 10**7),
+            "latency_ms": self._bounded_integer(result.get("latency_ms", 0), "latency_ms", 31 * 24 * 60 * 60 * 1000),
+            "error_code": error_code,
+            "created_at": now,
+        }
+        receipt_hash = canonical_json_sha256(
+            {
+                **payload,
+                "state": state.value,
+                "event_ids": list(payload["event_ids"]),
+                "tool_call_ids": list(payload["tool_call_ids"]),
+                "approval_ids": list(payload["approval_ids"]),
+                "error_code": error_code.value if error_code else None,
+            }
+        )
+        receipt = RuntimeReceipt(**payload, receipt_hash=receipt_hash)
+        def persist() -> None:
+            self.conn.execute(
+                "UPDATE template_runtime_requests_v1 SET state=?,updated_at=? WHERE runtime_request_id=?",
+                (state.value, now, runtime_request_id),
+            )
+            self.conn.execute(
+                """INSERT INTO template_runtime_receipts_v1(
+                    runtime_receipt_id,runtime_request_id,request_hash,revision,previous_receipt_hash,state,provider,model,
+                    upstream_version,output_schema_version,output_ref,checkpoint_ref,
+                    event_ids_json,tool_call_ids_json,approval_ids_json,input_tokens,
+                    output_tokens,reasoning_tokens,cost_usd,latency_ms,error_code,
+                    receipt_hash,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    receipt.runtime_receipt_id,
+                    runtime_request_id,
+                    receipt.request_hash,
+                    revision,
+                    previous_receipt_hash,
+                    state.value,
+                    receipt.provider,
+                    receipt.model,
+                    receipt.upstream_version,
+                    receipt.output_schema_version,
+                    receipt.output_ref,
+                    receipt.checkpoint_ref,
+                    _json(list(receipt.event_ids)),
+                    _json(list(receipt.tool_call_ids)),
+                    _json(list(receipt.approval_ids)),
+                    receipt.input_tokens,
+                    receipt.output_tokens,
+                    receipt.reasoning_tokens,
+                    receipt.cost_usd,
+                    receipt.latency_ms,
+                    error_code.value if error_code else None,
+                    receipt.receipt_hash,
+                    now,
+                ),
+            )
+        if commit:
+            with self.conn:
+                persist()
+        else:
+            persist()
+        return receipt
+
+    def _receipt_from_row(self, row: sqlite3.Row) -> RuntimeReceipt:
+        request = self._request_row(row["runtime_request_id"])
+        if request["request_hash"] != self._request_hash(request):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime request checksum verification failed.",
+            )
+        receipt = RuntimeReceipt(
+            runtime_receipt_id=row["runtime_receipt_id"],
+            runtime_request_id=row["runtime_request_id"],
+            request_hash=row["request_hash"],
+            revision=int(row["revision"]),
+            previous_receipt_hash=row["previous_receipt_hash"],
+            state=RuntimeState(row["state"]),
+            provider=row["provider"],
+            model=row["model"],
+            upstream_version=row["upstream_version"],
+            output_schema_version=row["output_schema_version"],
+            output_ref=row["output_ref"],
+            checkpoint_ref=row["checkpoint_ref"],
+            event_ids=tuple(json.loads(row["event_ids_json"])),
+            tool_call_ids=tuple(json.loads(row["tool_call_ids_json"])),
+            approval_ids=tuple(json.loads(row["approval_ids_json"])),
+            input_tokens=row["input_tokens"],
+            output_tokens=row["output_tokens"],
+            reasoning_tokens=row["reasoning_tokens"],
+            cost_usd=row["cost_usd"],
+            latency_ms=row["latency_ms"],
+            receipt_hash=row["receipt_hash"],
+            created_at=row["created_at"],
+            error_code=TemplateErrorCode(row["error_code"])
+            if row["error_code"]
+            else None,
+        )
+        if receipt.request_hash != request["request_hash"]:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime receipt belongs to a different request checksum.",
+            )
+        expected_hash = canonical_json_sha256(
+            {
+                "runtime_receipt_id": receipt.runtime_receipt_id,
+                "runtime_request_id": receipt.runtime_request_id,
+                "request_hash": receipt.request_hash,
+                "revision": receipt.revision,
+                "previous_receipt_hash": receipt.previous_receipt_hash,
+                "state": receipt.state.value,
+                "provider": receipt.provider,
+                "model": receipt.model,
+                "upstream_version": receipt.upstream_version,
+                "output_schema_version": receipt.output_schema_version,
+                "output_ref": receipt.output_ref,
+                "checkpoint_ref": receipt.checkpoint_ref,
+                "event_ids": list(receipt.event_ids),
+                "tool_call_ids": list(receipt.tool_call_ids),
+                "approval_ids": list(receipt.approval_ids),
+                "input_tokens": receipt.input_tokens,
+                "output_tokens": receipt.output_tokens,
+                "reasoning_tokens": receipt.reasoning_tokens,
+                "cost_usd": receipt.cost_usd,
+                "latency_ms": receipt.latency_ms,
+                "error_code": receipt.error_code.value if receipt.error_code else None,
+                "created_at": receipt.created_at,
+            }
+        )
+        if expected_hash != receipt.receipt_hash:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime receipt checksum verification failed.",
+            )
+        return receipt
+
+    def _verify_receipt_chain(self, runtime_request_id: str) -> None:
+        rows = self.conn.execute(
+            """SELECT * FROM template_runtime_receipts_v1
+               WHERE runtime_request_id=? ORDER BY revision""",
+            (runtime_request_id,),
+        ).fetchall()
+        previous_hash: str | None = None
+        for expected_revision, row in enumerate(rows, 1):
+            if (
+                int(row["revision"]) != expected_revision
+                or row["previous_receipt_hash"] != previous_hash
+            ):
+                raise TemplatePlatformError(
+                    TemplateErrorCode.RECEIPT_INVALID,
+                    "Runtime receipt chain ordering verification failed.",
+                )
+            receipt = self._receipt_from_row(row)
+            previous_hash = receipt.receipt_hash
+
+    def _backfill_receipt_chain(self) -> None:
+        request_ids = [
+            row[0]
+            for row in self.conn.execute(
+                "SELECT DISTINCT runtime_request_id FROM template_runtime_receipts_v1"
+            ).fetchall()
+        ]
+        for runtime_request_id in request_ids:
+            previous_hash: str | None = None
+            rows = self.conn.execute(
+                """SELECT * FROM template_runtime_receipts_v1
+                   WHERE runtime_request_id=? ORDER BY revision,created_at,runtime_receipt_id""",
+                (runtime_request_id,),
+            ).fetchall()
+            for revision, row in enumerate(rows, 1):
+                receipt = RuntimeReceipt(
+                    runtime_receipt_id=row["runtime_receipt_id"],
+                    runtime_request_id=row["runtime_request_id"],
+                    request_hash=row["request_hash"],
+                    revision=revision,
+                    previous_receipt_hash=previous_hash,
+                    state=RuntimeState(row["state"]),
+                    provider=row["provider"], model=row["model"],
+                    upstream_version=row["upstream_version"],
+                    output_schema_version=row["output_schema_version"],
+                    output_ref=row["output_ref"], checkpoint_ref=row["checkpoint_ref"],
+                    event_ids=tuple(json.loads(row["event_ids_json"])),
+                    tool_call_ids=tuple(json.loads(row["tool_call_ids_json"])),
+                    approval_ids=tuple(json.loads(row["approval_ids_json"])),
+                    input_tokens=row["input_tokens"], output_tokens=row["output_tokens"],
+                    reasoning_tokens=row["reasoning_tokens"], cost_usd=row["cost_usd"],
+                    latency_ms=row["latency_ms"], receipt_hash="",
+                    created_at=row["created_at"],
+                    error_code=TemplateErrorCode(row["error_code"]) if row["error_code"] else None,
+                )
+                payload = asdict(receipt)
+                payload["state"] = receipt.state.value
+                payload["event_ids"] = list(receipt.event_ids)
+                payload["tool_call_ids"] = list(receipt.tool_call_ids)
+                payload["approval_ids"] = list(receipt.approval_ids)
+                payload["error_code"] = receipt.error_code.value if receipt.error_code else None
+                payload.pop("receipt_hash")
+                receipt_hash = canonical_json_sha256(payload)
+                self.conn.execute(
+                    """UPDATE template_runtime_receipts_v1
+                       SET revision=?,previous_receipt_hash=?,receipt_hash=?
+                       WHERE runtime_receipt_id=?""",
+                    (revision, previous_hash, receipt_hash, row["runtime_receipt_id"]),
+                )
+                previous_hash = receipt_hash
+
+    def _require_core_authority_argument(
+        self, prepared_action: Mapping[str, Any] | None
+    ) -> None:
+        tables = {
+            row[0]
+            for row in self.conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('approvals','prepared_actions')"
+            )
+        }
+        if tables and tables != {"approvals", "prepared_actions"}:
+            raise TemplatePlatformError(
+                TemplateErrorCode.APPROVAL_INVALID,
+                "Core runtime authority store is incomplete.",
+            )
+        if tables and prepared_action is None:
+            raise TemplatePlatformError(
+                TemplateErrorCode.APPROVAL_INVALID,
+                "Runtime resume requires current Core PreparedAction authority.",
+            )
+
+    def _consume_core_prepared_action(
+        self,
+        request: sqlite3.Row,
+        prepared_action: Mapping[str, Any],
+        *,
+        approval_id: str,
+    ) -> None:
+        action_id = str(prepared_action.get("action_id") or "")
+        current = self.conn.execute(
+            "SELECT * FROM prepared_actions WHERE action_id=?", (action_id,)
+        ).fetchone()
+        expected = {
+            "approval_id": approval_id,
+            "workspace_id": request["workspace_id"],
+            "run_id": request["run_id"],
+            "requested_by_agent_id": request["agent_id"],
+            "action_type": "template_runtime.resume",
+            "target_resource": request["runtime_request_id"],
+            "action_hash": request["pending_action_hash"],
+            "status": "approved",
+        }
+        if not current or not set(expected).issubset(current.keys()) or any(
+            current[key] != value for key, value in expected.items()
+        ):
+            raise TemplatePlatformError(
+                TemplateErrorCode.APPROVAL_INVALID,
+                "Core PreparedAction changed before runtime resume.",
+            )
+        columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(prepared_actions)")}
+        assignments = ["status='consumed'"]
+        values: list[Any] = []
+        if "consumed_at" in columns:
+            assignments.append("consumed_at=?")
+            values.append(_utc_now())
+        if "provider_side_effect_id" in columns:
+            assignments.append("provider_side_effect_id=?")
+            values.append(f"runtime:{request['runtime_request_id']}")
+        changed = self.conn.execute(
+            f"UPDATE prepared_actions SET {','.join(assignments)} WHERE action_id=? AND status='approved'",
+            (*values, action_id),
+        ).rowcount
+        if changed != 1:
+            raise TemplatePlatformError(
+                TemplateErrorCode.APPROVAL_INVALID,
+                "Core PreparedAction was already consumed or revoked.",
+            )
+
+    def _set_state(self, runtime_request_id: str, state: RuntimeState) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE template_runtime_requests_v1 SET state=?,updated_at=? WHERE runtime_request_id=?",
+                (state.value, _utc_now(), runtime_request_id),
+            )
+
+    def _require_output_artifact(
+        self, request: sqlite3.Row, output_ref: str | None
+    ) -> None:
+        if not output_ref or not output_ref.startswith("artifact:"):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Completed runtime output must be a Core Artifact reference.",
+            )
+        artifacts_table = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='artifacts'"
+        ).fetchone()
+        if not artifacts_table:
+            return
+        artifact_id = output_ref.removeprefix("artifact:")
+        artifact = self.conn.execute(
+            "SELECT 1 FROM artifacts WHERE artifact_id=? AND run_id=?",
+            (artifact_id, request["run_id"]),
+        ).fetchone()
+        if not artifact:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Completed runtime output Artifact is missing or belongs to another Run.",
+            )
+
+    def _require_ready(self) -> None:
+        if self.health()["status"] != "ready":
+            raise TemplatePlatformError(
+                TemplateErrorCode.RUNTIME_UNAVAILABLE,
+                "Pinned openJiuwen runtime is unavailable.",
+                details={"health": self.health()},
+            )
+
+    def _request_row(self, runtime_request_id: str) -> sqlite3.Row:
+        row = self.conn.execute(
+            "SELECT * FROM template_runtime_requests_v1 WHERE runtime_request_id=?",
+            (runtime_request_id,),
+        ).fetchone()
+        if not row:
+            raise TemplatePlatformError(
+                TemplateErrorCode.INVALID_STATE, "Runtime request was not found."
+            )
+        return row
+
+    @staticmethod
+    def _validate_request(request: RuntimeRequest) -> None:
+        required = {
+            "runtime_request_id": request.runtime_request_id,
+            "workspace_id": request.workspace_id,
+            "project_id": request.project_id,
+            "template_id": request.template_id,
+            "run_id": request.run_id,
+            "agent_id": request.agent_id,
+            "provider": request.provider,
+            "model": request.model,
+            "idempotency_key": request.idempotency_key,
+            "input_ref": request.input_ref,
+        }
+        missing = [name for name, value in required.items() if not value]
+        invalid_identifiers = [
+            name
+            for name, value in required.items()
+            if name != "input_ref"
+            and isinstance(value, str)
+            and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", value)
+        ]
+        if (
+            missing
+            or invalid_identifiers
+            or not re.fullmatch(r"[0-9a-f]{64}", request.policy_hash)
+            or not re.fullmatch(r"artifact:[A-Za-z0-9_.:-]{1,200}", request.input_ref)
+        ):
+            raise TemplatePlatformError(
+                TemplateErrorCode.INVALID_STATE,
+                "Runtime request is incomplete or contains invalid bounded references.",
+                details={
+                    "missing": missing,
+                    "invalid_identifiers": invalid_identifiers,
+                    "policy_hash_valid": bool(
+                        re.fullmatch(r"[0-9a-f]{64}", request.policy_hash)
+                    ),
+                    "input_ref_valid": bool(
+                        re.fullmatch(
+                            r"artifact:[A-Za-z0-9_.:-]{1,200}", request.input_ref
+                        )
+                    ),
+                },
+            )
+
+    @staticmethod
+    def _request_hash(request: RuntimeRequest | Mapping[str, Any]) -> str:
+        row_like = isinstance(request, Mapping) or isinstance(request, sqlite3.Row)
+
+        def value(name: str) -> Any:
+            if row_like:
+                return request[name]
+            return getattr(request, name)
+
+        return canonical_json_sha256(
+            {
+                name: value(name)
+                for name in (
+                    "runtime_request_id",
+                    "workspace_id",
+                    "project_id",
+                    "template_id",
+                    "profile_id",
+                    "run_id",
+                    "agent_id",
+                    "team_id",
+                    "provider",
+                    "model",
+                    "policy_hash",
+                    "idempotency_key",
+                    "input_ref",
+                )
+            }
+            | {
+                "checkpoint_ref": value("initial_checkpoint_ref")
+                if row_like
+                else request.checkpoint_ref
+            }
+        )
+
+    @staticmethod
+    def _safe_provider_result(result: Mapping[str, Any]) -> dict[str, Any]:
+        if not isinstance(result, Mapping):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RUNTIME_DEGRADED,
+                "Runtime provider returned a non-object result.",
+            )
+        forbidden = {
+            "prompt",
+            "raw_prompt",
+            "response",
+            "raw_response",
+            "secret",
+            "token",
+            "credentials",
+        }
+        leaked: set[str] = set()
+
+        def inspect(value: Any, path: str = "result") -> None:
+            if isinstance(value, Mapping):
+                for key, nested in value.items():
+                    normalized = str(key).lower()
+                    if normalized in forbidden or any(
+                        marker in normalized
+                        for marker in ("password", "api_key", "private_key", "access_token", "refresh_token")
+                    ):
+                        leaked.add(f"{path}.{key}")
+                    inspect(nested, f"{path}.{key}")
+            elif isinstance(value, (list, tuple)):
+                for index, nested in enumerate(value):
+                    inspect(nested, f"{path}[{index}]")
+
+        inspect(result)
+        if leaked:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RUNTIME_DEGRADED,
+                "Runtime provider attempted to return forbidden raw fields.",
+                details={"forbidden_fields": sorted(leaked)},
+            )
+        return dict(result)
+
+    @staticmethod
+    def _runtime_state(result: Mapping[str, Any], default: RuntimeState) -> RuntimeState:
+        try:
+            return RuntimeState(result.get("state", default.value))
+        except (TypeError, ValueError) as exc:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime provider returned an unknown state.",
+            ) from exc
+
+    @staticmethod
+    def _bounded_ids(value: Any, field: str) -> tuple[str, ...]:
+        if not isinstance(value, (list, tuple)) or len(value) > 256:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} must be a bounded reference list.",
+            )
+        values = tuple(value)
+        if any(
+            not isinstance(item, str)
+            or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", item)
+            for item in values
+        ):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} contains an invalid reference.",
+            )
+        return values
+
+    @staticmethod
+    def _bounded_reference(
+        value: Any, field: str, *, allow_opaque: bool = False
+    ) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value or len(value) > 1024:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} is invalid.",
+            )
+        if any(character.isspace() or ord(character) < 32 for character in value):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} contains unsafe characters.",
+            )
+        if not allow_opaque and not re.fullmatch(r"[A-Za-z][A-Za-z0-9+.-]*:.+", value):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} must be a typed reference.",
+            )
+        return value
+
+    @staticmethod
+    def _bounded_integer(value: Any, field: str, maximum: int) -> int:
+        if isinstance(value, bool):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID, f"Runtime receipt {field} is invalid."
+            )
+        try:
+            number = int(value)
+        except (TypeError, ValueError) as exc:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID, f"Runtime receipt {field} is invalid."
+            ) from exc
+        if number < 0 or number > maximum:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} exceeds its bounded range.",
+            )
+        return number
+
+    @staticmethod
+    def _bounded_number(value: Any, field: str, maximum: float) -> float:
+        if isinstance(value, bool):
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID, f"Runtime receipt {field} is invalid."
+            )
+        try:
+            number = float(value)
+        except (TypeError, ValueError) as exc:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID, f"Runtime receipt {field} is invalid."
+            ) from exc
+        if not math.isfinite(number) or number < 0 or number > maximum:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                f"Runtime receipt {field} exceeds its bounded range.",
+            )
+        return number
+
+    @staticmethod
+    def _installed_version() -> str | None:
+        if importlib.util.find_spec("openjiuwen") is None:
+            return None
+        try:
+            return importlib.metadata.version(OPENJIUWEN_DISTRIBUTION)
+        except importlib.metadata.PackageNotFoundError:
+            return None
+
+
+__all__ = [
+    "OPENJIUWEN_DISTRIBUTION",
+    "OPENJIUWEN_PINNED_VERSION",
+    "OPENJIUWEN_REQUIRED_PYTHON",
+    "OPENJIUWEN_SOURCE_COMMIT",
+    "OPENJIUWEN_SOURCE_TAG",
+    "OPENJIUWEN_SOURCE_TAG_OBJECT",
+    "OpenJiuwenRuntimeService",
+    "RUNTIME_SCHEMA_SQL",
+    "RuntimeProvider",
+]

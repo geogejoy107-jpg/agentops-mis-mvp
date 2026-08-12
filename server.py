@@ -145,6 +145,12 @@ from agentops_mis_core.operator_start_check import (
     operator_start_check_local_readiness_gate,
 )
 from agentops_mis_core.read_model_cache import ReadModelCache
+from template_runtime.api import handle_template_get, handle_template_post
+from template_runtime.openjiuwen_runtime import RUNTIME_SCHEMA_SQL
+from template_runtime.platform import (
+    SCHEMA_SQL as TEMPLATE_PLATFORM_SCHEMA_SQL,
+    TemplatePlatformService,
+)
 from agentops_mis_core.research_experiments import (
     ResearchExperimentError,
     ensure_research_schema,
@@ -2399,6 +2405,9 @@ def private_host_restart_audit_tick() -> dict:
 def init_schema():
     with db_session() as conn:
         conn.executescript(SCHEMA_SQL)
+        conn.executescript(TEMPLATE_PLATFORM_SCHEMA_SQL)
+        conn.executescript(RUNTIME_SCHEMA_SQL)
+        TemplatePlatformService(conn).initialize()
         human_auth.init_schema(conn)
         ensure_research_schema(conn)
         ensure_schema_migrations(conn)
@@ -3912,6 +3921,8 @@ VALID_AGENT_GATEWAY_SCOPES = {
     "knowledge:write",
     "research:read",
     "research:write",
+    "templates:read",
+    "templates:write",
     "tasks:create",
     "tasks:read",
     "tasks:claim",
@@ -3929,6 +3940,7 @@ AGENT_GATEWAY_OBSERVER_SCOPES = {
     "agents:heartbeat",
     "knowledge:read",
     "research:read",
+    "templates:read",
     "agent_plans:read",
     "plan_evidence:read",
     "tasks:read",
@@ -3942,6 +3954,8 @@ AGENT_GATEWAY_WORKER_WRITE_SCOPES = {
     "knowledge:write",
     "research:read",
     "research:write",
+    "templates:read",
+    "templates:write",
     "tasks:create",
     "tasks:claim",
     "runs:write",
@@ -33867,6 +33881,26 @@ def migration_preview(conn, body: dict) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "AgentOpsMIS/0.1"
 
+    def end_headers(self):
+        # Browser baseline for both the production SPA and API responses. React
+        # uses inline style attributes, so style-src keeps that narrow exception;
+        # script execution remains same-origin with no unsafe-inline/eval.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        )
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; base-uri 'self'; object-src 'none'; "
+            "frame-ancestors 'none'; form-action 'self'; script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:",
+        )
+        super().end_headers()
+
     def log_message(self, fmt, *args):
         sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
 
@@ -34050,6 +34084,7 @@ class Handler(BaseHTTPRequestHandler):
                     path == "/api/operator/loop-supervision"
                     or path == "/api/research/experiments"
                     or path.startswith("/api/research/experiments/")
+                    or path.startswith("/api/v1/templates")
                 )
                 and str(self.headers.get("Authorization") or "").startswith("Bearer ")
             )
@@ -34060,6 +34095,27 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(payload, status)
                 self._human_auth_context = context
             human_workspace = human_session_workspace(self._human_auth_context)
+            template_machine_auth = None
+            if path.startswith("/api/v1/templates") and machine_scoped_read:
+                template_machine_auth, auth_error = agent_gateway_auth_context(
+                    conn, self.headers, "templates:read"
+                )
+                if auth_error:
+                    return self.send_json(
+                        auth_error, agent_gateway_error_status(auth_error)
+                    )
+            template_response = handle_template_get(
+                conn,
+                path,
+                qs,
+                workspace_id=(template_machine_auth or {}).get("workspace_id")
+                or human_workspace
+                or "local-demo",
+            )
+            if template_response is not None:
+                payload, status = template_response
+                conn.rollback()
+                return self.send_json(payload, status)
             if path == "/api/research/experiments":
                 machine_auth = None
                 if machine_scoped_read:
@@ -35804,14 +35860,23 @@ class Handler(BaseHTTPRequestHandler):
                 path == "/api/research/experiments/ingest"
                 and str(self.headers.get("Authorization") or "").startswith("Bearer ")
             )
+            machine_template_write = (
+                path.startswith("/api/v1/templates")
+                and str(self.headers.get("Authorization") or "").startswith("Bearer ")
+            )
             research_machine_auth = None
-            if human_auth.required() and not machine_research_write:
+            template_machine_auth = None
+            if human_auth.required() and not machine_research_write and not machine_template_write:
                 human_context, auth_error = human_auth.request_auth(conn, self.headers, path, "POST")
                 if auth_error:
                     payload, status = auth_error
                     conn.rollback()
                     return self.send_json(payload, status)
-            elif not human_auth.required():
+            elif (
+                not human_auth.required()
+                and not machine_research_write
+                and not machine_template_write
+            ):
                 local_write_auth_error = local_ui_write_auth_error(self.headers)
                 if local_write_auth_error:
                     payload, status = local_write_auth_error
@@ -35829,11 +35894,41 @@ class Handler(BaseHTTPRequestHandler):
                         auth_error,
                         agent_gateway_error_status(auth_error),
                     )
+            if machine_template_write:
+                template_machine_auth, auth_error = agent_gateway_auth_context(
+                    conn, self.headers, "templates:write"
+                )
+                if auth_error:
+                    conn.rollback()
+                    return self.send_json(
+                        auth_error, agent_gateway_error_status(auth_error)
+                    )
             human_workspace = human_session_workspace(human_context)
             human_headers = self.headers
             if human_workspace:
                 human_headers = dict(self.headers)
                 human_headers["X-AgentOps-Workspace-Id"] = human_workspace
+            template_response = handle_template_post(
+                conn,
+                path,
+                body,
+                workspace_id=(template_machine_auth or {}).get("workspace_id")
+                or human_workspace
+                or "local-demo",
+                actor_id=str(
+                    (template_machine_auth or {}).get("agent_id")
+                    or (human_context or {}).get("account_id")
+                    or "usr_founder"
+                ),
+            )
+            if template_response is not None:
+                payload, status = template_response
+                if status < 400:
+                    conn.commit()
+                    clear_read_model_cache()
+                else:
+                    conn.rollback()
+                return self.send_json(payload, status)
             if path == "/api/research/experiments/ingest":
                 if research_machine_auth:
                     requested_workspace = normalize_workspace_id(

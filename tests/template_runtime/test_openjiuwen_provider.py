@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import json
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+from template_runtime.openjiuwen_provider import OpenJiuwenGatewayProvider
+
+
+class OpenJiuwenGatewayProviderTests(unittest.TestCase):
+    def test_environment_is_fail_closed_without_https_and_credentials(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(OpenJiuwenGatewayProvider.from_environment())
+        with patch.dict(os.environ, {
+            "AGENTOPS_OPENJIUWEN_GATEWAY_URL": "http://gateway.invalid",
+            "AGENTOPS_OPENJIUWEN_GATEWAY_TOKEN": "secret",
+        }, clear=True):
+            self.assertIsNone(OpenJiuwenGatewayProvider.from_environment())
+
+    @patch("template_runtime.openjiuwen_provider.urlopen")
+    def test_start_sends_reference_only_bounded_request(self, mocked_urlopen) -> None:
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = json.dumps({"state": "running"}).encode()
+        mocked_urlopen.return_value.__enter__.return_value = response
+        provider = OpenJiuwenGatewayProvider("https://gateway.example", "secret-token")
+        result = provider.start({
+            "runtime_request_id": "rr_1", "workspace_id": "ws_1",
+            "input_ref": "artifact:input_1", "raw_prompt": "must-not-leave",
+        })
+        self.assertEqual(result["state"], "running")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://gateway.example/v1/runtime/start")
+        self.assertNotIn(b"must-not-leave", request.data)
+        self.assertEqual(request.headers["Authorization"], "Bearer secret-token")
+
+    @patch("template_runtime.openjiuwen_provider.urlopen")
+    def test_oversized_or_non_object_response_fails(self, mocked_urlopen) -> None:
+        provider = OpenJiuwenGatewayProvider("https://gateway.example", "token")
+        response = MagicMock(status=200)
+        mocked_urlopen.return_value.__enter__.return_value = response
+        response.read.return_value = b"x" * (1024 * 1024 + 1)
+        with self.assertRaises(RuntimeError):
+            provider.cancel("rr_1")
+        response.read.return_value = b"[]"
+        with self.assertRaises(RuntimeError):
+            provider.cancel("rr_1")
+
+
+if __name__ == "__main__":
+    unittest.main()

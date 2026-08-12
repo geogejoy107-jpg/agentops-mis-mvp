@@ -1,33 +1,35 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
-import { WorkspaceHome } from "./components/pages/WorkspaceHome";
-import { PixelOffice } from "./components/pages/PixelOffice";
-import { MyTasks } from "./components/pages/MyTasks";
-import { AIEmployees } from "./components/pages/AIEmployees";
-import { WorkerConsole } from "./components/pages/WorkerConsole";
-import { CodexConnection } from "./components/pages/CodexConnection";
-import { CustomerDispatchDesk } from "./components/pages/CustomerDispatchDesk";
-import { ApprovalsInbox } from "./components/pages/ApprovalsInbox";
-import { MemoryLibrary } from "./components/pages/MemoryLibrary";
-import { Reports } from "./components/pages/Reports";
-import { ControlTower } from "./components/pages/ControlTower";
-import { EvaluationRoom } from "./components/pages/EvaluationRoom";
-import { AgentDetail } from "./components/pages/AgentDetail";
-import { TaskDetail } from "./components/pages/TaskDetail";
-import { RunDetail } from "./components/pages/RunDetail";
-import { RunLedger } from "./components/pages/RunLedger";
-import { ToolCallLedger } from "./components/pages/ToolCallLedger";
-import { RuntimeConnectors } from "./components/pages/RuntimeConnectors";
-import { NotionBase } from "./components/pages/NotionBase";
-import { TemplateSwitching } from "./components/pages/TemplateSwitching";
-import { AuditCenter } from "./components/pages/AuditCenter";
-import { CustomerProjectReport } from "./components/pages/CustomerProjectReport";
-import { PrivateHostAcceptance } from "./components/pages/PrivateHostAcceptance";
-import { AccountSecurity } from "./components/pages/AccountSecurity";
-import { ExperimentDetail } from "./components/pages/ExperimentDetail";
-import { Experiments } from "./components/pages/Experiments";
 import { PreferencesProvider } from "./context/PreferencesContext";
 import { AuthGate } from "./components/auth/AuthGate";
+
+const WorkspaceHome = lazy(() => import("./components/pages/WorkspaceHome").then((m) => ({ default: m.WorkspaceHome })));
+const PixelOffice = lazy(() => import("./components/pages/PixelOffice").then((m) => ({ default: m.PixelOffice })));
+const MyTasks = lazy(() => import("./components/pages/MyTasks").then((m) => ({ default: m.MyTasks })));
+const AIEmployees = lazy(() => import("./components/pages/AIEmployees").then((m) => ({ default: m.AIEmployees })));
+const WorkerConsole = lazy(() => import("./components/pages/WorkerConsole").then((m) => ({ default: m.WorkerConsole })));
+const CodexConnection = lazy(() => import("./components/pages/CodexConnection").then((m) => ({ default: m.CodexConnection })));
+const CustomerDispatchDesk = lazy(() => import("./components/pages/CustomerDispatchDesk").then((m) => ({ default: m.CustomerDispatchDesk })));
+const ApprovalsInbox = lazy(() => import("./components/pages/ApprovalsInbox").then((m) => ({ default: m.ApprovalsInbox })));
+const MemoryLibrary = lazy(() => import("./components/pages/MemoryLibrary").then((m) => ({ default: m.MemoryLibrary })));
+const Reports = lazy(() => import("./components/pages/Reports").then((m) => ({ default: m.Reports })));
+const ControlTower = lazy(() => import("./components/pages/ControlTower").then((m) => ({ default: m.ControlTower })));
+const EvaluationRoom = lazy(() => import("./components/pages/EvaluationRoom").then((m) => ({ default: m.EvaluationRoom })));
+const AgentDetail = lazy(() => import("./components/pages/AgentDetail").then((m) => ({ default: m.AgentDetail })));
+const TaskDetail = lazy(() => import("./components/pages/TaskDetail").then((m) => ({ default: m.TaskDetail })));
+const RunDetail = lazy(() => import("./components/pages/RunDetail").then((m) => ({ default: m.RunDetail })));
+const RunLedger = lazy(() => import("./components/pages/RunLedger").then((m) => ({ default: m.RunLedger })));
+const ToolCallLedger = lazy(() => import("./components/pages/ToolCallLedger").then((m) => ({ default: m.ToolCallLedger })));
+const RuntimeConnectors = lazy(() => import("./components/pages/RuntimeConnectors").then((m) => ({ default: m.RuntimeConnectors })));
+const NotionBase = lazy(() => import("./components/pages/NotionBase").then((m) => ({ default: m.NotionBase })));
+const TemplateSwitching = lazy(() => import("./components/pages/TemplateSwitching").then((m) => ({ default: m.TemplateSwitching })));
+const AuditCenter = lazy(() => import("./components/pages/AuditCenter").then((m) => ({ default: m.AuditCenter })));
+const CustomerProjectReport = lazy(() => import("./components/pages/CustomerProjectReport").then((m) => ({ default: m.CustomerProjectReport })));
+const PrivateHostAcceptance = lazy(() => import("./components/pages/PrivateHostAcceptance").then((m) => ({ default: m.PrivateHostAcceptance })));
+const AccountSecurity = lazy(() => import("./components/pages/AccountSecurity").then((m) => ({ default: m.AccountSecurity })));
+const ExperimentDetail = lazy(() => import("./components/pages/ExperimentDetail").then((m) => ({ default: m.ExperimentDetail })));
+const Experiments = lazy(() => import("./components/pages/Experiments").then((m) => ({ default: m.Experiments })));
 
 export default function App() {
   return (
@@ -35,6 +37,7 @@ export default function App() {
       <BrowserRouter>
         <AuthGate>
           <AppShell>
+            <Suspense fallback={<div className="p-6 text-sm" style={{ color: "var(--mis-dim)" }}>Loading workspace…</div>}>
             <Routes>
               <Route path="/" element={<Navigate to="/workspace" replace />} />
               <Route path="/workspace" element={<WorkspaceHome />} />
@@ -65,6 +68,7 @@ export default function App() {
               <Route path="/admin/audit" element={<AuditCenter />} />
               <Route path="/admin/private-host-acceptance" element={<PrivateHostAcceptance />} />
             </Routes>
+            </Suspense>
           </AppShell>
         </AuthGate>
       </BrowserRouter>
