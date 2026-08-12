@@ -73,9 +73,14 @@ class CoreRefs:
     task_id: str
     plan_id: str
     run_id: str
+    prepared_action_id: str
+    approval_id: str
 
     def __post_init__(self) -> None:
-        for name in ("workspace_id", "project_id", "task_id", "plan_id", "run_id"):
+        for name in (
+            "workspace_id", "project_id", "task_id", "plan_id", "run_id",
+            "prepared_action_id", "approval_id",
+        ):
             require_id(getattr(self, name), name)
 
 
@@ -88,6 +93,7 @@ class MarketUniverse:
     symbols: tuple[str, ...]
     effective_at: str
     membership_policy: str = "point_in_time"
+    membership_by_session: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         require_id(self.universe_id, "universe_id")
@@ -95,6 +101,9 @@ class MarketUniverse:
             raise QuantContractError("universe symbols must be non-empty and unique")
         if self.membership_policy != "point_in_time":
             raise QuantContractError("only point_in_time universe membership is allowed")
+        for session, members in self.membership_by_session.items():
+            if len(members) != len(set(members)) or not set(members) <= set(self.symbols):
+                raise QuantContractError(f"invalid point-in-time membership for {session}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -426,6 +435,8 @@ class QuantReceipt:
     task_id: str
     plan_id: str
     run_id: str
+    prepared_action_id: str
+    approval_id: str
     snapshot_id: str
     snapshot_hash: str
     cutoff: str
@@ -445,6 +456,7 @@ class QuantReceipt:
     official_data_integration_pass: bool
     real_backtest_pass: bool
     runtime_integration_pass: bool
+    evidence_readback_pass: bool
     live_trading: bool
     receipt_hash: str
     created_at: str = field(default_factory=utc_now)

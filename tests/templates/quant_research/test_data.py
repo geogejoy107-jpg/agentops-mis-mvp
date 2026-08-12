@@ -46,6 +46,16 @@ class DataLayerTests(unittest.TestCase):
                 source=request.source, universe=request.universe, artifact_id="art_limit",
             )
 
+    def test_import_byte_limit_fails_before_parse(self) -> None:
+        request = make_request()
+        bounded = replace(request.data_request, max_bytes=8)
+        with self.assertRaisesRegex(QuantContractError, "byte limit"):
+            SnapshotBuilder().build(
+                provider=make_provider(), request=bounded,
+                source=request.source, universe=request.universe,
+                artifact_id="art_byte_limit",
+            )
+
     def test_duplicate_rows_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "duplicate.csv"
@@ -79,7 +89,7 @@ class DataLayerTests(unittest.TestCase):
                 "CCC,2026-01-08,2026-01-08T23:00:00Z,30.3,30.3,3120,healthcare,true,false,1.0",
             ))
             request = make_request()
-            with self.assertRaisesRegex(QuantContractError, "missing sessions"):
+            with self.assertRaisesRegex(QuantContractError, "membership|missing sessions"):
                 SnapshotBuilder().build(
                     provider=make_provider(path), request=request.data_request,
                     source=request.source, universe=request.universe, artifact_id="art_survivorship",
@@ -167,7 +177,7 @@ class DataLayerTests(unittest.TestCase):
             )
 
         class ExactVerifier:
-            def verify(self, **values):
+            def verify_official_data_receipt(self, **values):
                 return {
                     "verified": True,
                     "receipt_id": values["receipt_id"],
@@ -176,14 +186,24 @@ class DataLayerTests(unittest.TestCase):
                     "response_sha256": values["response_sha256"],
                     "source_version": values["source_version"],
                     "license": values["license"],
+                    "workspace_id": values["workspace_id"],
+                    "run_id": values["run_id"],
                     "revocation_checked": True,
                     "revoked": False,
                 }
 
         snapshot, _ = SnapshotBuilder().build(
             provider=provider, request=request.data_request, source=source,
-            universe=request.universe, artifact_id="art_verified_official",
+            universe=replace(
+                request.universe,
+                membership_by_session={
+                    session: request.universe.symbols
+                    for session in request.data_request.trading_calendar
+                },
+            ),
+            artifact_id="art_verified_official",
             official_verifier=ExactVerifier(),
+            run_id=request.core.run_id,
         )
         self.assertEqual(snapshot.source_mode, "official")
         self.assertIn(

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Mapping
 
-from template_runtime.protocols import OpenJiuwenRuntimePort, RuntimeRequest, RuntimeState
+from template_runtime.protocols import OpenJiuwenRuntimePort, RuntimeReceipt, RuntimeRequest, RuntimeState
 
 from .models import QuantContractError
 
@@ -33,9 +33,9 @@ class QuantRuntimeCoordinator:
             raise QuantContractError("shared openJiuwen runtime is unavailable or degraded")
         return health
 
-    def run_team(self, base_request: RuntimeRequest) -> tuple[str, ...]:
+    def run_team(self, base_request: RuntimeRequest) -> tuple[RuntimeReceipt, ...]:
         self.health()
-        receipts: list[str] = []
+        receipts: list[RuntimeReceipt] = []
         risk_officer_completed = False
         for role in AGENT_ROLES:
             if role == "backtest_reviewer" and not risk_officer_completed:
@@ -52,7 +52,7 @@ class QuantRuntimeCoordinator:
                 raise QuantContractError(f"runtime role {role} did not complete with structured output")
             if receipt.error_code is not None:
                 raise QuantContractError(f"runtime role {role} returned {receipt.error_code.value}")
-            receipts.append(receipt.runtime_receipt_id)
+            receipts.append(receipt)
             if role == "risk_officer":
                 risk_officer_completed = True
         return tuple(receipts)

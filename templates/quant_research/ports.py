@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Protocol, Sequence
 
+from template_runtime.protocols import RuntimeReceipt
+
 
 class MisEvidencePort(Protocol):
     """Creates Core-owned evidence records and returns their opaque ids."""
@@ -14,6 +16,7 @@ class MisEvidencePort(Protocol):
         run_id: str,
         kind: str,
         content_hash: str,
+        content: Mapping[str, Any],
         summary: str,
         metadata: Mapping[str, Any],
         idempotency_key: str,
@@ -41,6 +44,64 @@ class MisEvidencePort(Protocol):
         metadata: Mapping[str, Any],
         idempotency_key: str,
     ) -> str: ...
+
+    def read_artifact(
+        self, *, artifact_id: str, run_id: str, content_hash: str
+    ) -> Mapping[str, Any]: ...
+
+    def read_evaluation(
+        self, *, evaluation_id: str, run_id: str, artifact_ids: Sequence[str]
+    ) -> Mapping[str, Any]: ...
+
+    def read_audit(
+        self, *, audit_id: str, run_id: str, refs: Sequence[str]
+    ) -> Mapping[str, Any]: ...
+
+
+class MisGovernancePort(Protocol):
+    """Fail-closed Core authority and official-integration readbacks."""
+
+    def verify_execution_context(
+        self,
+        *,
+        workspace_id: str,
+        project_id: str,
+        task_id: str,
+        plan_id: str,
+        run_id: str,
+        prepared_action_id: str,
+        approval_id: str,
+        action_hash: str,
+        code_commit: str,
+        required_permission: str,
+        consume: bool,
+    ) -> Mapping[str, Any]: ...
+
+    def verify_official_data_receipt(
+        self,
+        *,
+        receipt_id: str,
+        provider_id: str,
+        dataset_id: str,
+        response_sha256: str,
+        source_version: str,
+        license: str,
+        workspace_id: str,
+        run_id: str,
+    ) -> Mapping[str, Any]: ...
+
+    def verify_runtime_receipt(
+        self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str
+    ) -> Mapping[str, Any]: ...
+
+    def verify_runtime_reference(
+        self,
+        *,
+        runtime_receipt_id: str,
+        workspace_id: str,
+        run_id: str,
+        output_hash: str,
+    ) -> Mapping[str, Any]: ...
 
 
 class BrokerOrderExecutionDenied(PermissionError):

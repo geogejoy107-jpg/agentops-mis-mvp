@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from .models import (
     BacktestRun,
@@ -48,6 +48,23 @@ def build_claims_and_report(
         },
         idempotency_key=f"{idempotency_prefix}:claim_gate",
     )
+    claim_readback = evidence.read_evaluation(
+        evaluation_id=claim_eval_id,
+        run_id=run_id,
+        artifact_ids=claim_artifacts,
+    )
+    expected_claim = {
+        "verified": True,
+        "evaluation_id": claim_eval_id,
+        "run_id": run_id,
+        "artifact_ids": tuple(claim_artifacts),
+        "passed": True,
+        "evaluator": "quant_research.claim_evidence_gate/v1",
+    }
+    if not isinstance(claim_readback, Mapping) or any(
+        claim_readback.get(key) != value for key, value in expected_claim.items()
+    ):
+        raise QuantContractError("claim evaluation readback failed")
     claims = tuple(
         InvestmentClaim(
             claim_id=f"qcl_{canonical_sha256((backtest.backtest_run_id, metric.name))[:24]}",
@@ -83,6 +100,7 @@ def build_claims_and_report(
         run_id=run_id,
         kind="quant_report",
         content_hash=report_hash,
+        content=report_payload,
         summary="Evidence-bound Quant Research report; numeric content omitted from ledger summary.",
         metadata={
             "claim_count": len(claims),
@@ -94,6 +112,22 @@ def build_claims_and_report(
         },
         idempotency_key=f"{idempotency_prefix}:report_artifact",
     )
+    report_readback = evidence.read_artifact(
+        artifact_id=report_artifact_id,
+        run_id=run_id,
+        content_hash=report_hash,
+    )
+    expected_report = {
+        "verified": True,
+        "artifact_id": report_artifact_id,
+        "run_id": run_id,
+        "content_hash": report_hash,
+        "kind": "quant_report",
+    }
+    if not isinstance(report_readback, Mapping) or any(
+        report_readback.get(key) != value for key, value in expected_report.items()
+    ):
+        raise QuantContractError("report artifact readback failed")
     report = QuantReport(
         report_id=f"qrp_{report_hash[:24]}",
         workspace_id=workspace_id,

@@ -6,6 +6,8 @@ MIS task: `tsk_tpl_v1_quant_20260810`
 
 Contract base: `1bce8f9e0312df9a29635a6988b62cd297b1ab14`
 
+Implementation source commit: `484d9dd1145135a4fc7714d621566d6af6fb37e8`
+
 ## Authority boundary
 
 The template owns only MarketUniverse, MarketDataSource, MarketDataSnapshot,
@@ -15,7 +17,8 @@ TradeRecord, PerformanceMetric, InvestmentClaim, QuantReport and QuantReceipt.
 
 Workspace, Project, Agent, Task, Plan, Run, PreparedAction, Approval, Artifact,
 Evaluation, Memory Review, Audit and Permission remain MIS Core objects. Domain
-records carry opaque Core IDs; `MisEvidencePort` writes evidence through C0.
+records carry opaque Core IDs; `MisEvidencePort` writes and reads back artifact
+bodies through C0. Declared content hashes are recomputed before each write.
 
 ```text
 approved provider / immutable import
@@ -25,13 +28,14 @@ approved provider / immutable import
   -> portfolio proposal
   -> Risk Officer evaluation (mandatory)
   -> immutable protocol + deterministic backtest + OOS
-  -> metric artifacts + claim gate + report
+  -> body-backed metric artifacts + claim gate + report
   -> QuantReceipt linked to Core Run/Artifact/Evaluation/Audit
 ```
 
-The nine-agent team uses only the shared `OpenJiuwenRuntimePort`. Missing or
-degraded runtime fails closed. A Backtest Reviewer cannot run before Risk
-Officer completion. This package never creates a second runtime, approval,
+The nine-agent team uses only the shared `OpenJiuwenRuntimePort`; every receipt
+and structured-output hash is read back through Core, including after restart.
+Missing or degraded runtime fails closed. A Backtest Reviewer cannot run before
+Risk Officer completion. This package never creates a second runtime, approval,
 memory or audit ledger.
 
 ## Data and backtest invariants
@@ -43,6 +47,8 @@ memory or audit ledger.
 - Cache keys are content hashes and immutable; no silent refresh is allowed.
 - The signal at decision `t-1` uses only rows available before trade date `t`.
 - Universe membership is point-in-time, not reconstructed from survivors.
+- The deterministic engine consumes the exact Risk Officer-approved positions,
+  weights and cash rather than independently selecting a second portfolio.
 - Protocol includes snapshot/cutoff, costs, slippage, calendar cadence,
   benchmark, seed and out-of-sample start; its canonical hash is immutable.
 - Every reported metric binds to an Artifact and an Evaluation.
@@ -51,7 +57,9 @@ memory or audit ledger.
 ## Recovery and migration
 
 The domain schema stores canonical JSON plus hash in workspace-scoped rows.
-Workflow checkpoints are versioned and hash-verified. Retry uses Core/evidence
-idempotency keys and immutable domain IDs. The initial migration has preview,
-checksum, SQLite backup/readback and empty-install rollback; non-empty history
-must be archived or restored, never silently deleted.
+Workflow checkpoints are versioned and hash-verified, and phase events enter a
+frozen `TransactionalOutboxPort` in the same SQLite transaction. Retry uses
+Core/evidence idempotency keys and immutable domain IDs. The migration adapter
+implements the frozen `TemplateMigrationPort`; Core issues and is authoritative
+for LifecycleReceipt. Memory is candidate-only with source refs and explicit
+stale/superseded transitions.

@@ -4,21 +4,26 @@ from pathlib import Path
 import sqlite3
 from typing import Any
 
-from templates.quant_research.models import CoreRefs, MarketDataSource, MarketUniverse, RiskLimit
-from templates.quant_research.ports import MisEvidencePort
+from template_runtime.protocols import RuntimeReceipt, RuntimeRequest, RuntimeState
+from templates.quant_research.models import (
+    CoreRefs, MarketDataSource, MarketUniverse, RiskLimit, canonical_sha256,
+)
+from templates.quant_research.ports import MisEvidencePort, MisGovernancePort
 from templates.quant_research.providers import DataRequest, DelimitedFileProvider
 from templates.quant_research.repository import QuantRepository
+from templates.quant_research.runtime import QuantRuntimeCoordinator
 from templates.quant_research.service import QuantResearchRequest
 
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "templates/quant_research/fixtures/reference_market_bars.csv"
-BASE_COMMIT = "1bce8f9e0312df9a29635a6988b62cd297b1ab14"
+BASE_COMMIT = "484d9dd1145135a4fc7714d621566d6af6fb37e8"
 
 
 class FakeEvidence(MisEvidencePort):
     def __init__(self) -> None:
         self.calls: dict[str, dict[str, Any]] = {}
+        self.ids: dict[str, dict[str, Any]] = {}
 
     def _write(self, prefix: str, **kwargs: Any) -> str:
         key = kwargs["idempotency_key"]
@@ -26,7 +31,9 @@ class FakeEvidence(MisEvidencePort):
         if previous is not None and previous != kwargs:
             raise AssertionError("idempotency key reused with different evidence payload")
         self.calls[key] = dict(kwargs)
-        return f"{prefix}_{key.encode().hex()[:24].ljust(24, '0')}"
+        record_id = f"{prefix}_{canonical_sha256(key)[:24]}"
+        self.ids[record_id] = dict(kwargs)
+        return record_id
 
     def create_artifact(self, **kwargs: Any) -> str:
         return self._write("art", **kwargs)
@@ -36,6 +43,120 @@ class FakeEvidence(MisEvidencePort):
 
     def create_audit(self, **kwargs: Any) -> str:
         return self._write("aud", **kwargs)
+
+    def _by_id(self, record_id: str) -> dict[str, Any]:
+        try:
+            return self.ids[record_id]
+        except KeyError as exc:
+            raise AssertionError(f"unknown evidence id {record_id}") from exc
+
+    def read_artifact(self, *, artifact_id: str, run_id: str, content_hash: str):
+        values = self._by_id(artifact_id)
+        return {
+            "verified": values["run_id"] == run_id and values["content_hash"] == content_hash,
+            "artifact_id": artifact_id,
+            "run_id": values["run_id"],
+            "content_hash": values["content_hash"],
+            "kind": values["kind"],
+        }
+
+    def read_evaluation(self, *, evaluation_id: str, run_id: str, artifact_ids):
+        values = self._by_id(evaluation_id)
+        return {
+            "verified": values["run_id"] == run_id and tuple(values["artifact_ids"]) == tuple(artifact_ids),
+            "evaluation_id": evaluation_id,
+            "run_id": values["run_id"],
+            "artifact_ids": tuple(values["artifact_ids"]),
+            "passed": values["passed"],
+            "evaluator": values["evaluator"],
+        }
+
+    def read_audit(self, *, audit_id: str, run_id: str, refs):
+        values = self._by_id(audit_id)
+        return {
+            "verified": values["run_id"] == run_id and tuple(values["refs"]) == tuple(refs),
+            "audit_id": audit_id,
+            "run_id": values["run_id"],
+            "refs": tuple(values["refs"]),
+            "event_type": values["event_type"],
+        }
+
+
+class FakeGovernance(MisGovernancePort):
+    def __init__(self, *, official_allowed: bool = False) -> None:
+        self.official_allowed = official_allowed
+        self.execution_calls: list[dict[str, Any]] = []
+
+    def verify_execution_context(self, **values: Any):
+        self.execution_calls.append(dict(values))
+        return {
+            "verified": True,
+            **values,
+            "permission": values["required_permission"],
+            "consume_once" if values["consume"] else "consumed_by_run": True,
+            "prepared_action_status": "approved",
+            "approval_status": "approved",
+            "plan_verified": True,
+            "run_status": "running",
+            "permission_decision": "allow",
+        }
+
+    def verify_official_data_receipt(self, **values: Any):
+        return {
+            "verified": self.official_allowed,
+            **values,
+            "revocation_checked": True,
+            "revoked": False,
+        }
+
+    def verify_runtime_receipt(self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str):
+        return {
+            "verified": receipt.state is RuntimeState.COMPLETED,
+            "runtime_receipt_id": receipt.runtime_receipt_id,
+            "run_id": run_id,
+            "output_ref": receipt.output_ref,
+            "output_hash": canonical_sha256({"output_ref": receipt.output_ref}),
+        }
+
+    def verify_runtime_reference(self, **values: Any):
+        return {"verified": True, **values}
+
+
+class FakeRuntime:
+    def health(self):
+        return {"status": "ready", "runtime_contract": "openjiuwen-runtime/v1"}
+
+    def start(self, request: RuntimeRequest) -> RuntimeReceipt:
+        return RuntimeReceipt(
+            runtime_receipt_id=f"rr_{canonical_sha256(request.runtime_request_id)[:24]}",
+            runtime_request_id=request.runtime_request_id,
+            state=RuntimeState.COMPLETED,
+            provider=request.provider,
+            model=request.model,
+            upstream_version="test-double",
+            output_schema_version="quant-agent-output/v1",
+            output_ref=f"artifact:{canonical_sha256(request.runtime_request_id)[:24]}",
+            checkpoint_ref=None,
+            event_ids=(),
+            tool_call_ids=(),
+            approval_ids=(),
+            input_tokens=1,
+            output_tokens=1,
+            reasoning_tokens=0,
+            cost_usd=0.01,
+            latency_ms=1,
+            receipt_hash=canonical_sha256({"runtime_request_id": request.runtime_request_id}),
+            error_code=None,
+        )
+
+    def interrupt(self, *args): raise AssertionError("not used")
+    def resume(self, *args): raise AssertionError("not used")
+    def cancel(self, *args): raise AssertionError("not used")
+    def reconcile(self, *args): raise AssertionError("not used")
+
+
+def make_runtime() -> QuantRuntimeCoordinator:
+    return QuantRuntimeCoordinator(FakeRuntime())
 
 
 def make_repository() -> QuantRepository:
@@ -59,6 +180,8 @@ def make_request(*, workflow_id: str = "qwf_reference", transaction_cost_bps: fl
         task_id="tsk_tpl_v1_quant_20260810",
         plan_id="plan_10933c0f5db7c407",
         run_id="run_quant_reference",
+        prepared_action_id="prepared_action:quant_reference",
+        approval_id="approval:quant_reference",
     )
     universe = MarketUniverse(
         universe_id="qun_reference",
@@ -120,4 +243,20 @@ def make_request(*, workflow_id: str = "qwf_reference", transaction_cost_bps: fl
         slippage_bps=slippage_bps,
         benchmark="equal_weight",
         seed=2026,
+        runtime_request=RuntimeRequest(
+            runtime_request_id=f"qrr_{workflow_id}",
+            workspace_id=core.workspace_id,
+            project_id=core.project_id,
+            template_id="quant_research",
+            profile_id="bdci_2026_quant",
+            run_id=core.run_id,
+            agent_id="quant_research.quant_research_lead",
+            team_id="quant_research.production_team",
+            provider="configured_provider",
+            model="configured_model",
+            policy_hash=canonical_sha256({"policy": "quant-runtime/v1"}),
+            idempotency_key=f"quant-team:{workflow_id}",
+            checkpoint_ref=None,
+            input_ref="artifact:quant-team-input",
+        ),
     )

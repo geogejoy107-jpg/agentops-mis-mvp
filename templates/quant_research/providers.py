@@ -31,6 +31,11 @@ class DataRequest:
     cutoff: str
     trading_calendar: tuple[str, ...]
     max_rows: int = 1_000_000
+    max_bytes: int = 256 * 1024 * 1024
+
+    def __post_init__(self) -> None:
+        if self.max_rows < 1 or self.max_bytes < 1:
+            raise QuantContractError("data request budgets must be positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +64,7 @@ class MarketDataProvider(Protocol):
 
 
 class OfficialDataReceiptVerifier(Protocol):
-    def verify(
+    def verify_official_data_receipt(
         self,
         *,
         receipt_id: str,
@@ -68,6 +73,8 @@ class OfficialDataReceiptVerifier(Protocol):
         response_sha256: str,
         source_version: str,
         license: str,
+        workspace_id: str,
+        run_id: str,
     ) -> Mapping[str, object]: ...
 
 
@@ -156,6 +163,8 @@ class DelimitedFileProvider:
         if self.path.is_symlink() or not self.path.is_file():
             raise QuantContractError("market data import must be a regular non-symlink file")
         payload = self.path.read_bytes()
+        if len(payload) > request.max_bytes:
+            raise QuantContractError("market data import exceeds bounded byte limit")
         bars = _bars_from_csv(payload)
         response_hash = hashlib.sha256(payload).hexdigest()
         receipt = ProviderReceipt(
@@ -212,6 +221,8 @@ class HttpsOfficialProvider:
         if request.dataset_id != self.dataset_id:
             raise QuantContractError("requested dataset does not match official provider")
         payload, headers = self.downloader(self.url, self.secret_ref)
+        if len(payload) > request.max_bytes:
+            raise QuantContractError("official data response exceeds bounded byte limit")
         bars = _bars_from_csv(payload)
         response_hash = hashlib.sha256(payload).hexdigest()
         source_version = headers.get("etag") or headers.get("last-modified") or response_hash
@@ -258,6 +269,7 @@ class SnapshotBuilder:
         universe: MarketUniverse,
         artifact_id: str,
         official_verifier: OfficialDataReceiptVerifier | None = None,
+        run_id: str | None = None,
     ) -> tuple[MarketDataSnapshot, DataQualityReport]:
         result = provider.fetch(request)
         if result.receipt.source_mode != source.source_mode:
@@ -271,13 +283,15 @@ class SnapshotBuilder:
                 raise QuantContractError(
                     "official data requires trusted MIS receipt verification"
                 )
-            verification = official_verifier.verify(
+            verification = official_verifier.verify_official_data_receipt(
                 receipt_id=source.official_receipt_id,
                 provider_id=result.receipt.provider_id,
                 dataset_id=result.receipt.dataset_id,
                 response_sha256=result.receipt.response_hash,
                 source_version=result.receipt.source_version,
                 license=result.receipt.license,
+                workspace_id=universe.workspace_id,
+                run_id=run_id or "",
             )
             expected = {
                 "verified": True,
@@ -287,6 +301,8 @@ class SnapshotBuilder:
                 "response_sha256": result.receipt.response_hash,
                 "source_version": result.receipt.source_version,
                 "license": result.receipt.license,
+                "workspace_id": universe.workspace_id,
+                "run_id": run_id or "",
                 "revocation_checked": True,
                 "revoked": False,
             }
@@ -307,6 +323,12 @@ class SnapshotBuilder:
         )
         if not expected_sessions or tuple(sorted(set(expected_sessions))) != expected_sessions:
             raise QuantContractError("trading_calendar must be non-empty, unique and ordered")
+        if source.source_mode in {"official", "customer_import"} and set(
+            universe.membership_by_session
+        ) != set(expected_sessions):
+            raise QuantContractError(
+                "production data requires complete governed point-in-time membership"
+            )
         requested = set(request.symbols)
         if requested != set(universe.symbols):
             raise QuantContractError("request symbols must exactly match the point-in-time universe")
@@ -337,6 +359,9 @@ class SnapshotBuilder:
                 corporate_actions += 1
             if not bar.active:
                 inactive_rows += 1
+            expected_members = set(universe.membership_by_session.get(bar.session_date, universe.symbols))
+            if bar.in_universe != (bar.symbol in expected_members):
+                raise QuantContractError("provider membership differs from governed point-in-time universe")
             if not bar.in_universe:
                 continue
             sessions_by_symbol[bar.symbol].add(bar.session_date)
@@ -351,7 +376,11 @@ class SnapshotBuilder:
         if tuple(all_sessions) != expected_sessions:
             raise QuantContractError("observed sessions do not match the explicit trading calendar")
         missing = {
-            symbol: len(set(expected_sessions) - sessions)
+            symbol: sum(
+                1 for session in expected_sessions
+                if symbol in set(universe.membership_by_session.get(session, universe.symbols))
+                and session not in sessions
+            )
             for symbol, sessions in sessions_by_symbol.items()
         }
         if any(value for value in missing.values()):

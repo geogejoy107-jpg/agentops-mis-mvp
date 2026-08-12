@@ -3,6 +3,7 @@ LINE_COMPLETE: false
 repository: geogejoy107-jpg/agentops-mis-mvp
 branch: feature/template-quant-research-v1
 base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
+implementation_source_commit: 484d9dd1145135a4fc7714d621566d6af6fb37e8
 head_commit: populated_by_C0_from_exact_git_readback
 pr: null
 target_branch: integration/template-platform-v1
@@ -30,9 +31,9 @@ real_integrations:
     status: blocked_external
     receipt: null
 tests:
-  passed: [manifest_profile, domain_models, snapshot_hash, cutoff, data_integrity, survivorship, no_lookahead, costs_slippage, constraints, deterministic_backtest, stale_data, out_of_sample, restart, migration_backup_rollback, evidence_report_consistency, security_scope]
+  passed: [manifest_profile, domain_models, snapshot_hash, cutoff, data_integrity, point_in_time_membership, no_lookahead, costs_slippage_ledger, approved_portfolio_consumption, constraints, deterministic_backtest, stale_data, out_of_sample, restart_runtime_revalidation, transactional_outbox, frozen_migration_port, evidence_body_readback, report_consistency, callable_api_cli, memory_lifecycle, malicious_adapter_rejection, security_scope]
   failed: []
-  skipped: [official_data_e2e, real_openjiuwen_team, shared_ui_browser_e2e, cross_template_release]
+  skipped: [official_data_e2e, real_openjiuwen_team, shared_router_mount, shared_ui_browser_e2e, cross_template_release]
 security_review: self_review_passed_independent_c0_review_pending
 concurrency_recovery_review: optimistic_checkpoint_and_restart_tests_passed
 domain_review: self_review_passed_independent_c0_review_pending
@@ -45,7 +46,7 @@ docs: [ARCHITECTURE.md, API_CLI_UI.md, OPERATOR_GUIDE.md, SECURITY.md, MIGRATION
 operations: [provider_configuration, snapshot_freshness, backup_restore, failure_runbook]
 artifacts: []
 memory_candidates: []
-change_requests: []
+change_requests: [CHANGE_REQUEST_C0_MOUNT.md]
 known_product_boundaries: [research_only, live_trading_false, broker_order_execution_deny]
 remaining_work: [approved_official_data, real_snapshot_and_backtest, real_openjiuwen_team, C0_shared_integration, independent_review, draft_PR]
 canonical: false

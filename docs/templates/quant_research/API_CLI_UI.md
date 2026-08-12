@@ -16,12 +16,20 @@ stable Template error codes, and return machine-readable Core evidence refs.
 Create/execute/import actions require the manifest permission and Approval
 policy. No route exposes or accepts a broker-order action.
 
+`templates.quant_research.api:register_api_routes` returns concrete callable
+handlers. Reads query the workspace-scoped domain repository. Mutations create
+Core PreparedActions and require exact readback; the approved action is later
+consumed once by `QuantResearchService`.
+
 ## CLI commands
 
 `data-import`, `snapshot`, `research`, `portfolio`, `risk-check`, `backtest`,
 `resume`, `report`, `receipt`, and `health`. Default output is machine-readable;
 `--confirm-run` and Core approval are required by the shared dispatcher for
 medium/high actions.
+
+`templates.quant_research.cli:execute_cli` resolves the fixed command grammar
+to the same API operations; it does not implement a parallel execution path.
 
 ## UI surfaces
 

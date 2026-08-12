@@ -76,7 +76,7 @@
     {"id": "quant_research.fixture.reference_market_bars", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:fixture", "metadata": {"source_mode": "reference_fixture", "satisfies_real_data_gate": false}}
   ],
   "migrations": [
-    {"id": "quant_research.migration.domain_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.quant_research.entrypoints:migration", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "903907587d34de38b3207bf759276de33c346f11cc6f50a9cd255f689987dcce", "reversible": true}
+    {"id": "quant_research.migration.domain_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.quant_research.entrypoints:migration", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "4e647e9b4ae4c5e41e59654e0235343b1f7983dfc726b1111f186738bdd3de54", "reversible": true}
   ],
   "permissions": [
     {"id": "quant_research.permission.read_declaration", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:permission", "action": "quant_research.permission.read", "scope": "workspace", "risk": "low", "default": "allow"},
@@ -98,6 +98,6 @@
   ],
   "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
   "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
-  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "1bce8f9e0312df9a29635a6988b62cd297b1ab14", "built_at": "2026-08-12T00:00:00Z"},
-  "integrity": {"algorithm": "sha256", "content_sha256": "bf69ba5bd0e727e39b8e913408f3d053392fe15e849ebe90ac1f1c29e4e7be18", "signature": {"status": "unsigned_candidate"}}
+  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "484d9dd1145135a4fc7714d621566d6af6fb37e8", "built_at": "2026-08-12T00:00:00Z"},
+  "integrity": {"algorithm": "sha256", "content_sha256": "38e0abf967cb9e7fb5e1e93c6c275052bfeefae70aa4fde255d111de0f486897", "signature": {"status": "unsigned_candidate"}}
 }

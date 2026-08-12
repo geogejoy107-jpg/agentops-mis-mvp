@@ -14,6 +14,8 @@ from .models import (
     BacktestRun,
     MarketBar,
     MarketDataSnapshot,
+    PortfolioProposal,
+    RiskLimit,
     PerformanceMetric,
     QuantContractError,
     TradeRecord,
@@ -68,9 +70,39 @@ class DeterministicBacktester:
         *,
         snapshot: MarketDataSnapshot,
         protocol: BacktestProtocol,
+        approved_proposal: PortfolioProposal,
+        risk_limit: RiskLimit,
+        risk_evaluation_id: str,
     ) -> BacktestComputation:
         if snapshot.snapshot_id != protocol.snapshot_id or snapshot.cutoff != protocol.cutoff:
             raise QuantContractError("protocol is not bound to the supplied snapshot and cutoff")
+        if (
+            approved_proposal.snapshot_id != snapshot.snapshot_id
+            or approved_proposal.cutoff != snapshot.cutoff
+            or approved_proposal.risk_evaluation_id != risk_evaluation_id
+        ):
+            raise QuantContractError("backtest requires the exact Risk Officer-approved proposal")
+        if len(approved_proposal.positions) > protocol.top_n:
+            raise QuantContractError("approved proposal exceeds protocol top_n")
+        if (
+            approved_proposal.workspace_id != protocol.workspace_id
+            or approved_proposal.project_id != protocol.project_id
+            or risk_limit.workspace_id != protocol.workspace_id
+            or risk_limit.project_id != protocol.project_id
+        ):
+            raise QuantContractError("proposal and risk policy must share protocol scope")
+        approved_weights = {item.symbol: item.target_weight for item in approved_proposal.positions}
+        if any(weight > risk_limit.max_position_weight + 1e-12 for weight in approved_weights.values()):
+            raise QuantContractError("approved proposal violates position limit")
+        approved_sectors: dict[str, float] = defaultdict(float)
+        for position in approved_proposal.positions:
+            approved_sectors[position.sector] += position.target_weight
+        if any(weight > risk_limit.max_sector_weight + 1e-12 for weight in approved_sectors.values()):
+            raise QuantContractError("approved proposal violates sector limit")
+        if approved_proposal.expected_turnover > risk_limit.max_turnover + 1e-12:
+            raise QuantContractError("approved proposal violates turnover limit")
+        if approved_proposal.cash_weight + 1e-12 < risk_limit.min_cash_weight:
+            raise QuantContractError("approved proposal violates cash limit")
         by_date: dict[str, dict[str, MarketBar]] = defaultdict(dict)
         for bar in snapshot.bars:
             if protocol.start_date <= bar.session_date <= protocol.end_date and bar.in_universe:
@@ -79,9 +111,6 @@ class DeterministicBacktester:
         if len(dates) <= protocol.lookback_sessions + 2:
             raise QuantContractError("backtest window is shorter than lookback")
         symbols = sorted({bar.symbol for bar in snapshot.bars if bar.in_universe})
-        for session in dates:
-            if set(by_date[session]) != set(symbols):
-                raise QuantContractError("point-in-time panel has missing symbol sessions")
         current_weights = {symbol: 0.0 for symbol in symbols}
         equity = 1.0
         benchmark = 1.0
@@ -101,20 +130,28 @@ class DeterministicBacktester:
             return_date = dates[index + 1]
             decision_date = dates[index - 1]
             if index == protocol.lookback_sessions + 1 or (index - protocol.lookback_sessions - 1) % protocol.rebalance_every == 0:
-                scores: list[tuple[float, str]] = []
-                for symbol in symbols:
+                for symbol in approved_weights:
+                    if (
+                        symbol not in by_date[decision_date]
+                        or symbol not in by_date[dates[index - 1 - protocol.lookback_sessions]]
+                        or symbol not in by_date[trade_date]
+                    ):
+                        raise QuantContractError(
+                            "approved symbol is outside the point-in-time universe"
+                        )
                     decision_bar = by_date[decision_date][symbol]
                     lookback_bar = by_date[dates[index - 1 - protocol.lookback_sessions]][symbol]
                     if not _available_before_trade(decision_bar, trade_date) or not _available_before_trade(lookback_bar, trade_date):
                         raise QuantContractError("future leakage: signal input was unavailable before trade")
-                    score = decision_bar.adjusted_close / lookback_bar.adjusted_close - 1.0
-                    scores.append((score, symbol))
-                selected = [symbol for _, symbol in sorted(scores, key=lambda item: (-item[0], item[1]))[: protocol.top_n]]
-                target = {symbol: (1.0 / protocol.top_n if symbol in selected else 0.0) for symbol in symbols}
+                target = {symbol: approved_weights.get(symbol, 0.0) for symbol in symbols}
                 turnover = 0.5 * sum(abs(target[symbol] - current_weights[symbol]) for symbol in symbols)
+                if turnover > risk_limit.max_turnover + 1e-12:
+                    raise QuantContractError("rebalance violates approved turnover limit")
                 total_turnover += turnover
                 cost_rate = (protocol.transaction_cost_bps + protocol.slippage_bps) / 10000.0
-                rebalance_cost = turnover * cost_rate
+                rebalance_cost = sum(
+                    abs(target[symbol] - current_weights[symbol]) for symbol in symbols
+                ) * cost_rate
                 total_cost += rebalance_cost
                 for symbol in symbols:
                     delta = target[symbol] - current_weights[symbol]
@@ -137,13 +174,29 @@ class DeterministicBacktester:
                 current_weights = target
             else:
                 rebalance_cost = 0.0
+            held = {symbol for symbol, weight in current_weights.items() if abs(weight) > 1e-15}
+            if any(symbol not in by_date[trade_date] or symbol not in by_date[return_date] for symbol in held):
+                raise QuantContractError("held symbol left the governed point-in-time universe")
             asset_returns = {
-                symbol: by_date[return_date][symbol].adjusted_close / by_date[trade_date][symbol].adjusted_close - 1.0
-                for symbol in symbols
+                symbol: by_date[return_date][symbol].adjusted_close
+                / by_date[trade_date][symbol].adjusted_close
+                - 1.0
+                for symbol in held
             }
-            gross_return = sum(current_weights[symbol] * asset_returns[symbol] for symbol in symbols)
+            gross_return = sum(
+                current_weights[symbol] * asset_returns.get(symbol, 0.0)
+                for symbol in symbols
+            )
             net_return = gross_return - rebalance_cost
-            benchmark_return = sum(asset_returns.values()) / len(asset_returns)
+            benchmark_symbols = sorted(set(by_date[trade_date]) & set(by_date[return_date]))
+            if not benchmark_symbols:
+                raise QuantContractError("benchmark has no point-in-time members")
+            benchmark_return = sum(
+                by_date[return_date][symbol].adjusted_close
+                / by_date[trade_date][symbol].adjusted_close
+                - 1.0
+                for symbol in benchmark_symbols
+            ) / len(benchmark_symbols)
             equity *= 1.0 + net_return
             benchmark *= 1.0 + benchmark_return
             equity_curve.append((return_date, equity))
@@ -155,7 +208,9 @@ class DeterministicBacktester:
             if denominator <= 0:
                 raise QuantContractError("portfolio lost all capital during backtest")
             current_weights = {
-                symbol: current_weights[symbol] * (1.0 + asset_returns[symbol]) / denominator
+                symbol: current_weights[symbol]
+                * (1.0 + asset_returns.get(symbol, 0.0))
+                / denominator
                 for symbol in symbols
             }
         if not daily_returns or not oos_returns:

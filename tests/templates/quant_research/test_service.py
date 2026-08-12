@@ -16,22 +16,34 @@ from templates.quant_research.providers import SnapshotBuilder
 from templates.quant_research.repository import QuantRepository
 from templates.quant_research.service import QuantResearchService, WorkflowInterrupted
 
-from tests.templates.quant_research.support import FakeEvidence, make_provider, make_repository, make_request
+from tests.templates.quant_research.support import (
+    FakeEvidence, FakeGovernance, make_provider, make_repository, make_request,
+    make_runtime,
+)
+
+
+def make_service(repository, evidence):
+    return QuantResearchService(
+        repository=repository,
+        evidence=evidence,
+        runtime=make_runtime(),
+        governance=FakeGovernance(),
+    )
 
 
 class ServiceTests(unittest.TestCase):
     def test_full_reference_flow_is_evidence_complete_but_not_real_gate(self) -> None:
         evidence = FakeEvidence()
         repository = make_repository()
-        result = QuantResearchService(repository=repository, evidence=evidence).run(
+        result = make_service(repository, evidence).run(
             request=make_request(), provider=make_provider()
         )
         self.assertEqual(result.receipt.source_mode, "reference_fixture")
         self.assertFalse(result.receipt.official_data_integration_pass)
         self.assertFalse(result.receipt.real_backtest_pass)
-        self.assertFalse(result.receipt.runtime_integration_pass)
+        self.assertTrue(result.receipt.runtime_integration_pass)
         self.assertIsNone(result.receipt.provider_integration_receipt_id)
-        self.assertEqual(result.receipt.runtime_receipt_ids, ())
+        self.assertEqual(len(result.receipt.runtime_receipt_ids), 9)
         self.assertFalse(result.receipt.live_trading)
         self.assertEqual(len(result.receipt.artifact_ids), 3)
         self.assertGreaterEqual(len(result.receipt.evaluation_ids), 4)
@@ -43,7 +55,11 @@ class ServiceTests(unittest.TestCase):
     def test_restart_resumes_from_hashed_checkpoint(self) -> None:
         evidence = FakeEvidence()
         repository = make_repository()
-        service = QuantResearchService(repository=repository, evidence=evidence)
+        governance = FakeGovernance()
+        service = QuantResearchService(
+            repository=repository, evidence=evidence, runtime=make_runtime(),
+            governance=governance,
+        )
         request = make_request(workflow_id="qwf_restart")
         with self.assertRaises(WorkflowInterrupted):
             service.run(
@@ -59,6 +75,33 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(repeated.receipt.receipt_hash, result.receipt.receipt_hash)
         self.assertEqual(repeated.receipt, result.receipt)
         self.assertEqual(repository.row_counts(), after)
+        self.assertTrue(governance.execution_calls[0]["consume"])
+        self.assertTrue(all(
+            not call["consume"] for call in governance.execution_calls[1:]
+        ))
+
+    def test_checkpoint_cannot_resume_under_another_core_run(self) -> None:
+        evidence = FakeEvidence()
+        repository = make_repository()
+        service = make_service(repository, evidence)
+        request = make_request(workflow_id="qwf_core_scope")
+        with self.assertRaises(WorkflowInterrupted):
+            service.run(
+                request=request, provider=make_provider(),
+                interrupt_after_phase="initialized",
+            )
+        other = replace(
+            request,
+            core=replace(
+                request.core,
+                run_id="run_quant_other",
+                prepared_action_id="prepared_action:quant_other",
+                approval_id="approval:quant_other",
+            ),
+            runtime_request=replace(request.runtime_request, run_id="run_quant_other"),
+        )
+        with self.assertRaisesRegex(QuantContractError, "another Core context"):
+            service.run(request=other, provider=make_provider())
 
     def test_checkpoint_tamper_fails(self) -> None:
         repository = make_repository()
@@ -180,9 +223,9 @@ class ServiceTests(unittest.TestCase):
 
     def test_unsupported_or_changed_claim_is_rejected(self) -> None:
         evidence = FakeEvidence()
-        result = QuantResearchService(
-            repository=make_repository(), evidence=evidence
-        ).run(request=make_request(workflow_id="qwf_claim_tamper"), provider=make_provider())
+        result = make_service(make_repository(), evidence).run(
+            request=make_request(workflow_id="qwf_claim_tamper"), provider=make_provider()
+        )
         claims, report, _ = build_claims_and_report(
             workspace_id="local-demo", project_id="proj_quant",
             run_id="run_quant_reference", backtest=result.backtest,
@@ -206,9 +249,10 @@ class ServiceTests(unittest.TestCase):
             dataset_id=source.dataset_id, source_mode="official",
             license=source.license, official_receipt_id=source.official_receipt_id,
         )
-        with self.assertRaisesRegex(QuantContractError, "trusted MIS"):
+        with self.assertRaisesRegex(QuantContractError, "MIS integration receipt"):
             QuantResearchService(
-                repository=make_repository(), evidence=FakeEvidence()
+                repository=make_repository(), evidence=FakeEvidence(),
+                runtime=make_runtime(), governance=FakeGovernance(),
             ).run(request=request, provider=provider)
 
 

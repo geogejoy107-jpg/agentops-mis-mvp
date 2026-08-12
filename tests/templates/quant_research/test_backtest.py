@@ -4,7 +4,8 @@ from dataclasses import replace
 import unittest
 
 from templates.quant_research.backtest import DeterministicBacktester
-from templates.quant_research.models import BacktestProtocol, QuantContractError
+from templates.quant_research.models import BacktestProtocol, QuantContractError, SignalDefinition, canonical_sha256
+from templates.quant_research.portfolio import construct_portfolio, rank_candidates
 from templates.quant_research.providers import SnapshotBuilder
 
 from tests.templates.quant_research.support import make_provider, make_request
@@ -27,48 +28,104 @@ def snapshot_and_protocol(*, cost: float = 10.0, slippage: float = 5.0):
         slippage_bps=slippage, annualization=252, seed=2026,
         out_of_sample_start=request.out_of_sample_start,
     )
-    return snapshot, protocol
+    signal = SignalDefinition(
+        signal_id="qsg_test", workspace_id=request.core.workspace_id,
+        project_id=request.core.project_id, name="momentum", formula="v1",
+        lookback_sessions=request.signal_lookback_sessions, direction="higher_is_better",
+        protocol_hash=canonical_sha256({"signal": "test"}),
+    )
+    candidates = rank_candidates(
+        snapshot=snapshot, signal=signal, workspace_id=request.core.workspace_id,
+        project_id=request.core.project_id, evidence_artifact_id="art_snapshot",
+    )
+    proposal = construct_portfolio(
+        proposal_id="qpp_test", workspace_id=request.core.workspace_id,
+        project_id=request.core.project_id, run_id=request.core.run_id,
+        candidates=candidates, snapshot=snapshot, top_n=request.portfolio_top_n,
+        cash_weight=request.cash_weight, risk_budget=request.risk_budget,
+    )
+    risk_evaluation_id = "eval_risk_test"
+    proposal = replace(proposal, risk_evaluation_id=risk_evaluation_id)
+    return snapshot, protocol, proposal, request.risk_limit, risk_evaluation_id
+
+
+def compute(engine, values):
+    snapshot, protocol, proposal, risk_limit, risk_evaluation_id = values
+    return engine.compute(
+        snapshot=snapshot, protocol=protocol, approved_proposal=proposal,
+        risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+    )
 
 
 class BacktestTests(unittest.TestCase):
     def test_deterministic_rerun_and_oos(self) -> None:
-        snapshot, protocol = snapshot_and_protocol()
-        first = DeterministicBacktester().compute(snapshot=snapshot, protocol=protocol)
-        second = DeterministicBacktester().compute(snapshot=snapshot, protocol=protocol)
+        values = snapshot_and_protocol()
+        first = compute(DeterministicBacktester(), values)
+        second = compute(DeterministicBacktester(), values)
         self.assertEqual(first, second)
         self.assertTrue(first.out_of_sample_returns)
         self.assertEqual(first.deterministic_hash, second.deterministic_hash)
         self.assertLess(first.raw_trades[0].session_date, first.equity_curve[0][0])
 
     def test_cost_and_slippage_reduce_return(self) -> None:
-        costly_snapshot, costly_protocol = snapshot_and_protocol(cost=10.0, slippage=5.0)
-        free_snapshot, free_protocol = snapshot_and_protocol(cost=0.0, slippage=0.0)
+        costly_values = snapshot_and_protocol(cost=10.0, slippage=5.0)
+        free_values = snapshot_and_protocol(cost=0.0, slippage=0.0)
         engine = DeterministicBacktester()
-        costly = engine.compute(snapshot=costly_snapshot, protocol=costly_protocol)
-        free = engine.compute(snapshot=free_snapshot, protocol=free_protocol)
+        costly = compute(engine, costly_values)
+        free = compute(engine, free_values)
         self.assertLess(costly.metrics["cumulative_return"], free.metrics["cumulative_return"])
         self.assertGreater(costly.metrics["transaction_and_slippage_cost"], 0.0)
 
     def test_future_signal_availability_fails_no_lookahead(self) -> None:
-        snapshot, protocol = snapshot_and_protocol()
+        snapshot, protocol, proposal, risk_limit, risk_evaluation_id = snapshot_and_protocol()
         future_bar = replace(snapshot.bars[0], available_at="2026-01-15T23:59:59Z")
         poisoned = replace(snapshot, bars=(future_bar, *snapshot.bars[1:]))
         with self.assertRaisesRegex(QuantContractError, "future leakage"):
-            DeterministicBacktester().compute(snapshot=poisoned, protocol=protocol)
+            DeterministicBacktester().compute(
+                snapshot=poisoned, protocol=protocol, approved_proposal=proposal,
+                risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+            )
 
     def test_protocol_is_immutable_and_snapshot_bound(self) -> None:
-        snapshot, protocol = snapshot_and_protocol()
+        snapshot, protocol, proposal, risk_limit, risk_evaluation_id = snapshot_and_protocol()
         changed = replace(protocol, snapshot_id="qsn_other")
         self.assertNotEqual(protocol.protocol_hash, changed.protocol_hash)
         with self.assertRaisesRegex(QuantContractError, "bound"):
-            DeterministicBacktester().compute(snapshot=snapshot, protocol=changed)
+            DeterministicBacktester().compute(
+                snapshot=snapshot, protocol=changed, approved_proposal=proposal,
+                risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+            )
 
     def test_window_sensitivity_changes_protocol_and_result(self) -> None:
-        snapshot, protocol = snapshot_and_protocol()
+        snapshot, protocol, proposal, risk_limit, risk_evaluation_id = snapshot_and_protocol()
         changed = replace(protocol, lookback_sessions=2)
-        first = DeterministicBacktester().compute(snapshot=snapshot, protocol=protocol)
-        second = DeterministicBacktester().compute(snapshot=snapshot, protocol=changed)
+        first = DeterministicBacktester().compute(
+            snapshot=snapshot, protocol=protocol, approved_proposal=proposal,
+            risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+        )
+        second = DeterministicBacktester().compute(
+            snapshot=snapshot, protocol=changed, approved_proposal=proposal,
+            risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+        )
         self.assertNotEqual(first.deterministic_hash, second.deterministic_hash)
+
+    def test_backtest_consumes_exact_approved_weights_and_cost_ledger_reconciles(self) -> None:
+        snapshot, protocol, proposal, risk_limit, risk_evaluation_id = snapshot_and_protocol()
+        first, second = proposal.positions
+        approved = replace(
+            proposal,
+            positions=(replace(first, target_weight=0.25), replace(second, target_weight=0.25)),
+            cash_weight=0.5,
+            expected_turnover=0.5,
+        )
+        result = DeterministicBacktester().compute(
+            snapshot=snapshot, protocol=protocol, approved_proposal=approved,
+            risk_limit=risk_limit, risk_evaluation_id=risk_evaluation_id,
+        )
+        opening = [trade for trade in result.raw_trades if trade.session_date == result.raw_trades[0].session_date]
+        self.assertEqual(sorted(round(trade.post_weight, 8) for trade in opening), [0.25, 0.25])
+        ledger_cost = sum(trade.transaction_cost + trade.slippage_cost for trade in result.raw_trades)
+        self.assertAlmostEqual(result.metrics["transaction_and_slippage_cost"], ledger_cost)
 
 
 if __name__ == "__main__":
