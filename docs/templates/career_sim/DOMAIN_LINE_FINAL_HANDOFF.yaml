@@ -54,12 +54,14 @@ real_integrations:
     official_distribution_verified: false
 tests:
   passed:
-    - Python 3.11 Career domain suite (75 passed)
-    - Python 3.14 Career domain suite (75 passed)
+    - Python 3.11 Career domain suite (77 passed)
+    - Python 3.14 Career domain suite (77 passed)
     - Python 3.11 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
     - Python 3.14 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
     - JSON Schema Draft 2020-12 manifest/profile validation
     - frozen dependency-free manifest/profile semantic validation
+    - production exact-class monkeypatch/same-path fake verifier rejection
+    - MemoryReview unsigned/forged/tampered/wrong-purpose/binding/revocation negatives and real C0 Ed25519 positive
     - Python 3.11 and 3.14 compile
     - git diff/check, exact path-scope and secret-pattern gates
   failed: []
@@ -67,7 +69,7 @@ tests:
     - official simulator real 48-month acceptance (external distribution/version unavailable)
     - shared AppShell browser E2E (C0 mount pending)
     - shared openJiuwen real run (external/shared runtime gate)
-security_review: CORRECTIVE_INTERNAL_TESTS_PASS_INDEPENDENT_REVIEW_PENDING
+security_review: SECOND_CORRECTIVE_INTERNAL_TESTS_PASS_INDEPENDENT_REREVIEW_PENDING
 concurrency_recovery_review: CORRECTIVE_INTERNAL_TESTS_PASS_INDEPENDENT_REVIEW_PENDING
 domain_review: INDEPENDENT_REREVIEW_PENDING
 open_defects:
@@ -82,6 +84,7 @@ provenance:
   meaning: unbuilt candidate sentinel; not a source claim
   c0_dependency_commit: aa667fcc012a5eed4a6e823741d8867f750417a1
   c0_export_rule: exact object must exist and be exported with git archive; sibling index must be clean, while mutable sibling HEAD/worktree is never imported
+  production_verifier_rule: service/workflow factories accept no caller verifier; mount replaces trust with a fresh operator-configured exact C0 instance and rejects instance monkeypatches/lookalikes
   release_requirement: governed packager stamps exact reviewed commit and recomputes manifest integrity in the release artifact
 docs:
   - ACCEPTANCE_MATRIX.md

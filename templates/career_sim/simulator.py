@@ -63,6 +63,7 @@ def _require_c0_verifier(verifier: CoreReceiptVerifierPort) -> CoreReceiptVerifi
     if (
         type(verifier) is not TrustedCoreReceiptVerifier
         or type(configured) is not TrustedCoreReceiptVerifier
+        or set(vars(verifier)) != {"path", "openssl"}
         or verifier.path != configured.path
         or verifier.openssl != configured.openssl
     ):
@@ -70,6 +71,26 @@ def _require_c0_verifier(verifier: CoreReceiptVerifierPort) -> CoreReceiptVerifi
             "official composition requires C0 operator-configured TrustedCoreReceiptVerifier"
         )
     return configured
+
+
+def refresh_production_official_composition(
+    composition: "VerifiedOfficialSimulatorComposition",
+) -> "VerifiedOfficialSimulatorComposition":
+    """Rebuild caller-provided composition with fresh operator-owned C0 trust."""
+
+    expected_fields = set(VerifiedOfficialSimulatorComposition.__dataclass_fields__)
+    if (
+        type(composition) is not VerifiedOfficialSimulatorComposition
+        or set(vars(composition)) != expected_fields
+    ):
+        raise IntegrationUnavailable(
+            "official composition must be an unmodified sealed Career composition"
+        )
+    return VerifiedOfficialSimulatorComposition.from_core_receipt(
+        verifier=_require_c0_verifier(composition._verifier),
+        payload=composition._payload,
+        proof=composition._proof,
+    )
 
 
 @dataclass(frozen=True)

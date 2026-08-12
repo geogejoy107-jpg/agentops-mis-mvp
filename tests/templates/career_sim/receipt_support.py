@@ -33,6 +33,15 @@ class TestReceiptAuthority:
         subprocess.run((self.openssl, "pkeyutl", "-sign", "-inkey", str(self.private), "-rawin", "-in", str(message), "-out", str(signature)), check=True, capture_output=True)
         return {"payload": dict(payload), "proof": {"algorithm": "ed25519", "key_id": "career-test", "purpose": purpose, "payload_sha256": content_hash(payload), "value": base64.b64encode(signature.read_bytes()).decode("ascii")}}
 
+    def envelope(self, payload, purpose):
+        signed = self.sign(payload, purpose)
+        return {
+            **signed,
+            "receipt_hash": content_hash({
+                "payload": signed["payload"], "proof": signed["proof"],
+            }),
+        }
+
     def verify(self, payload, proof, *, purpose, expected_bindings):
         if self.revoked or proof.get("purpose") != purpose or proof.get("payload_sha256") != content_hash(payload) or any(payload.get(k) != v for k, v in expected_bindings.items()):
             raise ValueError("untrusted receipt")

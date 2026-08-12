@@ -19,7 +19,7 @@ from template_runtime.protocols import (
     LifecycleReceipt,
     TemplateMigrationPort,
 )
-from templates.career_sim.errors import CareerError, ErrorCode
+from templates.career_sim.errors import CareerError, ErrorCode, IntegrationUnavailable
 from templates.career_sim.api import register_api_routes
 from templates.career_sim.cli import execute_cli, register_cli
 from templates.career_sim.fixtures import FakeMisCorePort, reference_profile
@@ -42,6 +42,7 @@ from templates.career_sim.service import (
     RUN_PERMISSION,
     CareerSimService,
     PermissionContext,
+    create_service,
 )
 from templates.career_sim.simulator import ReferenceCareerSimulator
 from templates.career_sim.store import CareerStore, CareerTemplateMigrationAdapter, MIGRATION_ID
@@ -170,6 +171,112 @@ class GovernanceTests(unittest.TestCase):
                 core_task_id="task:career", core_plan_id="plan:career", core_run_id="run:career",
             )
         self.assertEqual(service.store.list_episodes(workspace_id="workspace-a"), ())
+
+    def test_production_mount_rejects_monkeypatched_or_same_path_fake_verifier(self):
+        root = Path(__file__).resolve().parents[3]
+        script = r'''
+import json, os, tempfile
+from pathlib import Path
+from template_runtime.trust import TrustedCoreReceiptVerifier
+from templates.career_sim.errors import IntegrationUnavailable
+from templates.career_sim.fixtures import FakeMisCorePort
+from templates.career_sim.integration import mount_career_template
+from templates.career_sim.service import CareerSimService, create_service
+from templates.career_sim.store import CareerStore
+with tempfile.TemporaryDirectory() as d:
+ root=Path(d); trust=root/'trust.json'
+ trust.write_text(json.dumps({'keys':{}})); trust.chmod(0o600)
+ os.environ['AGENTOPS_CORE_RECEIPT_TRUST_STORE']=str(trust)
+ configured=TrustedCoreReceiptVerifier(trust)
+ forged=TrustedCoreReceiptVerifier(trust)
+ forged.verify=lambda *args,**kwargs:{'verified':True,'purpose':kwargs['purpose'],'revocation_checked':True,'verification_receipt_hash':'a'*64}
+ same_path_fake=type('SamePathFake',(),{'path':configured.path,'openssl':configured.openssl,'verify':forged.verify})()
+ for index,verifier in enumerate((forged,same_path_fake)):
+  core=FakeMisCorePort()
+  service=CareerSimService(CareerStore(root/f'bad-{index}.db'),core_port=core,outbox_port=core,core_receipt_verifier=verifier)
+  try: mount_career_template(type('SDK',(),{})(),service=service)
+  except IntegrationUnavailable: pass
+  else: raise AssertionError('caller-selected verifier reached production mount')
+ service=CareerSimService(CareerStore(root/'clean.db'),core_receipt_verifier=configured)
+ service.require_production_trust()
+ assert service.core_receipt_verifier is not configured
+ assert set(vars(service.core_receipt_verifier))=={'path','openssl'}
+ try: create_service(str(root/'injected.db'),core_receipt_verifier=configured)
+ except TypeError: pass
+ else: raise AssertionError('production factory accepted caller verifier')
+'''
+        with self.frozen_c0_tree() as staged_tree:
+            env = dict(os.environ)
+            env["PYTHONPATH"] = os.pathsep.join((str(staged_tree), str(root)))
+            completed = subprocess.run(
+                [sys.executable, "-P", "-c", script], cwd="/tmp", env=env,
+                text=True, capture_output=True, check=False,
+            )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_memory_review_requires_exact_signed_envelope_and_bindings(self):
+        snapshot = self.create()
+        original_propose = self.core.propose_memory
+        original_read = self.core.read_memory_review
+
+        def proposed_review():
+            return self.service.propose_memory(
+                snapshot.episode_id, permission=self.permission, month=0,
+                summary="candidate", source_refs=["run:career"],
+            )
+
+        baseline = proposed_review()
+        self.assertEqual(baseline["status"], "candidate")
+        self.assertTrue(baseline["verification"]["verified"])
+        self.assertRegex(baseline["core_receipt_hash"], r"^[0-9a-f]{64}$")
+        review_id = baseline["id"]
+        payload = dict(self.core.reviews[review_id])
+
+        cases = {}
+        cases["unsigned"] = lambda review_id, *, expected: dict(payload)
+        forged = {
+            "payload": dict(payload),
+            "proof": {
+                "algorithm": "ed25519", "key_id": "career-test",
+                "purpose": "career.core.memory_review",
+                "payload_sha256": content_hash(payload), "value": "Zm9yZ2Vk",
+            },
+        }
+        cases["forged"] = lambda review_id, *, expected: {
+            **forged, "receipt_hash": content_hash(forged),
+        }
+        signed = self.authority.envelope(payload, "career.core.memory_review")
+        cases["tampered_hash"] = lambda review_id, *, expected: {
+            **signed, "payload": {**signed["payload"], "status": "approved"},
+        }
+        cases["wrong_purpose"] = lambda review_id, *, expected: self.authority.envelope(
+            payload, "career.core.authority"
+        )
+        for field, value in (
+            ("id", "memory_review:other"),
+            ("workspace_id", "workspace-b"),
+            ("episode_id", "cep_000000000000000000000000"),
+            ("month", 1),
+            ("status", "approved"),
+            ("source_refs", ["run:other"]),
+            ("source_refs_hash", "0" * 64),
+        ):
+            changed = {**payload, field: value}
+            cases[f"wrong_{field}"] = (
+                lambda review_id, *, expected, changed=changed:
+                self.authority.envelope(changed, "career.core.memory_review")
+            )
+        for name, readback in cases.items():
+            with self.subTest(name=name):
+                self.core.read_memory_review = readback
+                with self.assertRaises(ValueError):
+                    proposed_review()
+        self.core.read_memory_review = original_read
+        self.authority.revoked = True
+        with self.assertRaises(ValueError):
+            proposed_review()
+        self.authority.revoked = False
+        self.core.propose_memory = original_propose
 
     def test_unsigned_lifecycle_callback_cannot_authorize_mutation(self):
         adapter = CareerTemplateMigrationAdapter(
@@ -695,6 +802,7 @@ import base64, hashlib, json, os, shutil, subprocess, tempfile
 from pathlib import Path
 from template_runtime.contracts import canonical_json_sha256
 from template_runtime.trust import build_core_receipt_verifier
+from templates.career_sim.errors import IntegrationUnavailable
 from templates.career_sim.fixtures import FakeMisCorePort, reference_profile
 from templates.career_sim.models import content_hash
 from templates.career_sim.policy import ExplainableCareerPolicy
@@ -712,7 +820,7 @@ from templates.career_sim.simulator import (
 )
 from templates.career_sim.trust import (
     AUTHORITY_PURPOSE, AUTHORIZATION_PURPOSE, LIFECYCLE_AUTHORIZATION_PURPOSE,
-    LIFECYCLE_RECEIPT_PURPOSE, PREPARED_ACTION_PURPOSE,
+    LIFECYCLE_RECEIPT_PURPOSE, MEMORY_REVIEW_PURPOSE, PREPARED_ACTION_PURPOSE,
     RUNTIME_RECEIPT_PURPOSE, verify_core_envelope,
 )
 openssl=shutil.which('openssl'); assert openssl
@@ -731,6 +839,7 @@ with tempfile.TemporaryDirectory() as d:
   OFFICIAL_COMPOSITION_PURPOSE,OFFICIAL_MONTHLY_RECEIPT_PURPOSE,
   OFFICIAL_TERMINAL_RECEIPT_PURPOSE,AUTHORITY_PURPOSE,
   AUTHORIZATION_PURPOSE,RUNTIME_RECEIPT_PURPOSE,PREPARED_ACTION_PURPOSE,
+  MEMORY_REVIEW_PURPOSE,
   LIFECYCLE_AUTHORIZATION_PURPOSE,LIFECYCLE_RECEIPT_PURPOSE,
  ]
  trust=root/'trust.json'; trust.write_text(json.dumps({'keys':{'career-root':{
@@ -747,6 +856,16 @@ with tempfile.TemporaryDirectory() as d:
   verifier=build_core_receipt_verifier(required=True),payload=payload,proof=proof,
  )
  assert composition.distribution_sha256==payload['distribution_sha256']
+ fresh_service=create_service(str(root/'official-service.db'),official_composition=composition)
+ assert fresh_service.official_composition is not composition
+ assert fresh_service.core_receipt_verifier is fresh_service.official_composition
+ monkeypatched=VerifiedOfficialSimulatorComposition.from_core_receipt(
+  verifier=build_core_receipt_verifier(required=True),payload=payload,proof=proof,
+ )
+ object.__setattr__(monkeypatched,'reverify',lambda:None)
+ try: create_service(str(root/'monkeypatched-official.db'),official_composition=monkeypatched)
+ except IntegrationUnavailable: pass
+ else: raise AssertionError('production factory accepted monkeypatched official composition')
  def signed(value,purpose):
   message.write_text(json.dumps({'purpose':purpose,'payload':value},sort_keys=True,separators=(',',':')))
   subprocess.run([openssl,'pkeyutl','-sign','-inkey',str(private),'-rawin','-in',str(message),'-out',str(signature)],check=True,capture_output=True)
@@ -757,7 +876,7 @@ with tempfile.TemporaryDirectory() as d:
  for purpose in (
   AUTHORITY_PURPOSE,AUTHORIZATION_PURPOSE,RUNTIME_RECEIPT_PURPOSE,
   PREPARED_ACTION_PURPOSE,LIFECYCLE_AUTHORIZATION_PURPOSE,
-  LIFECYCLE_RECEIPT_PURPOSE,
+  LIFECYCLE_RECEIPT_PURPOSE,MEMORY_REVIEW_PURPOSE,
  ):
   bindings={'workspace_id':'workspace-a','receipt_path':purpose}
   assert verify_core_envelope(
@@ -783,6 +902,11 @@ with tempfile.TemporaryDirectory() as d:
   core_run_id='run:career',idempotency_key='exact-c0:prepare',
  )
  assert prepared['verification']['verified'] is True
+ memory=service.propose_memory(
+  snapshot.episode_id,permission=permission,month=0,
+  summary='exact C0 candidate',source_refs=['run:career'],
+ )
+ assert memory['verification']['verified'] is True
  stepped,receipt=service.step(
   snapshot.episode_id,action,permission=permission,
   idempotency_key='exact-c0:step',core_run_id='run:career',

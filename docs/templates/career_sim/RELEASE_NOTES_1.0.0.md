@@ -24,6 +24,13 @@ production factories own C0's concrete revocable public-key verifier; tests
 export exact C0 object `aa667fcc012a5eed4a6e823741d8867f750417a1` with
 `git archive` instead of importing a mutable sibling worktree.
 
+Corrective re-review hardening also removes the receipt-verifier parameter from
+production service/workflow factories, replaces mounted trust with a fresh C0
+operator-configured verifier, rejects exact-class instance monkeypatches and
+same-path lookalikes, and moves MemoryReview readback to the purpose-separated
+`payload + proof + receipt_hash` C0 Ed25519 contract with complete authority
+bindings.
+
 This is `Canonical=false` and not released. Official Career simulator and
 shared openJiuwen execution remain external/shared blockers. Consequently
 `CAREER_LINE_COMPLETE=false`.

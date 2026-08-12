@@ -8,14 +8,20 @@
 - Official modules require an explicit module name and exact version; missing or
   incompatible integrations fail closed without reference fallback.
 - Observations omit future schedules/RNG state and are independently evaluated.
-- Candidate memories require MIS Core Evidence refs and cannot become Canon in
-  Career storage.
+- Candidate memories require signed MIS Core Evidence refs. MemoryReview
+  readback requires a purpose-separated C0 Ed25519 envelope and exact review,
+  workspace, episode, month, status, source-ref/hash and Audit binding; it
+  cannot become Canon in Career storage.
 - Reports explicitly omit raw prompts/responses and credentials.
 - Production authority, permission, PreparedAction, runtime, official monthly,
   terminal/export and lifecycle paths accept only C0 `payload + proof`
   envelopes verified by the operator-configured `TrustedCoreReceiptVerifier`.
   Purposes and full operation bindings are separated; revocation is checked on
   every verification. Structural callbacks and truth booleans fail closed.
+- Production service/workflow factories do not accept a caller-selected receipt
+  verifier. Exact-class instance monkeypatches and same-path lookalikes are
+  rejected; mounted services use a fresh operator-configured C0 verifier, and
+  official compositions are rebuilt with that fresh trust before use.
 - This package introduces no dependency and no secret/environment template.
 
 Shared AppShell auth/session/CSRF, Template signature trust, runtime tool

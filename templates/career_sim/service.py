@@ -23,11 +23,12 @@ from .simulator import (
     OfficialCareerSimulatorAdapter,
     ReferenceCareerSimulator,
     VerifiedOfficialSimulatorComposition,
+    refresh_production_official_composition,
 )
 from .store import BackupReceipt, CareerStore, MigrationReceipt
 from .trust import (
     AUTHORITY_PURPOSE, AUTHORIZATION_PURPOSE, PREPARED_ACTION_PURPOSE,
-    RUNTIME_RECEIPT_PURPOSE, build_production_core_receipt_verifier,
+    MEMORY_REVIEW_PURPOSE, RUNTIME_RECEIPT_PURPOSE, build_production_core_receipt_verifier,
     require_production_core_receipt_verifier, verify_core_envelope,
 )
 
@@ -114,9 +115,14 @@ class CareerSimService:
 
     def require_production_trust(self) -> None:
         if self.official_composition is not None:
-            self.official_composition.reverify()
+            self.official_composition = refresh_production_official_composition(
+                self.official_composition
+            )
+            self.core_receipt_verifier = self.official_composition
             return
-        require_production_core_receipt_verifier(self._trust())
+        self.core_receipt_verifier = require_production_core_receipt_verifier(
+            self._trust()
+        )
 
     def _read_core(
         self, kind: str, reference: str, workspace_id: str,
@@ -593,11 +599,33 @@ class CareerSimService:
             idempotency_key=key,
         )
         review_id = str(proposed.get("review_id", ""))
+        self._validate_core_ref(review_id, "memory_review")
+        source_refs_list = list(source_refs)
+        source_refs_hash = content_hash(source_refs_list)
+        expected = {
+            "kind": "memory_review", "id": review_id,
+            "workspace_id": permission.workspace_id, "episode_id": episode_id,
+            "month": int(month), "status": "candidate",
+            "source_refs": source_refs_list, "source_refs_hash": source_refs_hash,
+            "authority": "mis_core", "readback_ok": True,
+        }
+        raw_review = self._core().read_memory_review(review_id, expected=expected)
+        payload = raw_review.get("payload") if isinstance(raw_review, Mapping) else None
+        audit_id = str(payload.get("audit_id") or "") if isinstance(payload, Mapping) else ""
+        self._validate_core_ref(audit_id, "audit")
+        verified = verify_core_envelope(
+            self._trust(), raw_review, purpose=MEMORY_REVIEW_PURPOSE,
+            expected_bindings={**expected, "audit_id": audit_id},
+            require_receipt_hash=True,
+        )
         return validate_memory_review(
-            self._core().read_memory_review(review_id),
+            verified,
             review_id=review_id,
             episode_id=episode_id,
             month=int(month),
+            workspace_id=permission.workspace_id,
+            source_refs=source_refs_list,
+            source_refs_hash=source_refs_hash,
         )
 
     def prepare_action(
@@ -867,10 +895,9 @@ def create_service(
     *,
     core_port: MisCorePort | None = None,
     outbox_port: TransactionalOutboxPort | None = None,
-    core_receipt_verifier: CoreReceiptVerifierPort | None = None,
     official_composition: VerifiedOfficialSimulatorComposition | None = None,
 ) -> CareerSimService:
-    verifier = official_composition or core_receipt_verifier or build_production_core_receipt_verifier()
+    verifier = official_composition or build_production_core_receipt_verifier()
     service = CareerSimService(
         CareerStore(database_path), core_port=core_port, outbox_port=outbox_port,
         official_composition=official_composition, core_receipt_verifier=verifier,
@@ -884,11 +911,9 @@ def create_workflow(
     *,
     core_port: MisCorePort | None = None,
     outbox_port: TransactionalOutboxPort | None = None,
-    core_receipt_verifier: CoreReceiptVerifierPort | None = None,
     official_composition: VerifiedOfficialSimulatorComposition | None = None,
 ) -> CareerSimService:
     return create_service(
         database_path, core_port=core_port, outbox_port=outbox_port,
-        core_receipt_verifier=core_receipt_verifier,
         official_composition=official_composition,
     )

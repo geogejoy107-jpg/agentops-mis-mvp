@@ -92,11 +92,20 @@ class FakeMisCorePort:
 
     def propose_memory(self, candidate, *, idempotency_key):
         review_id = "memory_review:" + idempotency_key[-24:]
-        self.reviews.setdefault(review_id, {"kind": "memory_review", "id": review_id, **dict(candidate), "readback_ok": True})
+        self.reviews.setdefault(review_id, {
+            "kind": "memory_review", "id": review_id, **dict(candidate),
+            "source_refs_hash": content_hash(candidate["source_refs"]),
+            "authority": "mis_core", "audit_id": "audit:" + content_hash(review_id)[:24],
+            "readback_ok": True,
+        })
         return {"review_id": review_id}
 
-    def read_memory_review(self, review_id):
-        return self.reviews.get(review_id, {})
+    def read_memory_review(self, review_id, *, expected):
+        envelope = self._receipt(self.reviews.get(review_id, {}), "career.core.memory_review")
+        return {
+            **envelope,
+            "receipt_hash": content_hash({"payload": envelope["payload"], "proof": envelope["proof"]}),
+        }
 
     def read_official_receipt(self, receipt_id, *, expected):
         return {"verified": False, "signature_verified": False, "binding_hash": None, "receipt_status": "untrusted_test_double", "revoked": False, "readback_ok": True}

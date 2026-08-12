@@ -64,15 +64,24 @@ direct Mapping flags and caller-provided verifiers fail closed. Official launche
 have a durable month/idempotency/action/request fence; uncertain timeouts
 reconcile only and never relaunch the side effect.
 
-Governed authority reads, permission grants, PreparedAction creation and
-runtime completion readback also use distinct C0 receipt purposes with exact
-workspace/identity/action/run/month/request/provider/model/policy bindings.
+Governed authority reads, permission grants, PreparedAction creation, runtime
+completion and MemoryReview readback also use distinct C0 receipt purposes.
+MemoryReview uses an exact `payload + proof + receipt_hash` envelope binding
+workspace, review, episode, month, candidate status, source references, their
+hash and Core Audit identity. The other receipts bind their complete
+workspace/identity/action/run/month/request/provider/model/policy context.
 Reference fixtures remain informational/offline and cannot be mounted by the
 production factory or promote official/authorized state.
 
 Official composition is created only from the concrete verifier returned by
 C0's `build_core_receipt_verifier` composition boundary, which verifies an
 Ed25519 proof with the operator-configured, revocable public-key trust store.
+The production Career service/workflow factory has no caller-verifier
+parameter. Production mount replaces any pre-existing clean verifier instance
+with a fresh C0-configured instance and rejects instance monkeypatches or
+same-path structural objects before registering handlers. Caller-provided
+official compositions are likewise rejected if modified and rebuilt from their
+signed payload/proof with a fresh configured verifier before use.
 Adapter construction obtains a fresh configured verifier and rechecks the
 proof. The signed payload binds the
 distribution name, import module, exact version, bridge contract, entry-module
