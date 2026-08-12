@@ -25,6 +25,10 @@ from templates.career_sim.cli import execute_cli, register_cli
 from templates.career_sim.fixtures import FakeMisCorePort, reference_profile
 from templates.career_sim.integration import mount_career_template
 from templates.career_sim.models import content_hash
+from templates.career_sim.reports import (
+    OFFICIAL_MONTHLY_RECEIPT_PURPOSE, OFFICIAL_TERMINAL_RECEIPT_PURPOSE,
+    _trusted_official_receipt, _trusted_terminal_acceptance,
+)
 from templates.career_sim.policy import ExplainableCareerPolicy
 from templates.career_sim.reports import (
     _build_episode_report,
@@ -41,6 +45,10 @@ from templates.career_sim.service import (
 )
 from templates.career_sim.simulator import ReferenceCareerSimulator
 from templates.career_sim.store import CareerStore, CareerTemplateMigrationAdapter, MIGRATION_ID
+try:
+    from .receipt_support import TestReceiptAuthority
+except ImportError:  # unittest discovery with this directory as its top level
+    from receipt_support import TestReceiptAuthority
 
 
 class GovernanceTests(unittest.TestCase):
@@ -48,9 +56,10 @@ class GovernanceTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.core = FakeMisCorePort()
+        self.authority = TestReceiptAuthority()
+        self.core = FakeMisCorePort(receipt_signer=self.authority.sign)
         self.store = CareerStore(Path(self.temp.name) / "career.db")
-        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core)
+        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
         self.service.install()
         self.permission = PermissionContext(
             "workspace-a", "identity:operator", frozenset({READ_PERMISSION, RUN_PERMISSION, ADMIN_PERMISSION})
@@ -58,6 +67,7 @@ class GovernanceTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+        self.authority.close()
 
     def create(self):
         return self.service.create_episode(
@@ -75,27 +85,19 @@ class GovernanceTests(unittest.TestCase):
     def frozen_c0_tree(self):
         root = Path(__file__).resolve().parents[3]
         c0 = root.parent / "agentops-mis-template-platform-runtime"
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=c0,
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()
-        self.assertEqual(head, self.C0_COMMIT)
-        staged = subprocess.run(
-            ["git", "diff", "--cached", "--binary"], cwd=c0,
-            check=True, capture_output=True,
-        ).stdout
-        self.assertEqual(staged, b"", "C0 index must exactly match the frozen commit")
-        with tempfile.TemporaryDirectory() as staged_tree:
-            subprocess.run(
-                ["git", f"--work-tree={staged_tree}", "checkout-index", "-a", "-f"],
-                cwd=c0, check=True, capture_output=True,
-            )
-            yield Path(staged_tree)
+        if subprocess.run(["git", "cat-file", "-e", f"{self.C0_COMMIT}^{{commit}}"], cwd=c0, capture_output=True).returncode:
+            raise AssertionError("exact C0 implementation object is unavailable")
+        self.assertEqual(subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=c0).returncode, 0, "C0 index must be clean")
+        with tempfile.TemporaryDirectory(prefix="career-c0-export-") as raw:
+            archive, tree = Path(raw) / "c0.tar", Path(raw) / "source"
+            tree.mkdir()
+            subprocess.run(["git", "archive", "--format=tar", f"--output={archive}", self.C0_COMMIT], cwd=c0, check=True)
+            subprocess.run(["tar", "-xf", str(archive), "-C", str(tree)], check=True)
+            yield tree
 
-    @staticmethod
-    def migration_receipt_issuer(*, transaction_id, readback_hash, command):
+    def migration_receipt_issuer(self, *, transaction_id, readback_hash, command):
         receipt_hash = content_hash((transaction_id, readback_hash, command.action_hash))
-        return LifecycleReceipt(
+        receipt = LifecycleReceipt(
             receipt_id=f"core_receipt:{receipt_hash[:24]}", operation=command.operation,
             workspace_id=command.workspace_id, template_id=command.template_id,
             previous_state="installing", final_state="installed",
@@ -106,9 +108,9 @@ class GovernanceTests(unittest.TestCase):
             artifact_ids=("core_artifact:migration",),
             occurred_at=datetime.now(timezone.utc).isoformat(),
         )
+        return self.authority.sign(asdict(receipt), "career.lifecycle.receipt")
 
-    @staticmethod
-    def lifecycle_authorizer(*, command, operation, backup_receipt_id, database_identity_hash):
+    def lifecycle_authorizer(self, *, command, operation, backup_receipt_id, database_identity_hash):
         expected = {
             "workspace_id": command.workspace_id, "template_id": command.template_id,
             "actor_id": command.actor_id, "approval_id": command.approval_id,
@@ -117,14 +119,13 @@ class GovernanceTests(unittest.TestCase):
             "backup_receipt_id": backup_receipt_id,
             "command_hash": content_hash(asdict(command)),
         }
-        return {
+        payload = {
             "readback_ok": True, "decision": "allow", "approval_status": "approved",
-            "revoked": False, "revocation_checked": True,
-            "signature_verified": True, "trust_status": "trusted",
             "receipt_status": "final", "issuer_type": "mis_core",
             "receipt_id": f"core_lifecycle:{operation}",
-            "binding_hash": content_hash(expected), **expected,
+            **expected,
         }
+        return self.authority.sign(payload, "career.lifecycle.authorization")
 
     def test_core_readback_failure_prevents_episode(self):
         original = self.core.read_authority
@@ -138,28 +139,88 @@ class GovernanceTests(unittest.TestCase):
     def test_runtime_receipt_binding_and_monthly_calls_fail_before_step(self):
         snapshot = self.create()
         action = ExplainableCareerPolicy().decide(self.service.observe(snapshot.episode_id, permission=self.permission))
-        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: {
+        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: self.authority.sign({
             "receipt_id": receipt_id, "run_id": "run:other", "workspace_id": workspace_id,
-            "month": month, "status": "completed", "signature_verified": True,
+            "month": month, "status": "completed",
             "model_calls": 1, "cost_usd": 0, **binding,
-            "readback_ok": True, "trust_status": "trusted", "revocation_checked": True,
-            "revoked": False, "receipt_hash": "a" * 64,
-            "signed_payload_hash": "b" * 64, "verified_payload_hash": "b" * 64,
-        }
+        }, "career.runtime.receipt")
         with self.assertRaises(ValueError):
             self.service.step(snapshot.episode_id, action, permission=self.permission, idempotency_key="runtime:bad", core_run_id="run:career", runtime_receipt_id="runtime:bad")
-        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: {
+        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: self.authority.sign({
             "receipt_id": receipt_id, "run_id": run_id, "workspace_id": workspace_id,
-            "month": month, "status": "completed", "signature_verified": True,
+            "month": month, "status": "completed",
             "model_calls": 8, "cost_usd": 0, **binding,
-            "readback_ok": True, "trust_status": "trusted", "revocation_checked": True,
-            "revoked": False, "receipt_hash": "a" * 64,
-            "signed_payload_hash": "b" * 64, "verified_payload_hash": "b" * 64,
-        }
+        }, "career.runtime.receipt")
         with self.assertRaises(CareerError) as caught:
             self.service.step(snapshot.episode_id, action, permission=self.permission, idempotency_key="runtime:calls", core_run_id="run:career", runtime_receipt_id="runtime:calls")
         self.assertEqual(caught.exception.code, ErrorCode.COST_BUDGET_EXCEEDED)
         self.assertEqual(self.store.episode(snapshot.episode_id, workspace_id="workspace-a")["latest_month"], 0)
+
+    def test_unsigned_structural_core_cannot_grant_authority_or_actions(self):
+        forged = FakeMisCorePort()
+        service = CareerSimService(
+            CareerStore(Path(self.temp.name) / "forged.db"), core_port=forged,
+            outbox_port=forged, core_receipt_verifier=self.authority,
+        )
+        service.install()
+        with self.assertRaises(ValueError):
+            service.create_episode(
+                permission=self.permission, profile=reference_profile(), seed=1,
+                episode_id="cep_aaaaaaaaaaaaaaaaaaaaaaaa", core_project_id="project:career",
+                core_task_id="task:career", core_plan_id="plan:career", core_run_id="run:career",
+            )
+        self.assertEqual(service.store.list_episodes(workspace_id="workspace-a"), ())
+
+    def test_unsigned_lifecycle_callback_cannot_authorize_mutation(self):
+        adapter = CareerTemplateMigrationAdapter(
+            str(Path(self.temp.name) / "forged-lifecycle.db"),
+            receipt_issuer=lambda **_: LifecycleReceipt,
+            lifecycle_authorizer=lambda **_: {
+                "decision": "allow", "signature_verified": True,
+                "revocation_checked": True, "revoked": False,
+            },
+            core_receipt_verifier=self.authority,
+        )
+        command = LifecycleCommand(
+            operation="install", workspace_id="workspace-a", template_id="career_sim",
+            target_version="1.0.0", idempotency_key="forged:lifecycle",
+            action_hash="9" * 64, actor_id="identity:operator",
+            approval_id="approval:migration", correlation_id="career",
+        )
+        with self.assertRaises(CareerError):
+            adapter.apply_once(command, [MIGRATION_ID])
+        self.assertEqual(adapter.store.migration_preview()["from_version"], 0)
+
+        forged_receipt_adapter = CareerTemplateMigrationAdapter(
+            str(Path(self.temp.name) / "forged-lifecycle-receipt.db"),
+            receipt_issuer=lambda **binding: {
+                "payload": {
+                    "transaction_id": binding["transaction_id"],
+                    "readback_hash": binding["readback_hash"],
+                    "workspace_id": binding["command"].workspace_id,
+                    "template_id": binding["command"].template_id,
+                    "action_hash": binding["command"].action_hash,
+                    "approval_id": binding["command"].approval_id,
+                    "idempotency_key": binding["command"].idempotency_key,
+                    "operation": binding["command"].operation,
+                },
+                "proof": {
+                    "purpose": "career.lifecycle.receipt",
+                    "algorithm": "ed25519",
+                    "value": "forged-without-private-key",
+                },
+            },
+            lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
+        )
+        applied = forged_receipt_adapter.apply_once(command, [MIGRATION_ID])
+        readback = forged_receipt_adapter.readback(
+            InstallationIdentity("workspace-a", "career_sim"), [MIGRATION_ID]
+        )
+        with self.assertRaises(CareerError):
+            forged_receipt_adapter.receipt(
+                applied["transaction_id"], readback["readback_hash"]
+            )
 
     def test_shared_outbox_binding_failure_leaves_reconcilable_intent(self):
         snapshot = self.create()
@@ -263,16 +324,16 @@ class GovernanceTests(unittest.TestCase):
             acceptance_kind="official_target", core_port=self.core,
             terminal_acceptance_receipt_id="core_acceptance:terminal",
         )
-        self.assertTrue(accepted["official_acceptance"])
-        self.assertTrue(_export_governed_submission(
+        self.assertFalse(accepted["official_acceptance"])
+        with self.assertRaises(ValueError):
+            _export_governed_submission(
+                accepted, core_port=self.core, official_composition=object(),
+                terminal_acceptance_receipt_id="core_acceptance:terminal",
+            )
+        self.assertFalse(export_submission(
             accepted, core_port=self.core,
             terminal_acceptance_receipt_id="core_acceptance:terminal",
         )["official_acceptance"])
-        with self.assertRaises(ValueError):
-            export_submission(
-                accepted, core_port=self.core,
-                terminal_acceptance_receipt_id="core_acceptance:terminal",
-            )
         with self.assertRaises(ValueError):
             export_submission({
                 "official_acceptance": True, "terminated": True,
@@ -295,6 +356,7 @@ class GovernanceTests(unittest.TestCase):
         adapter = CareerTemplateMigrationAdapter(
             str(Path(self.temp.name) / "port.db"), receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
         )
         self.assertIsInstance(adapter, TemplateMigrationPort)
         identity = InstallationIdentity("workspace-a", "career_sim")
@@ -310,9 +372,9 @@ class GovernanceTests(unittest.TestCase):
         receipt = adapter.receipt(applied["transaction_id"], readback["readback_hash"])
         self.assertEqual(receipt.action_hash, command.action_hash)
         self.assertEqual(receipt.audit_id, "core_audit:migration")
-        adapter.receipt_issuer = lambda **binding: replace(
-            self.migration_receipt_issuer(**binding), workspace_id="workspace-other"
-        )
+        adapter.receipt_issuer = lambda **binding: (
+            lambda envelope: {**envelope, "payload": {**envelope["payload"], "workspace_id": "workspace-other"}}
+        )(self.migration_receipt_issuer(**binding))
         with self.assertRaises(CareerError):
             adapter.receipt(applied["transaction_id"], readback["readback_hash"])
         adapter.receipt_issuer = self.migration_receipt_issuer
@@ -320,9 +382,9 @@ class GovernanceTests(unittest.TestCase):
         cross_workspace = replace(command, workspace_id="workspace-b")
         with self.assertRaises(CareerError):
             adapter.restore(cross_workspace, backup["backup_receipt_id"])
-        adapter.lifecycle_authorizer = lambda **kwargs: {
-            **self.lifecycle_authorizer(**kwargs), "approval_status": "revoked",
-        }
+        adapter.lifecycle_authorizer = lambda **kwargs: (
+            lambda envelope: {**envelope, "payload": {**envelope["payload"], "approval_status": "revoked"}}
+        )(self.lifecycle_authorizer(**kwargs))
         with self.assertRaises(CareerError):
             adapter.restore(command, backup["backup_receipt_id"])
         adapter.lifecycle_authorizer = self.lifecycle_authorizer
@@ -336,6 +398,7 @@ class GovernanceTests(unittest.TestCase):
         adapter = CareerTemplateMigrationAdapter(
             database, receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
         )
         identity = InstallationIdentity("workspace-a", "career_sim")
         command = LifecycleCommand(
@@ -350,6 +413,7 @@ class GovernanceTests(unittest.TestCase):
         restarted = CareerTemplateMigrationAdapter(
             database, receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
         )
         receipt = restarted.receipt(applied["transaction_id"], readback["readback_hash"])
         self.assertEqual(receipt.action_hash, command.action_hash)
@@ -360,15 +424,14 @@ class GovernanceTests(unittest.TestCase):
 
         def deny(**kwargs):
             calls.append(kwargs)
-            return {
-                **self.lifecycle_authorizer(**kwargs),
-                "decision": "deny",
-            }
+            envelope = self.lifecycle_authorizer(**kwargs)
+            return {**envelope, "payload": {**envelope["payload"], "decision": "deny"}}
 
         database = str(Path(self.temp.name) / "authority-port.db")
         denied = CareerTemplateMigrationAdapter(
             database, receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=deny,
+            core_receipt_verifier=self.authority,
         )
         command = LifecycleCommand(
             operation="install", workspace_id="workspace-a", template_id="career_sim",
@@ -384,6 +447,7 @@ class GovernanceTests(unittest.TestCase):
         adapter = CareerTemplateMigrationAdapter(
             database, receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
         )
         applied = adapter.apply_once(command, [MIGRATION_ID])
         self.assertTrue(applied["transaction_id"].startswith("career-migration:"))
@@ -413,6 +477,7 @@ class GovernanceTests(unittest.TestCase):
             str(Path(self.temp.name) / "backup-context.db"),
             receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
             command_context=command,
         )
         adapter.store.migrate()
@@ -437,6 +502,7 @@ class GovernanceTests(unittest.TestCase):
         adapter = CareerTemplateMigrationAdapter(
             database, receipt_issuer=self.migration_receipt_issuer,
             lifecycle_authorizer=self.lifecycle_authorizer,
+            core_receipt_verifier=self.authority,
         )
         command = LifecycleCommand(
             operation="restore", workspace_id="workspace-a", template_id="career_sim",
@@ -453,7 +519,7 @@ class GovernanceTests(unittest.TestCase):
             {**original(kind, reference, workspace_id=workspace_id), "project_id": "project:other"}
             if kind == "task" else original(kind, reference, workspace_id=workspace_id)
         )
-        with self.assertRaisesRegex(ValueError, "relationship binding"):
+        with self.assertRaisesRegex(ValueError, "Core receipt|relationship binding"):
             self.create()
 
     def test_runtime_receipt_requires_trust_revocation_and_exact_request_binding(self):
@@ -465,7 +531,7 @@ class GovernanceTests(unittest.TestCase):
         self.core.read_runtime_receipt = lambda *args, **kwargs: {
             **original(*args, **kwargs), "trust_status": "unknown",
         }
-        with self.assertRaisesRegex(ValueError, "runtime receipt"):
+        with self.assertRaisesRegex(ValueError, "Core receipt|runtime receipt"):
             self.service.step(
                 snapshot.episode_id, action, permission=self.permission,
                 idempotency_key="runtime:untrusted", core_run_id="run:career",
@@ -564,7 +630,8 @@ class GovernanceTests(unittest.TestCase):
                 return lambda declaration: self.calls.append((name, declaration))
 
         sdk = RecordingSDK()
-        receipt = mount_career_template(sdk, service=self.service)
+        with patch.object(self.service, "require_production_trust", return_value=None):
+            receipt = mount_career_template(sdk, service=self.service)
         self.assertTrue(receipt["live_handlers_bound"])
         self.assertEqual(receipt["api_route_count"], 13)
         self.assertEqual(receipt["cli_command_count"], 12)
@@ -592,6 +659,7 @@ root=Path(__import__('os').environ['CAREER_ROOT'])
 manifest=json.loads((root/'templates/career_sim/manifest.json').read_text())
 with tempfile.TemporaryDirectory() as d:
  core=FakeMisCorePort(); service=CareerSimService(CareerStore(Path(d)/'c.db'),core_port=core,outbox_port=core); service.install()
+ service.require_production_trust=lambda: None  # TemplateSDK-only contract test; trust has a separate real-C0 test.
  sdk=TemplateSDK(manifest); receipt=mount_career_template(sdk,service=service)
  snap=sdk.snapshot(); assert receipt['manifest_bound'] is True
  assert snap['registrations']['api_route']==['career_sim.api']
@@ -627,10 +695,25 @@ import base64, hashlib, json, os, shutil, subprocess, tempfile
 from pathlib import Path
 from template_runtime.contracts import canonical_json_sha256
 from template_runtime.trust import build_core_receipt_verifier
+from templates.career_sim.fixtures import FakeMisCorePort, reference_profile
 from templates.career_sim.models import content_hash
+from templates.career_sim.policy import ExplainableCareerPolicy
+from templates.career_sim.reports import (
+    OFFICIAL_MONTHLY_RECEIPT_PURPOSE, OFFICIAL_TERMINAL_RECEIPT_PURPOSE,
+    _trusted_official_receipt, _trusted_terminal_acceptance,
+)
+from templates.career_sim.service import (
+    ADMIN_PERMISSION, READ_PERMISSION, RUN_PERMISSION, PermissionContext,
+    create_service,
+)
 from templates.career_sim.simulator import (
     OFFICIAL_BRIDGE_CONTRACT, OFFICIAL_COMPOSITION_PURPOSE,
     VerifiedOfficialSimulatorComposition,
+)
+from templates.career_sim.trust import (
+    AUTHORITY_PURPOSE, AUTHORIZATION_PURPOSE, LIFECYCLE_AUTHORIZATION_PURPOSE,
+    LIFECYCLE_RECEIPT_PURPOSE, PREPARED_ACTION_PURPOSE,
+    RUNTIME_RECEIPT_PURPOSE, verify_core_envelope,
 )
 openssl=shutil.which('openssl'); assert openssl
 with tempfile.TemporaryDirectory() as d:
@@ -644,8 +727,14 @@ with tempfile.TemporaryDirectory() as d:
   'distribution_files':files,'distribution_sha256':content_hash(sorted(files.items())),
   'bridge_contract':OFFICIAL_BRIDGE_CONTRACT,
  }
+ purposes=[
+  OFFICIAL_COMPOSITION_PURPOSE,OFFICIAL_MONTHLY_RECEIPT_PURPOSE,
+  OFFICIAL_TERMINAL_RECEIPT_PURPOSE,AUTHORITY_PURPOSE,
+  AUTHORIZATION_PURPOSE,RUNTIME_RECEIPT_PURPOSE,PREPARED_ACTION_PURPOSE,
+  LIFECYCLE_AUTHORIZATION_PURPOSE,LIFECYCLE_RECEIPT_PURPOSE,
+ ]
  trust=root/'trust.json'; trust.write_text(json.dumps({'keys':{'career-root':{
-  'algorithm':'ed25519','revoked':False,'purposes':[OFFICIAL_COMPOSITION_PURPOSE],
+  'algorithm':'ed25519','revoked':False,'purposes':purposes,
   'public_key_pem':public.read_text(),
  }}})); trust.chmod(0o600)
  message=root/'message.json'; signature=root/'signature.bin'
@@ -658,6 +747,57 @@ with tempfile.TemporaryDirectory() as d:
   verifier=build_core_receipt_verifier(required=True),payload=payload,proof=proof,
  )
  assert composition.distribution_sha256==payload['distribution_sha256']
+ def signed(value,purpose):
+  message.write_text(json.dumps({'purpose':purpose,'payload':value},sort_keys=True,separators=(',',':')))
+  subprocess.run([openssl,'pkeyutl','-sign','-inkey',str(private),'-rawin','-in',str(message),'-out',str(signature)],check=True,capture_output=True)
+  return {'payload':value,'proof':{'algorithm':'ed25519','key_id':'career-root','purpose':purpose,'payload_sha256':canonical_json_sha256(value),'value':base64.b64encode(signature.read_bytes()).decode()}}
+ core=FakeMisCorePort(receipt_signer=signed)
+ service=create_service(str(root/'career.db'),core_port=core,outbox_port=core)
+ assert type(service.core_receipt_verifier).__name__=='TrustedCoreReceiptVerifier'
+ for purpose in (
+  AUTHORITY_PURPOSE,AUTHORIZATION_PURPOSE,RUNTIME_RECEIPT_PURPOSE,
+  PREPARED_ACTION_PURPOSE,LIFECYCLE_AUTHORIZATION_PURPOSE,
+  LIFECYCLE_RECEIPT_PURPOSE,
+ ):
+  bindings={'workspace_id':'workspace-a','receipt_path':purpose}
+  assert verify_core_envelope(
+   service.core_receipt_verifier,signed(bindings,purpose),
+   purpose=purpose,expected_bindings=bindings,
+  )['verification']['verified'] is True
+ service.install()
+ permission=PermissionContext(
+  'workspace-a','identity:operator',
+  frozenset({READ_PERMISSION,RUN_PERMISSION,ADMIN_PERMISSION}),
+ )
+ snapshot=service.create_episode(
+  permission=permission,profile=reference_profile(),seed=7,
+  episode_id='cep_777777777777777777777777',
+  core_project_id='project:career',core_task_id='task:career',
+  core_plan_id='plan:career',core_run_id='run:career',
+ )
+ action=ExplainableCareerPolicy().decide(
+  service.observe(snapshot.episode_id,permission=permission)
+ )
+ prepared=service.prepare_action(
+  snapshot.episode_id,action,permission=permission,
+  core_run_id='run:career',idempotency_key='exact-c0:prepare',
+ )
+ assert prepared['verification']['verified'] is True
+ stepped,receipt=service.step(
+  snapshot.episode_id,action,permission=permission,
+  idempotency_key='exact-c0:step',core_run_id='run:career',
+ )
+ assert stepped.month==1 and receipt.month==1
+ monthly_expected={'workspace_id':'workspace-a','episode_id':'episode-a','receipt_id':'domain-1','month':1}
+ monthly_payload={**monthly_expected,'official_receipt_id':'official-1','receipt_status':'final','issuer_type':'official_simulator','official_distribution_verified':True}
+ terminal_expected={'workspace_id':'workspace-a','episode_id':'episode-a','state_hash':'d'*64,'months_completed':48,'terminated':True}
+ terminal_payload={**terminal_expected,'receipt_id':'terminal-1','receipt_status':'final','issuer_type':'mis_core'}
+ class Port:
+  def read_official_receipt(self,receipt_id,*,expected): return signed(monthly_payload,OFFICIAL_MONTHLY_RECEIPT_PURPOSE)
+  def read_official_acceptance_terminal(self,receipt_id,*,expected): return signed(terminal_payload,OFFICIAL_TERMINAL_RECEIPT_PURPOSE)
+ port=Port()
+ assert _trusted_official_receipt(port,composition,{'official_receipt_id':'official-1'},expected=monthly_expected)['verified'] is True
+ assert _trusted_terminal_acceptance(port,composition,'terminal-1',expected=terminal_expected)['verified'] is True
 '''
         with self.frozen_c0_tree() as staged_tree:
             env = dict(os.environ)

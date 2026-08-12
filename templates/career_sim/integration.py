@@ -49,6 +49,8 @@ def mount_career_template(
 ) -> Mapping[str, Any]:
     """Register exact manifest declarations and live implementation bundles."""
 
+    service.require_production_trust()
+
     for declaration_id in _DOMAIN_IDS:
         sdk.register_domain_repository({
             "id": declaration_id, "repository": register_domain_repository(),

@@ -26,6 +26,11 @@ entry digest, complete executable-file manifest and aggregate hash. A profile,
 an arbitrary factory, a fake verifier or bridge-owned `signature_verified`
 boolean cannot create an official composition.
 
+The same sealed composition verifies every official monthly receipt and the
+fresh terminal receipt used by report promotion and export. Monthly payloads
+bind both the Career domain receipt ID and distinct official receipt ID; the
+terminal payload binds the full 48-month chain hashes and final state.
+
 `OfficialCareerSimulatorAdapter` enforces exact version, required methods,
 bounded timeout/retry and future-isolation proof. It never silently selects the
 reference simulator.

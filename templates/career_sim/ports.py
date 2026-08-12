@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
 
@@ -75,43 +74,6 @@ def require_readback(
         raise ValueError(f"MIS Core {kind} readback failed for {reference}")
     if expected and any(value.get(key) != bound for key, bound in expected.items()):
         raise ValueError(f"MIS Core {kind} relationship binding failed for {reference}")
-    return value
-
-
-def validate_runtime_receipt(
-    value: Mapping[str, Any], *, receipt_id: str, run_id: str, workspace_id: str,
-    month: int, request_hash: str, provider: str, model: str, policy_hash: str,
-) -> Mapping[str, Any]:
-    if (
-        value.get("receipt_id") != receipt_id
-        or value.get("run_id") != run_id
-        or value.get("workspace_id") != workspace_id
-        or int(value.get("month", -1)) != int(month)
-        or value.get("status") != "completed"
-        or value.get("signature_verified") is not True
-        or value.get("readback_ok") is not True
-        or value.get("trust_status") != "trusted"
-        or value.get("revocation_checked") is not True
-        or value.get("revoked") is not False
-        or value.get("request_hash") != request_hash
-        or value.get("provider") != provider
-        or value.get("model") != model
-        or value.get("policy_hash") != policy_hash
-    ):
-        raise ValueError("runtime receipt readback or binding failed")
-    receipt_hash = value.get("receipt_hash")
-    signed_payload_hash = value.get("signed_payload_hash")
-    if (
-        not isinstance(receipt_hash, str) or re.fullmatch(r"[0-9a-f]{64}", receipt_hash) is None
-        or not isinstance(signed_payload_hash, str)
-        or re.fullmatch(r"[0-9a-f]{64}", signed_payload_hash) is None
-        or value.get("verified_payload_hash") != signed_payload_hash
-    ):
-        raise ValueError("runtime receipt hash/trust proof is invalid")
-    calls = int(value.get("model_calls", -1))
-    cost = float(value.get("cost_usd", -1))
-    if calls < 0 or cost < 0:
-        raise ValueError("runtime receipt has invalid usage")
     return value
 
 

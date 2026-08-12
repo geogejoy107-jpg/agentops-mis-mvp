@@ -32,6 +32,11 @@ from .models import (
     StateSnapshot,
     canonical_json,
 )
+from .ports import CoreReceiptVerifierPort
+from .trust import (
+    LIFECYCLE_AUTHORIZATION_PURPOSE, LIFECYCLE_RECEIPT_PURPOSE,
+    build_production_core_receipt_verifier, verify_core_envelope,
+)
 
 SCHEMA_VERSION = 1
 MIGRATION_ID = "career_sim.migration_initial_v1"
@@ -749,13 +754,15 @@ class CareerTemplateMigrationAdapter:
         self,
         database_path: str,
         *,
-        receipt_issuer: Callable[..., LifecycleReceipt],
+        receipt_issuer: Callable[..., Mapping[str, Any]],
         lifecycle_authorizer: Callable[..., Mapping[str, Any]],
+        core_receipt_verifier: CoreReceiptVerifierPort,
         command_context: LifecycleCommand | None = None,
     ):
         self.store = CareerStore(database_path)
         self.receipt_issuer = receipt_issuer
         self.lifecycle_authorizer = lifecycle_authorizer
+        self.core_receipt_verifier = core_receipt_verifier
         self.command_context = command_context
         self.database_identity_hash = hashlib.sha256(
             canonical_json({
@@ -826,7 +833,7 @@ class CareerTemplateMigrationAdapter:
             or re.fullmatch(r"[0-9a-f]{64}", command.action_hash) is None
         ):
             raise CareerError(ErrorCode.PERMISSION_DENIED, "lifecycle command binding is incomplete")
-        readback = self.lifecycle_authorizer(
+        envelope = self.lifecycle_authorizer(
             command=command,
             operation=operation,
             backup_receipt_id=backup_receipt_id,
@@ -845,24 +852,27 @@ class CareerTemplateMigrationAdapter:
                 canonical_json(asdict(command)).encode()
             ).hexdigest(),
         }
-        binding_hash = hashlib.sha256(canonical_json(expected).encode()).hexdigest()
-        if (
-            readback.get("readback_ok") is not True
-            or readback.get("decision") != "allow"
-            or readback.get("approval_status") != "approved"
-            or readback.get("revoked") is not False
-            or readback.get("revocation_checked") is not True
-            or readback.get("signature_verified") is not True
-            or readback.get("trust_status") != "trusted"
-            or readback.get("receipt_status") != "final"
-            or readback.get("issuer_type") != "mis_core"
-            or not isinstance(readback.get("receipt_id"), str)
-            or not readback.get("receipt_id")
-            or readback.get("binding_hash") != binding_hash
-            or any(readback.get(key) != value for key, value in expected.items())
-        ):
+        payload = envelope.get("payload") if isinstance(envelope, Mapping) else None
+        receipt_id = str(payload.get("receipt_id") or "") if isinstance(payload, Mapping) else ""
+        if not receipt_id:
             raise CareerError(ErrorCode.PERMISSION_DENIED, "Core lifecycle authorization readback failed")
-        return readback
+        bindings = {
+            **expected,
+            "decision": "allow",
+            "approval_status": "approved",
+            "receipt_status": "final",
+            "issuer_type": "mis_core",
+            "receipt_id": receipt_id,
+            "readback_ok": True,
+        }
+        try:
+            return verify_core_envelope(
+                self.core_receipt_verifier, envelope,
+                purpose=LIFECYCLE_AUTHORIZATION_PURPOSE,
+                expected_bindings=bindings,
+            )
+        except ValueError as exc:
+            raise CareerError(ErrorCode.PERMISSION_DENIED, "Core lifecycle authorization readback failed") from exc
 
     def _context_command(
         self, identity: InstallationIdentity, *, operation: str,
@@ -1112,7 +1122,9 @@ class CareerTemplateMigrationAdapter:
         return {
             "operation": operation, "backup_receipt_id": backup_receipt_id,
             "readback_ok": True, "core_receipt_id": terminal.get("receipt_id"),
-            "core_binding_hash": terminal.get("binding_hash"),
+            "core_verification_receipt_hash": terminal.get(
+                "verification", {}
+            ).get("verification_receipt_hash"),
         }
 
     def receipt(self, transaction_id: str, readback_hash: str) -> LifecycleReceipt:
@@ -1127,13 +1139,28 @@ class CareerTemplateMigrationAdapter:
         if item is None or item["readback_hash"] != readback_hash:
             raise CareerError(ErrorCode.MIGRATION_FAILED, "transaction/readback receipt binding failed")
         command = LifecycleCommand(**json.loads(item["command_json"]))
-        receipt = self.receipt_issuer(
+        envelope = self.receipt_issuer(
             transaction_id=transaction_id,
             readback_hash=readback_hash,
             command=command,
         )
-        if not isinstance(receipt, LifecycleReceipt):
-            raise CareerError(ErrorCode.MIGRATION_FAILED, "Core lifecycle issuer returned wrong type")
+        payload = envelope.get("payload") if isinstance(envelope, Mapping) else None
+        if not isinstance(payload, Mapping):
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "Core lifecycle issuer returned unsigned receipt")
+        expected = {
+            "transaction_id": transaction_id, "readback_hash": readback_hash,
+            "action_hash": command.action_hash, "workspace_id": command.workspace_id,
+            "template_id": command.template_id, "approval_id": command.approval_id,
+            "idempotency_key": command.idempotency_key, "operation": command.operation,
+        }
+        try:
+            verified = verify_core_envelope(
+                self.core_receipt_verifier, envelope,
+                purpose=LIFECYCLE_RECEIPT_PURPOSE, expected_bindings=expected,
+            )
+            receipt = LifecycleReceipt(**{field: verified[field] for field in LifecycleReceipt.__dataclass_fields__})
+        except (KeyError, TypeError, ValueError) as exc:
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "Core lifecycle receipt verification failed") from exc
         if (
             receipt.transaction_id != transaction_id
             or receipt.readback_hash != readback_hash
@@ -1152,4 +1179,9 @@ class CareerTemplateMigrationAdapter:
 
 
 def register_migration_adapter():
-    return CareerTemplateMigrationAdapter
+    def production_migration_adapter(database_path: str, **dependencies: Any) -> CareerTemplateMigrationAdapter:
+        return CareerTemplateMigrationAdapter(
+            database_path, core_receipt_verifier=build_production_core_receipt_verifier(),
+            **dependencies,
+        )
+    return production_migration_adapter

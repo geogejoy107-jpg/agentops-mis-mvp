@@ -16,7 +16,7 @@ from template_runtime.protocols import TransactionalOutboxPort
 from .errors import CareerError, ErrorCode, IntegrationUnavailable
 from .models import CareerAction, CareerProfile, CareerReceipt, StateSnapshot, content_hash
 from .policy import ExplainableCareerPolicy
-from .ports import MisCorePort, require_readback, validate_memory_review, validate_runtime_receipt
+from .ports import CoreReceiptVerifierPort, MisCorePort, require_readback, validate_memory_review
 from .simulator import (
     CareerSimulatorExecutor,
     OFFICIAL_GATE_STATUS,
@@ -25,6 +25,11 @@ from .simulator import (
     VerifiedOfficialSimulatorComposition,
 )
 from .store import BackupReceipt, CareerStore, MigrationReceipt
+from .trust import (
+    AUTHORITY_PURPOSE, AUTHORIZATION_PURPOSE, PREPARED_ACTION_PURPOSE,
+    RUNTIME_RECEIPT_PURPOSE, build_production_core_receipt_verifier,
+    require_production_core_receipt_verifier, verify_core_envelope,
+)
 
 _CORE_REF_RE = re.compile(r"^[a-z][a-z0-9_]*:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 
@@ -78,11 +83,13 @@ class CareerSimService:
         core_port: MisCorePort | None = None,
         outbox_port: TransactionalOutboxPort | None = None,
         official_composition: VerifiedOfficialSimulatorComposition | None = None,
+        core_receipt_verifier: CoreReceiptVerifierPort | None = None,
     ):
         self.store = store
         self.core_port = core_port
         self.outbox_port = outbox_port
         self.official_composition = official_composition
+        self.core_receipt_verifier = official_composition or core_receipt_verifier
         self._executors: dict[str, CareerSimulatorExecutor] = {}
 
     def install(self) -> MigrationReceipt:
@@ -100,13 +107,34 @@ class CareerSimService:
             )
         return self.outbox_port
 
+    def _trust(self) -> CoreReceiptVerifierPort:
+        if self.core_receipt_verifier is None:
+            raise IntegrationUnavailable("C0 receipt verifier is required for governed Career operations")
+        return self.core_receipt_verifier
+
+    def require_production_trust(self) -> None:
+        if self.official_composition is not None:
+            self.official_composition.reverify()
+            return
+        require_production_core_receipt_verifier(self._trust())
+
     def _read_core(
         self, kind: str, reference: str, workspace_id: str,
         *, expected: Mapping[str, Any] | None = None,
     ) -> Mapping[str, Any]:
         self._validate_core_ref(reference, kind)
+        expected_bindings = {
+            **dict(expected or {}),
+            "kind": kind,
+            "id": reference,
+            "workspace_id": workspace_id,
+        }
+        verified = verify_core_envelope(
+            self._trust(), self._core().read_authority(kind, reference, workspace_id=workspace_id),
+            purpose=AUTHORITY_PURPOSE, expected_bindings=expected_bindings,
+        )
         return require_readback(
-            self._core().read_authority(kind, reference, workspace_id=workspace_id),
+            verified,
             kind=kind,
             reference=reference,
             workspace_id=workspace_id,
@@ -117,12 +145,19 @@ class CareerSimService:
         permission.require(action, permission.workspace_id)
         self._read_core("identity", permission.core_identity_id, permission.workspace_id)
         self._read_core("permission", permission.core_permission_id, permission.workspace_id)
-        decision = self._core().authorize(
+        bindings = {
+            "identity_id": permission.core_identity_id,
+            "permission_id": permission.core_permission_id,
+            "action": action,
+            "workspace_id": permission.workspace_id,
+            "decision": "allow",
+        }
+        decision = verify_core_envelope(self._trust(), self._core().authorize(
             identity_id=permission.core_identity_id,
             permission_id=permission.core_permission_id,
             action=action,
             workspace_id=permission.workspace_id,
-        )
+        ), purpose=AUTHORIZATION_PURPOSE, expected_bindings=bindings)
         if decision.get("decision") != "allow" or decision.get("readback_ok") is not True:
             raise CareerError(ErrorCode.PERMISSION_DENIED, "MIS Core permission readback denied")
 
@@ -354,7 +389,15 @@ class CareerSimService:
             "model": profile.runtime_model,
             "policy_hash": profile.runtime_policy_hash,
         })
-        runtime_receipt = validate_runtime_receipt(
+        runtime_bindings = {
+            "receipt_id": runtime_receipt_id, "run_id": core_run_id,
+            "workspace_id": permission.workspace_id, "month": next_month,
+            "status": "completed", "request_hash": runtime_request_hash,
+            "provider": profile.runtime_provider, "model": profile.runtime_model,
+            "policy_hash": profile.runtime_policy_hash,
+        }
+        runtime_receipt = verify_core_envelope(
+            self._trust(),
             self._core().read_runtime_receipt(
                 runtime_receipt_id,
                 run_id=core_run_id,
@@ -365,15 +408,12 @@ class CareerSimService:
                 model=profile.runtime_model,
                 policy_hash=profile.runtime_policy_hash,
             ),
-            receipt_id=runtime_receipt_id,
-            run_id=core_run_id,
-            workspace_id=permission.workspace_id,
-            month=next_month,
-            request_hash=runtime_request_hash,
-            provider=profile.runtime_provider,
-            model=profile.runtime_model,
-            policy_hash=profile.runtime_policy_hash,
+            purpose=RUNTIME_RECEIPT_PURPOSE,
+            expected_bindings=runtime_bindings,
         )
+        calls, cost = int(runtime_receipt.get("model_calls", -1)), float(runtime_receipt.get("cost_usd", -1))
+        if calls < 0 or cost < 0:
+            raise ValueError("runtime receipt has invalid usage")
         if executor.acceptance_kind == "official_target":
             if prepared_action_id is None or approval_id is None:
                 raise CareerError(ErrorCode.PERMISSION_DENIED, "official step requires PreparedAction and Approval")
@@ -578,8 +618,7 @@ class CareerSimService:
         if action.expected_state_hash != row["latest_state_hash"]:
             raise CareerError(ErrorCode.STATE_CONFLICT, "action preparation used stale state")
         action_hash = action.action_hash(episode_id=episode_id, month=month)
-        prepared = self._core().prepare_action(
-            {
+        prepared_request = {
                 "workspace_id": permission.workspace_id,
                 "episode_id": episode_id,
                 "month": month,
@@ -592,8 +631,23 @@ class CareerSimService:
                     "expected_state_hash": action.expected_state_hash,
                     "policy_version": action.policy_version,
                 },
-            },
+            }
+        raw_prepared = self._core().prepare_action(
+            prepared_request,
             idempotency_key=idempotency_key,
+        )
+        prepared_payload = raw_prepared.get("payload") if isinstance(raw_prepared, Mapping) else None
+        if not isinstance(prepared_payload, Mapping):
+            raise CareerError(ErrorCode.HASH_MISMATCH, "PreparedAction signed receipt is required")
+        prepared_id = str(prepared_payload.get("prepared_action_id") or "")
+        prepared = verify_core_envelope(
+            self._trust(), raw_prepared, purpose=PREPARED_ACTION_PURPOSE,
+            expected_bindings={
+                "workspace_id": permission.workspace_id, "episode_id": episode_id,
+                "month": month, "run_id": core_run_id, "action_hash": action_hash,
+                "idempotency_key": idempotency_key, "prepared_action_id": prepared_id,
+                "request_hash": content_hash(prepared_request),
+            },
         )
         if prepared.get("readback_ok") is not True or prepared.get("action_hash") != action_hash:
             raise CareerError(ErrorCode.HASH_MISMATCH, "PreparedAction readback binding failed")
@@ -786,6 +840,7 @@ class CareerSimService:
             state=state, receipts=receipts,
             acceptance_kind=str(row["simulator_acceptance_kind"]),
             core_port=self._core(),
+            official_composition=self.official_composition,
             terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,
         )
 
@@ -802,6 +857,7 @@ class CareerSimService:
         )
         return _export_governed_submission(
             report, core_port=self._core(),
+            official_composition=self.official_composition,
             terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,
         )
 
@@ -811,10 +867,16 @@ def create_service(
     *,
     core_port: MisCorePort | None = None,
     outbox_port: TransactionalOutboxPort | None = None,
+    core_receipt_verifier: CoreReceiptVerifierPort | None = None,
+    official_composition: VerifiedOfficialSimulatorComposition | None = None,
 ) -> CareerSimService:
-    return CareerSimService(
-        CareerStore(database_path), core_port=core_port, outbox_port=outbox_port
+    verifier = official_composition or core_receipt_verifier or build_production_core_receipt_verifier()
+    service = CareerSimService(
+        CareerStore(database_path), core_port=core_port, outbox_port=outbox_port,
+        official_composition=official_composition, core_receipt_verifier=verifier,
     )
+    service.require_production_trust()
+    return service
 
 
 def create_workflow(
@@ -822,7 +884,11 @@ def create_workflow(
     *,
     core_port: MisCorePort | None = None,
     outbox_port: TransactionalOutboxPort | None = None,
+    core_receipt_verifier: CoreReceiptVerifierPort | None = None,
+    official_composition: VerifiedOfficialSimulatorComposition | None = None,
 ) -> CareerSimService:
     return create_service(
-        database_path, core_port=core_port, outbox_port=outbox_port
+        database_path, core_port=core_port, outbox_port=outbox_port,
+        core_receipt_verifier=core_receipt_verifier,
+        official_composition=official_composition,
     )

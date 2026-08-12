@@ -33,12 +33,15 @@ Migration backup receipts and transaction bindings live in a sidecar SQLite
 lifecycle ledger, so restart cannot erase rollback or exact-once state. Each
 backup is bound to workspace, template, database identity, actor, approval,
 action hash and exact command. Apply/readback/replay, backup and restore/rollback
-require signed, trusted, non-revoked Core terminal authorization readback. The
+require C0 public-key-verified, purpose-separated, non-revoked Core terminal
+authorization envelopes. The
 frozen `backup(identity)` call consumes an injected Core lifecycle command
 context rather than changing the port signature. The adapter cannot mint
 Core identities: its lifecycle receipt must come from an
-injected MIS Core issuer and pass exact transaction/readback/action/workspace/
-template/approval binding checks.
+injected MIS Core issuer and pass the same concrete verifier with exact
+transaction/readback/action/workspace/template/approval/idempotency/operation
+binding checks. Caller truth booleans cannot authorize lifecycle mutation or
+mint a terminal receipt.
 
 ## State and replay
 
@@ -60,6 +63,12 @@ Promotion/export also requires a fresh Core-issued terminal acceptance receipt;
 direct Mapping flags and caller-provided verifiers fail closed. Official launches
 have a durable month/idempotency/action/request fence; uncertain timeouts
 reconcile only and never relaunch the side effect.
+
+Governed authority reads, permission grants, PreparedAction creation and
+runtime completion readback also use distinct C0 receipt purposes with exact
+workspace/identity/action/run/month/request/provider/model/policy bindings.
+Reference fixtures remain informational/offline and cannot be mounted by the
+production factory or promote official/authorized state.
 
 Official composition is created only from the concrete verifier returned by
 C0's `build_core_receipt_verifier` composition boundary, which verifies an

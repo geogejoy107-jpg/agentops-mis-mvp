@@ -17,6 +17,13 @@ hash. Candidate manifest provenance uses the all-zero unbuilt sentinel. A
 governed packager must stamp the exact reviewed commit and recompute manifest
 integrity in the release artifact; the tracked candidate never guesses a SHA.
 
+C2-007 hardening removes boolean trust from authority grants, permission
+decisions, PreparedAction readback, runtime receipts, official monthly and
+terminal/export receipts, and lifecycle authorization/terminal receipts. The
+production factories own C0's concrete revocable public-key verifier; tests
+export exact C0 object `aa667fcc012a5eed4a6e823741d8867f750417a1` with
+`git archive` instead of importing a mutable sibling worktree.
+
 This is `Canonical=false` and not released. Official Career simulator and
 shared openJiuwen execution remain external/shared blockers. Consequently
 `CAREER_LINE_COMPLETE=false`.

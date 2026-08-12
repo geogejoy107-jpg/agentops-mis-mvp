@@ -46,16 +46,16 @@ real_integrations:
     receipt: null
   - name: frozen C0 TemplateSDK compatibility
     status: PASS_FROZEN_COMMIT_ONLY
-    receipt: C0 commit aa667fcc012a5eed4a6e823741d8867f750417a1 with clean index
+    receipt: exact C0 git object aa667fcc012a5eed4a6e823741d8867f750417a1 exported with git archive; sibling index clean
     integration_claim: false
   - name: C0 public-key official composition verification
     status: PASS_INTERNAL_PROTOCOL_ONLY
-    receipt: real TrustedCoreReceiptVerifier Ed25519 compatibility test on frozen staged C0 tree
+    receipt: real TrustedCoreReceiptVerifier Ed25519 compatibility test on exact archived C0 object, including composition/monthly/terminal purposes
     official_distribution_verified: false
 tests:
   passed:
-    - Python 3.11 Career domain suite (73 passed)
-    - Python 3.14 Career domain suite (73 passed)
+    - Python 3.11 Career domain suite (75 passed)
+    - Python 3.14 Career domain suite (75 passed)
     - Python 3.11 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
     - Python 3.14 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
     - JSON Schema Draft 2020-12 manifest/profile validation
@@ -81,7 +81,7 @@ provenance:
   tracked_candidate_source_commit: 0000000000000000000000000000000000000000
   meaning: unbuilt candidate sentinel; not a source claim
   c0_dependency_commit: aa667fcc012a5eed4a6e823741d8867f750417a1
-  c0_export_rule: exact HEAD and clean index required before Git-index export
+  c0_export_rule: exact object must exist and be exported with git archive; sibling index must be clean, while mutable sibling HEAD/worktree is never imported
   release_requirement: governed packager stamps exact reviewed commit and recomputes manifest integrity in the release artifact
 docs:
   - ACCEPTANCE_MATRIX.md

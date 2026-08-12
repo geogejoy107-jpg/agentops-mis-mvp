@@ -21,6 +21,10 @@ from templates.career_sim.service import (
 )
 from templates.career_sim.store import CareerStore
 import templates.career_sim.store as store_module
+try:
+    from .receipt_support import TestReceiptAuthority
+except ImportError:  # unittest discovery with this directory as its top level
+    from receipt_support import TestReceiptAuthority
 
 
 class PersistenceTests(unittest.TestCase):
@@ -28,8 +32,9 @@ class PersistenceTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.store = CareerStore(self.root / "career.db")
-        self.core = FakeMisCorePort()
-        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core)
+        self.authority = TestReceiptAuthority()
+        self.core = FakeMisCorePort(receipt_signer=self.authority.sign)
+        self.service = CareerSimService(self.store, core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
         self.migration = self.service.install()
         self.permission = PermissionContext(
             "workspace-a",
@@ -50,6 +55,7 @@ class PersistenceTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+        self.authority.close()
 
     def test_migration_preview_receipt_and_readback(self):
         self.assertTrue(self.migration.readback_ok)
@@ -117,7 +123,7 @@ class PersistenceTests(unittest.TestCase):
             stop_after_month=24,
         )
         self.assertEqual(first.month, 24)
-        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
+        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
         restored = restarted.resume(self.snapshot.episode_id, permission=self.permission)
         self.assertEqual(restored.state_hash, first.state_hash)
         final = restarted.run_to_completion(
@@ -153,7 +159,7 @@ class PersistenceTests(unittest.TestCase):
             idempotency_key="durable:one",
             core_run_id="run:career",
         )
-        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
+        restarted = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
         second_snapshot, second_receipt = restarted.step(
             self.snapshot.episode_id,
             action,
@@ -166,8 +172,8 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(len(self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")), 1)
 
     def test_concurrent_stale_writers_allow_exactly_one(self):
-        service_a = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
-        service_b = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core)
+        service_a = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
+        service_b = CareerSimService(CareerStore(self.store.path), core_port=self.core, outbox_port=self.core, core_receipt_verifier=self.authority)
         obs_a = service_a.observe(self.snapshot.episode_id, permission=self.permission)
         obs_b = service_b.observe(self.snapshot.episode_id, permission=self.permission)
         action_a = ExplainableCareerPolicy().decide(obs_a)
@@ -302,6 +308,7 @@ class PersistenceTests(unittest.TestCase):
 
         restarted = CareerSimService(
             CareerStore(self.store.path), core_port=self.core, outbox_port=self.core,
+            core_receipt_verifier=self.authority,
         )
         reconciled = restarted.reconcile_outbox(permission=self.permission)
         self.assertEqual(len(reconciled), 1)
@@ -384,14 +391,11 @@ class PersistenceTests(unittest.TestCase):
         action = ExplainableCareerPolicy().decide(
             self.service.observe(self.snapshot.episode_id, permission=self.permission)
         )
-        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: {
+        self.core.read_runtime_receipt = lambda receipt_id, *, run_id, workspace_id, month, **binding: self.authority.sign({
             "receipt_id": receipt_id, "run_id": run_id, "workspace_id": workspace_id,
-            "month": month, "status": "completed", "signature_verified": True,
+            "month": month, "status": "completed",
             "model_calls": 1, "cost_usd": 4.0, **binding,
-            "readback_ok": True, "trust_status": "trusted", "revocation_checked": True,
-            "revoked": False, "receipt_hash": "a" * 64,
-            "signed_payload_hash": "b" * 64, "verified_payload_hash": "b" * 64,
-        }
+        }, "career.runtime.receipt")
         with self.assertRaises(CareerError) as caught:
             self.service.step(
                 self.snapshot.episode_id,

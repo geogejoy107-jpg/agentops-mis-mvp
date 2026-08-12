@@ -190,6 +190,41 @@ class VerifiedOfficialSimulatorComposition:
         ):
             raise IntegrationUnavailable("official simulator composition receipt drifted")
 
+    def verify(
+        self,
+        payload: Mapping[str, Any],
+        proof: Mapping[str, Any],
+        *,
+        purpose: str,
+        expected_bindings: Mapping[str, Any],
+    ) -> Mapping[str, Any]:
+        """Verify a Core receipt with the same operator-owned C0 trust root.
+
+        Official execution, monthly receipts and terminal acceptance must share
+        one concrete, revocable public-key verifier.  Keeping that verifier on
+        this sealed composition prevents API callers from replacing it with a
+        structural object that merely returns ``verified: true``.
+        """
+
+        self.reverify()
+        verification = self._verifier.verify(
+            payload,
+            proof,
+            purpose=purpose,
+            expected_bindings=expected_bindings,
+        )
+        if (
+            verification.get("verified") is not True
+            or verification.get("purpose") != purpose
+            or verification.get("revocation_checked") is not True
+            or not isinstance(verification.get("verification_receipt_hash"), str)
+            or re.fullmatch(
+                r"[0-9a-f]{64}", verification["verification_receipt_hash"]
+            ) is None
+        ):
+            raise IntegrationUnavailable("Core receipt cryptographic verification failed")
+        return verification
+
 
 def _bounded(value: int, minimum: int = 0, maximum: int = 100) -> int:
     return max(minimum, min(maximum, int(value)))

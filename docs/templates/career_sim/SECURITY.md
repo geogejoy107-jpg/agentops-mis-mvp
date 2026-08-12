@@ -11,6 +11,11 @@
 - Candidate memories require MIS Core Evidence refs and cannot become Canon in
   Career storage.
 - Reports explicitly omit raw prompts/responses and credentials.
+- Production authority, permission, PreparedAction, runtime, official monthly,
+  terminal/export and lifecycle paths accept only C0 `payload + proof`
+  envelopes verified by the operator-configured `TrustedCoreReceiptVerifier`.
+  Purposes and full operation bindings are separated; revocation is checked on
+  every verification. Structural callbacks and truth booleans fail closed.
 - This package introduces no dependency and no secret/environment template.
 
 Shared AppShell auth/session/CSRF, Template signature trust, runtime tool

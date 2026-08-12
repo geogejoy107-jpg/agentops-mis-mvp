@@ -3,63 +3,89 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from .evaluators import evaluate_receipt_chain, independent_reference_score
+from .errors import CareerError
 from .models import CareerState, content_hash
 from .ports import MisCorePort
+
+if TYPE_CHECKING:
+    from .simulator import VerifiedOfficialSimulatorComposition
+
+
+OFFICIAL_MONTHLY_RECEIPT_PURPOSE = "career.official_simulator.monthly_receipt"
+OFFICIAL_TERMINAL_RECEIPT_PURPOSE = "career.official_simulator.terminal_acceptance"
+
+
+def _signed_envelope(value: Mapping[str, Any]) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+    """Reject legacy truth booleans; only an opaque signed envelope is trusted."""
+
+    payload = value.get("payload")
+    proof = value.get("proof")
+    if set(value) != {"payload", "proof"} or not isinstance(payload, Mapping) or not isinstance(proof, Mapping):
+        raise ValueError("Core receipt readback must contain payload and proof")
+    return payload, proof
 
 
 def _trusted_official_receipt(
     core_port: MisCorePort,
+    composition: "VerifiedOfficialSimulatorComposition",
     receipt: Mapping[str, Any],
     *,
     expected: Mapping[str, Any],
 ) -> Mapping[str, Any]:
+    from .simulator import VerifiedOfficialSimulatorComposition
+    if type(composition) is not VerifiedOfficialSimulatorComposition:
+        raise ValueError("official receipt requires sealed C0 production composition")
     receipt_id = str(receipt.get("official_receipt_id", ""))
-    verification = core_port.read_official_receipt(receipt_id, expected=expected)
-    if not (
-        verification.get("receipt_id") == receipt_id
-        and verification.get("verified") is True
-        and verification.get("signature_verified") is True
-        and verification.get("binding_hash") == content_hash(expected)
-        and verification.get("receipt_status") == "final"
-        and verification.get("issuer_type") == "official_simulator"
-        and verification.get("official_distribution_verified") is True
-        and verification.get("trust_status") == "trusted"
-        and verification.get("revocation_checked") is True
-        and verification.get("revoked") is False
-        and verification.get("readback_ok") is True
-    ):
-        raise ValueError("official receipt failed exact trusted Core readback")
-    return verification
+    readback = core_port.read_official_receipt(receipt_id, expected=expected)
+    payload, proof = _signed_envelope(readback)
+    bindings = {
+        **dict(expected),
+        "official_receipt_id": receipt_id,
+        "receipt_status": "final",
+        "issuer_type": "official_simulator",
+        "official_distribution_verified": True,
+    }
+    verification = composition.verify(
+        payload,
+        proof,
+        purpose=OFFICIAL_MONTHLY_RECEIPT_PURPOSE,
+        expected_bindings=bindings,
+    )
+    return {**dict(payload), **dict(verification)}
 
 
 def _trusted_terminal_acceptance(
     core_port: MisCorePort,
+    composition: "VerifiedOfficialSimulatorComposition",
     receipt_id: str,
     *,
     expected: Mapping[str, Any],
 ) -> Mapping[str, Any]:
+    from .simulator import VerifiedOfficialSimulatorComposition
+    if type(composition) is not VerifiedOfficialSimulatorComposition:
+        raise ValueError("terminal receipt requires sealed C0 production composition")
     if not isinstance(receipt_id, str) or not receipt_id:
         raise ValueError("Core terminal acceptance receipt id is required")
-    verification = core_port.read_official_acceptance_terminal(
+    readback = core_port.read_official_acceptance_terminal(
         receipt_id, expected=expected,
     )
-    if not (
-        verification.get("receipt_id") == receipt_id
-        and verification.get("verified") is True
-        and verification.get("signature_verified") is True
-        and verification.get("binding_hash") == content_hash(expected)
-        and verification.get("receipt_status") == "final"
-        and verification.get("issuer_type") == "mis_core"
-        and verification.get("trust_status") == "trusted"
-        and verification.get("revocation_checked") is True
-        and verification.get("revoked") is False
-        and verification.get("readback_ok") is True
-    ):
-        raise ValueError("terminal official acceptance failed exact trusted Core readback")
-    return verification
+    payload, proof = _signed_envelope(readback)
+    bindings = {
+        **dict(expected),
+        "receipt_id": receipt_id,
+        "receipt_status": "final",
+        "issuer_type": "mis_core",
+    }
+    verification = composition.verify(
+        payload,
+        proof,
+        purpose=OFFICIAL_TERMINAL_RECEIPT_PURPOSE,
+        expected_bindings=bindings,
+    )
+    return {**dict(payload), **dict(verification)}
 
 
 def _build_episode_report(
@@ -68,6 +94,7 @@ def _build_episode_report(
     receipts: Sequence[Mapping[str, Any]],
     acceptance_kind: str,
     core_port: MisCorePort | None = None,
+    official_composition: "VerifiedOfficialSimulatorComposition | None" = None,
     terminal_acceptance_receipt_id: str | None = None,
 ) -> dict[str, Any]:
     chain = evaluate_receipt_chain(receipts)
@@ -85,6 +112,7 @@ def _build_episode_report(
         and chain["pass"]
         and len(receipts) == 48
         and core_port is not None
+        and official_composition is not None
         and not state.simulator_version.startswith("career-reference-simulator/")
         and receipts[-1].get("acceptance_kind") == "official_target"
         and isinstance(receipts[-1].get("official_receipt_id"), str)
@@ -132,7 +160,9 @@ def _build_episode_report(
                     "terminated": int(item["month"]) == 48,
                 }
                 official_chain_verifications.append(
-                    _trusted_official_receipt(core_port, item, expected=expected)
+                    _trusted_official_receipt(
+                        core_port, official_composition, item, expected=expected
+                    )
                 )
             terminal_expected = {
                 "workspace_id": state.workspace_id,
@@ -151,11 +181,12 @@ def _build_episode_report(
             }
             official_verification = _trusted_terminal_acceptance(
                 core_port,
+                official_composition,
                 str(terminal_acceptance_receipt_id or ""),
                 expected=terminal_expected,
             )
             official_terminal_binding = terminal_expected
-        except (TypeError, ValueError, KeyError) as exc:
+        except (TypeError, ValueError, KeyError, CareerError) as exc:
             official_chain_verifications = []
             official_verification = {
                 "verified": False,
@@ -227,6 +258,7 @@ def _export_governed_submission(
     report: Mapping[str, Any],
     *,
     core_port: MisCorePort,
+    official_composition: "VerifiedOfficialSimulatorComposition",
     terminal_acceptance_receipt_id: str,
 ) -> dict[str, Any]:
     """Export only after a fresh Core terminal readback; report flags are hints."""
@@ -249,7 +281,10 @@ def _export_governed_submission(
     ):
         raise ValueError("official terminal binding/report mismatch")
     _trusted_terminal_acceptance(
-        core_port, terminal_acceptance_receipt_id, expected=expected,
+        core_port,
+        official_composition,
+        terminal_acceptance_receipt_id,
+        expected=expected,
     )
     return {
         "schema_version": "bdci-2026-career-submission/v1",

@@ -13,10 +13,16 @@ REFERENCE_RUNTIME_POLICY_HASH = content_hash({"policy": "career-reference-runtim
 class FakeMisCorePort:
     """In-memory Core contract fake for tests only; never used by production entrypoints."""
 
-    def __init__(self):
+    def __init__(self, *, receipt_signer=None):
         self.events = {}
         self.reviews = {}
         self.outbox = {}
+        self.receipt_signer = receipt_signer
+
+    def _receipt(self, payload, purpose):
+        if self.receipt_signer is None:
+            return {"payload": dict(payload), "proof": {}}
+        return self.receipt_signer(dict(payload), purpose)
 
     def read_authority(self, kind, reference, *, workspace_id):
         value = {"kind": kind, "id": reference, "workspace_id": workspace_id, "status": "active", "readback_ok": True}
@@ -31,10 +37,10 @@ class FakeMisCorePort:
             })
         if kind == "approval":
             value.update({"status": "approved", "action_hash": "", "prepared_action_id": "prepared_action:test"})
-        return value
+        return self._receipt(value, "career.core.authority")
 
     def authorize(self, **kwargs):
-        return {"decision": "allow", "readback_ok": True}
+        return self._receipt({**kwargs, "decision": "allow", "readback_ok": True}, "career.core.authorization")
 
     def read_runtime_receipt(
         self, receipt_id, *, run_id, workspace_id, month, request_hash,
@@ -45,15 +51,13 @@ class FakeMisCorePort:
             calls, cost = 0, 0.0
         else:
             calls, cost = 1, 0.01
-        return {
+        return self._receipt({
             "receipt_id": receipt_id, "run_id": run_id, "workspace_id": workspace_id,
-            "month": month, "status": "completed", "signature_verified": True,
-            "readback_ok": True, "trust_status": "trusted", "revocation_checked": True,
-            "revoked": False, "request_hash": request_hash, "provider": provider,
+            "month": month, "status": "completed", "readback_ok": True,
+            "request_hash": request_hash, "provider": provider,
             "model": model, "policy_hash": policy_hash, "receipt_hash": proof,
-            "signed_payload_hash": proof, "verified_payload_hash": proof,
             "model_calls": calls, "cost_usd": cost,
-        }
+        }, "career.runtime.receipt")
 
     def append_in_transaction(self, event):
         key = str(event["idempotency_key"])
@@ -106,13 +110,17 @@ class FakeMisCorePort:
         }
 
     def prepare_action(self, action, *, idempotency_key):
-        return {
+        payload = {
             "prepared_action_id": "prepared_action:" + idempotency_key[-24:],
             "approval_id": None,
             "runtime_receipt_id": "runtime:none:" + idempotency_key[-24:],
             "action_hash": action["action_hash"],
             "readback_ok": True,
+            "workspace_id": action["workspace_id"], "episode_id": action["episode_id"],
+            "month": action["month"], "run_id": action["run_id"],
+            "idempotency_key": idempotency_key, "request_hash": content_hash(action),
         }
+        return self._receipt(payload, "career.core.prepared_action")
 
 
 def reference_profile() -> CareerProfile:
