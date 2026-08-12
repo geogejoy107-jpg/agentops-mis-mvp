@@ -1,5 +1,6 @@
 export {
   CareerSimExtension,
+  createCareerHttpClient,
   careerSimUiContract,
   type CareerActionInput,
   type CareerClient,

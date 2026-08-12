@@ -10,7 +10,7 @@
   "min_mis_version": "1.6.0",
   "runtime_dependencies": [
     {"id": "agentops-template-runtime", "kind": "runtime", "version": ">=1.0.0,<2.0.0"},
-    {"id": "openjiuwen", "kind": "runtime", "version": "==0.1.0", "optional": true},
+    {"id": "openjiuwen", "kind": "runtime", "version": ">=0.1.0,<1.0.0", "optional": true},
     {"id": "bdci-career-simulator", "kind": "python", "version": "==1.0.0", "optional": true}
   ],
   "capabilities": [
@@ -39,12 +39,19 @@
     {"id": "career_sim.domain.promotion_decision", "name": "PromotionDecision", "authority": "template_domain"},
     {"id": "career_sim.domain.career_outcome", "name": "CareerOutcome", "authority": "template_domain"},
     {"id": "career_sim.domain.career_receipt", "name": "CareerReceipt", "authority": "template_domain"},
+    {"name": "Workspace", "authority": "mis_core_reference", "core_authority_id": "mis_core.workspace"},
+    {"name": "Project", "authority": "mis_core_reference", "core_authority_id": "mis_core.project"},
+    {"name": "Identity", "authority": "mis_core_reference", "core_authority_id": "mis_core.identity"},
+    {"name": "Task", "authority": "mis_core_reference", "core_authority_id": "mis_core.task"},
+    {"name": "Plan", "authority": "mis_core_reference", "core_authority_id": "mis_core.plan"},
     {"name": "Run", "authority": "mis_core_reference", "core_authority_id": "mis_core.run"},
+    {"name": "PreparedAction", "authority": "mis_core_reference", "core_authority_id": "mis_core.prepared_action"},
     {"name": "Approval", "authority": "mis_core_reference", "core_authority_id": "mis_core.approval"},
     {"name": "Artifact", "authority": "mis_core_reference", "core_authority_id": "mis_core.artifact"},
     {"name": "Evaluation", "authority": "mis_core_reference", "core_authority_id": "mis_core.evaluation"},
     {"name": "MemoryReview", "authority": "mis_core_reference", "core_authority_id": "mis_core.memory_review"},
-    {"name": "Audit", "authority": "mis_core_reference", "core_authority_id": "mis_core.audit"}
+    {"name": "Audit", "authority": "mis_core_reference", "core_authority_id": "mis_core.audit"},
+    {"name": "Permission", "authority": "mis_core_reference", "core_authority_id": "mis_core.permission"}
   ],
   "workflows": [
     {"id": "career_sim.monthly_workflow", "version": "1.0.0", "contract_version": "career-workflow/v1", "entrypoint": "templates.career_sim.service:create_workflow"}
@@ -77,7 +84,7 @@
     {"id": "career_sim.reference_fixture", "version": "1.0.0", "contract_version": "career-fixture/v1", "entrypoint": "templates.career_sim.fixtures:create_reference_fixture", "metadata": {"official_acceptance": false}}
   ],
   "migrations": [
-    {"id": "career_sim.migration_initial_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.career_sim.store:register_domain_repository", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "50671e7be5acb4d9975d404666171b60ae78a0d254cd13cc214e6d2f7df66e8b", "reversible": true}
+    {"id": "career_sim.migration_initial_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.career_sim.store:register_migration_adapter", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "bd1424fd64645585373ec5d12e8b114e36ff31e5e0277f15592f3f910d1240b7", "reversible": true}
   ],
   "permissions": [
     {"id": "career_sim.permission_read", "version": "1.0.0", "contract_version": "career-permission/v1", "entrypoint": "templates.career_sim.service:create_permission_context", "action": "career_sim.permission.read", "scope": "workspace", "risk": "low", "default": "allow"},
@@ -99,5 +106,5 @@
   "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
   "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
   "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "1bce8f9e0312df9a29635a6988b62cd297b1ab14", "built_at": "2026-08-12T00:00:00Z"},
-  "integrity": {"algorithm": "sha256", "content_sha256": "67074f67e32d22b338938755f5477fe7212e77cf8016818caa386597d5aba699", "signature": {"status": "unsigned_candidate"}}
+  "integrity": {"algorithm": "sha256", "content_sha256": "3ed7466194c6d17d267ee0899ffdfcbaf4a5435456bf74cf5f3f48681c5d656f", "signature": {"status": "unsigned_candidate"}}
 }

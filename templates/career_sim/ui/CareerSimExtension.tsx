@@ -65,6 +65,7 @@ export interface CareerClient {
   createEpisode(input: {
     profileId: string;
     seed: number;
+    coreProjectId: string;
     coreTaskId: string;
     corePlanId: string;
     coreRunId: string;
@@ -74,6 +75,77 @@ export interface CareerClient {
   replayEpisode(episodeId: string): Promise<CareerView>;
   runBenchmark(profileId: string, seeds: number[]): Promise<CareerView>;
   proposeMemory(episodeId: string, summary: string, sourceRefs: string[]): Promise<CareerView>;
+}
+
+const API_ROOT = "/api/v1/templates/career_sim";
+
+async function requestJson(fetcher: typeof fetch, path: string, init?: RequestInit): Promise<any> {
+  const response = await fetcher(`${API_ROOT}${path}`, {
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    ...init,
+  });
+  const body = await response.json();
+  if (!response.ok || body.api_version !== "career-api/v1") throw new Error(body.message ?? `Career API ${response.status}`);
+  return body;
+}
+
+export function createCareerHttpClient(
+  governance: { coreRunId: string },
+  fetcher: typeof fetch = fetch,
+): CareerClient {
+  const readSurface = async (surface: CareerSurfaceId, episodeId?: string): Promise<CareerView> => {
+    const suffix = episodeId ? `?episode_id=${encodeURIComponent(episodeId)}` : "";
+    const body = await requestJson(fetcher, `/surfaces/${surface}${suffix}`);
+    return body.view;
+  };
+  const profile = (profileId: string) => ({
+    profile_id: profileId, version: "1.0.0", months: 48,
+    starting_role: "associate", starting_wealth: 100, monthly_income: 100,
+    monthly_expense: 60, model_budget_usd: 3, max_model_calls_per_month: 7,
+    simulator_mode: "reference", simulator_version: "career-reference-simulator/1.0.0",
+  });
+  return {
+    readSurface,
+    async createEpisode(input) {
+      const body = await requestJson(fetcher, "/episodes", { method: "POST", body: JSON.stringify({
+        profile: profile(input.profileId),
+        seed: input.seed, core_project_id: input.coreProjectId,
+        core_task_id: input.coreTaskId, core_plan_id: input.corePlanId, core_run_id: input.coreRunId,
+      }) });
+      return { episodeId: body.snapshot.episode_id };
+    },
+    async submitAction(episodeId, action) {
+      const wireAction = {
+        action_id: action.actionId, reason: action.reason,
+        expected_state_hash: action.expectedStateHash, allocation: action.allocation,
+      };
+      const idempotencyKey = `ui:${episodeId}:${crypto.randomUUID()}`;
+      const prepared = await requestJson(fetcher, `/episodes/${episodeId}/actions/prepare`, {
+        method: "POST", body: JSON.stringify({ action: wireAction, core_run_id: governance.coreRunId, idempotency_key: idempotencyKey }),
+      });
+      const body = await requestJson(fetcher, `/episodes/${episodeId}/steps`, { method: "POST", body: JSON.stringify({
+        action: wireAction, core_run_id: governance.coreRunId, idempotency_key: idempotencyKey,
+        runtime_receipt_id: prepared.prepared.runtime_receipt_id,
+        prepared_action_id: prepared.prepared.prepared_action_id,
+        approval_id: prepared.prepared.approval_id,
+      }) });
+      return body.view ?? readSurface("state", episodeId);
+    },
+    async resumeEpisode(episodeId) { return readSurface("state", episodeId); },
+    async replayEpisode(episodeId) {
+      const body = await requestJson(fetcher, `/episodes/${episodeId}/replay?core_run_id=${encodeURIComponent(governance.coreRunId)}`, { method: "POST" });
+      return body.view ?? readSurface("replay", episodeId);
+    },
+    async runBenchmark(profileId, seeds) {
+      const body = await requestJson(fetcher, "/benchmarks", { method: "POST", body: JSON.stringify({ profile: profile(profileId), seeds }) });
+      return body.view;
+    },
+    async proposeMemory(episodeId, summary, sourceRefs) {
+      const body = await requestJson(fetcher, `/episodes/${episodeId}/memory`, { method: "POST", body: JSON.stringify({ summary, source_refs: sourceRefs }) });
+      return body.view;
+    },
+  };
 }
 
 const SURFACES: ReadonlyArray<{ id: CareerSurfaceId; label: string }> = [
@@ -139,6 +211,7 @@ function EpisodeCreate({ client, onCreated }: { client: CareerClient; onCreated:
       const result = await client.createEpisode({
         profileId: String(data.get("profileId")),
         seed: Number(data.get("seed")),
+        coreProjectId: String(data.get("coreProjectId")),
         coreTaskId: String(data.get("coreTaskId")),
         corePlanId: String(data.get("corePlanId")),
         coreRunId: String(data.get("coreRunId")),
@@ -152,6 +225,7 @@ function EpisodeCreate({ client, onCreated }: { client: CareerClient; onCreated:
     <form onSubmit={submit}>
       <label>Profile <input name="profileId" defaultValue="bdci_2026_career" required /></label>
       <label>Seed <input name="seed" type="number" defaultValue="2026" required /></label>
+      <label>Project ref <input name="coreProjectId" placeholder="project:…" required /></label>
       <label>Task ref <input name="coreTaskId" placeholder="task:…" required /></label>
       <label>Plan ref <input name="corePlanId" placeholder="plan:…" required /></label>
       <label>Run ref <input name="coreRunId" placeholder="run:…" required /></label>

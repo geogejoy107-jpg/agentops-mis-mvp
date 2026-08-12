@@ -5,15 +5,22 @@ handlers under `/api/v1/templates/career_sim`:
 
 - `POST /episodes`
 - `GET /episodes/{episode_id}/observation`
+- `POST /episodes/{episode_id}/resume`
+- `POST /episodes/{episode_id}/actions/prepare`
 - `POST /episodes/{episode_id}/steps`
 - `POST /episodes/{episode_id}/replay`
+- `POST /episodes/{episode_id}/memory`
+- `POST /benchmarks`
+- `GET /surfaces/{surface}`
 - `GET /health`
 
 The shared authenticated CLI registers profile validate, episode create,
 observe, step, resume, replay, benchmark, health and backup commands below
 `agentops template career`. Shared C0 runtime performs transport/auth/session
 handling; domain handlers require a `PermissionContext` and a matching
-workspace.
+workspace. Route registrations contain callables when bound to a service; CLI
+commands invoke named API operations; the React client performs actual
+same-origin requests and prepares governed mutations before submitting them.
 
 Stable Career errors include invalid action/allocation, state conflict,
 duplicate conflict, future access denied, permission/workspace denial,

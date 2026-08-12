@@ -13,6 +13,7 @@ from dataclasses import asdict
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
 from .errors import CareerError, ErrorCode, IntegrationUnavailable
+from .evaluators import evaluate_future_isolation
 from .models import (
     EPISODE_VERSION,
     SIMULATOR_CONTRACT_VERSION,
@@ -466,7 +467,10 @@ class OfficialCareerSimulatorAdapter:
         if not callable(factory):
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official simulator bridge factory is missing")
         self._bridge = factory()
-        required = ("initialize", "observe", "legal_actions", "step", "score", "snapshot", "restore", "terminate")
+        required = (
+            "initialize", "observe", "legal_actions", "step", "read_step_receipt",
+            "replay", "score", "snapshot", "restore", "terminate",
+        )
         missing = [name for name in required if not callable(getattr(self._bridge, name, None))]
         if missing:
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official bridge missing: " + ", ".join(missing))
@@ -476,7 +480,8 @@ class OfficialCareerSimulatorAdapter:
 
     def _call(self, name: str, *args: Any, **kwargs: Any) -> Any:
         last_timeout: FutureTimeout | None = None
-        for _attempt in range(self.retries + 1):
+        read_only = name in {"observe", "legal_actions", "score", "snapshot", "read_step_receipt", "replay"}
+        for _attempt in range((self.retries + 1) if read_only else 1):
             pool = ThreadPoolExecutor(max_workers=1)
             future = pool.submit(getattr(self._bridge, name), *args, **kwargs)
             try:
@@ -497,15 +502,47 @@ class OfficialCareerSimulatorAdapter:
 
     def observe(self) -> dict[str, Any]:
         observation = self._call("observe")
-        if not isinstance(observation, Mapping) or observation.get("future_fields_omitted") is not True:
-            raise CareerError(ErrorCode.FUTURE_ACCESS_DENIED, "official observation lacks future-isolation receipt")
+        if not isinstance(observation, Mapping):
+            raise CareerError(ErrorCode.FUTURE_ACCESS_DENIED, "official observation is not a mapping")
+        isolation = evaluate_future_isolation(observation)
+        if not isolation["pass"]:
+            raise CareerError(
+                ErrorCode.FUTURE_ACCESS_DENIED,
+                "official observation failed recursive future isolation: " + ", ".join(isolation["violation_paths"]),
+            )
         return dict(observation)
 
     def legal_actions(self) -> tuple[dict[str, str], ...]:
         return tuple(self._call("legal_actions"))
 
     def step(self, action: CareerAction, *, idempotency_key: str, core_run_id: str):
-        result = self._call("step", action, idempotency_key=idempotency_key, core_run_id=core_run_id)
+        existing = self._call("read_step_receipt", idempotency_key)
+        if existing is not None:
+            return self._validate_step_result(existing, idempotency_key=idempotency_key)
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(
+            self._bridge.step,
+            action,
+            idempotency_key=idempotency_key,
+            core_run_id=core_run_id,
+        )
+        try:
+            result = future.result(timeout=self.timeout_seconds)
+            pool.shutdown(wait=True)
+        except FutureTimeout as exc:
+            future.cancel()
+            pool.shutdown(wait=False, cancel_futures=True)
+            reconciled = self._call("read_step_receipt", idempotency_key)
+            if reconciled is None:
+                raise CareerError(
+                    ErrorCode.SIMULATOR_TIMEOUT,
+                    "official step timed out and authoritative idempotency readback found no receipt",
+                ) from exc
+            result = reconciled
+        return self._validate_step_result(result, idempotency_key=idempotency_key)
+
+    @staticmethod
+    def _validate_step_result(result: Any, *, idempotency_key: str):
         if (
             not isinstance(result, tuple)
             or len(result) != 2
@@ -513,9 +550,30 @@ class OfficialCareerSimulatorAdapter:
             or not isinstance(result[1], CareerReceipt)
         ):
             raise CareerError(ErrorCode.SIMULATOR_INCOMPATIBLE, "official step returned invalid snapshot/receipt")
+        if result[1].idempotency_key != idempotency_key:
+            raise CareerError(ErrorCode.DUPLICATE_CONFLICT, "official readback idempotency binding differs")
         if result[0].state_hash != result[1].state_hash:
             raise CareerError(ErrorCode.HASH_MISMATCH, "official step state/receipt hashes differ")
         return result
+
+    def replay(
+        self, *, initial_snapshot: StateSnapshot, actions: Sequence[CareerAction], expected_state_hash: str
+    ) -> Mapping[str, Any]:
+        result = self._call(
+            "replay",
+            initial_snapshot=initial_snapshot,
+            actions=actions,
+            expected_state_hash=expected_state_hash,
+        )
+        if (
+            not isinstance(result, Mapping)
+            or result.get("read_only") is not True
+            or result.get("hash_match") is not True
+            or result.get("state_hash") != expected_state_hash
+            or result.get("simulator_version") != self.simulator_version
+        ):
+            raise CareerError(ErrorCode.REPLAY_DIVERGED, "official replay receipt binding failed")
+        return dict(result)
 
     def score(self) -> float:
         return float(self._call("score"))

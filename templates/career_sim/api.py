@@ -33,6 +33,7 @@ def create_episode_handler(
         core_task_id=str(payload["core_task_id"]),
         core_plan_id=str(payload["core_plan_id"]),
         core_run_id=str(payload["core_run_id"]),
+        core_project_id=str(payload["core_project_id"]),
         episode_id=payload.get("episode_id"),
     )
     return {"api_version": API_CONTRACT_VERSION, "snapshot": asdict(snapshot)}
@@ -47,6 +48,34 @@ def observe_handler(
     }
 
 
+def resume_handler(service: CareerSimService, permission: PermissionContext, episode_id: str) -> dict[str, Any]:
+    return {"api_version": API_CONTRACT_VERSION, "snapshot": asdict(service.resume(episode_id, permission=permission))}
+
+
+def surface_handler(
+    service: CareerSimService, permission: PermissionContext, surface: str, episode_id: str | None = None
+) -> dict[str, Any]:
+    if episode_id:
+        snapshot = service.read_snapshot(episode_id, permission=permission)
+        item = asdict(snapshot)
+        view = {"surface": surface, "state": "ready", "title": f"Career {surface}", "summary": {"state_hash": snapshot.state_hash, "month": snapshot.month}, "items": [item], "actionsBoundToMisCore": True}
+    else:
+        view = {"surface": surface, "state": "empty", "title": f"Career {surface}", "items": [], "actionsBoundToMisCore": True}
+    return {"api_version": API_CONTRACT_VERSION, "view": view}
+
+
+def benchmark_handler(service: CareerSimService, permission: PermissionContext, payload: Mapping[str, Any]) -> dict[str, Any]:
+    service._authorize(permission, "career_sim.permission.run")
+    report = service.benchmark_reference(profile=CareerProfile(**dict(payload["profile"])), seeds=payload["seeds"])
+    return {"api_version": API_CONTRACT_VERSION, "view": {"surface": "benchmark", "state": "ready", "title": "Career benchmark", "items": [report], "actionsBoundToMisCore": True}}
+
+
+def memory_handler(service: CareerSimService, permission: PermissionContext, episode_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    row = service.store.episode(episode_id, workspace_id=permission.workspace_id)
+    review = service.propose_memory(episode_id, permission=permission, month=int(payload.get("month", row["latest_month"])), summary=str(payload["summary"]), source_refs=tuple(payload["source_refs"]))
+    return {"api_version": API_CONTRACT_VERSION, "view": {"surface": "memory", "state": "ready", "title": "Career memory", "items": [dict(review)], "actionsBoundToMisCore": True}}
+
+
 def step_handler(
     service: CareerSimService,
     permission: PermissionContext,
@@ -59,13 +88,31 @@ def step_handler(
         permission=permission,
         idempotency_key=str(payload["idempotency_key"]),
         core_run_id=str(payload["core_run_id"]),
-        model_cost_usd=float(payload.get("model_cost_usd", 0.0)),
+        runtime_receipt_id=str(payload["runtime_receipt_id"]),
+        prepared_action_id=payload.get("prepared_action_id"),
+        approval_id=payload.get("approval_id"),
     )
     return {
         "api_version": API_CONTRACT_VERSION,
         "snapshot": asdict(snapshot),
         "receipt": receipt.as_dict(),
     }
+
+
+def prepare_action_handler(
+    service: CareerSimService,
+    permission: PermissionContext,
+    episode_id: str,
+    payload: Mapping[str, Any],
+) -> dict[str, Any]:
+    prepared = service.prepare_action(
+        episode_id,
+        _action(payload["action"]),
+        permission=permission,
+        core_run_id=str(payload["core_run_id"]),
+        idempotency_key=str(payload["idempotency_key"]),
+    )
+    return {"api_version": API_CONTRACT_VERSION, "prepared": prepared}
 
 
 def replay_handler(
@@ -86,11 +133,20 @@ def health_handler(service: CareerSimService) -> dict[str, Any]:
     return {"api_version": API_CONTRACT_VERSION, "health": service.health()}
 
 
-def register_api_routes() -> tuple[dict[str, Any], ...]:
+def register_api_routes(service: CareerSimService | None = None) -> tuple[dict[str, Any], ...]:
+    def bound(handler):
+        if service is None:
+            return handler
+        return lambda permission, *args, **kwargs: handler(service, permission, *args, **kwargs)
     return (
-        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes", "handler": "create_episode_handler"},
-        {"method": "GET", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/observation", "handler": "observe_handler"},
-        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/steps", "handler": "step_handler"},
-        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/replay", "handler": "replay_handler"},
-        {"method": "GET", "path": "/api/v1/templates/career_sim/health", "handler": "health_handler"},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes", "handler": bound(create_episode_handler)},
+        {"method": "GET", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/observation", "handler": bound(observe_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/resume", "handler": bound(resume_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/steps", "handler": bound(step_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/actions/prepare", "handler": bound(prepare_action_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/replay", "handler": bound(replay_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/episodes/{episode_id}/memory", "handler": bound(memory_handler)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/benchmarks", "handler": bound(benchmark_handler)},
+        {"method": "GET", "path": "/api/v1/templates/career_sim/surfaces/{surface}", "handler": bound(surface_handler)},
+        {"method": "GET", "path": "/api/v1/templates/career_sim/health", "handler": health_handler if service is None else lambda: health_handler(service)},
     )

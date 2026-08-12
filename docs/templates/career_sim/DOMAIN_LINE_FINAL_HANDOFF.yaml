@@ -1,10 +1,10 @@
 line: career
 LINE_COMPLETE: false
-line_status: BLOCKED_EXTERNALLY
+line_status: INTEGRATION_PENDING
 repository: geogejoy107-jpg/agentops-mis-mvp
 branch: feature/template-career-sim-v1
 base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
-head_commit: resolve with git rev-parse HEAD after commit
+head_commit: supplied by git at integration/cherry-pick time; see delivery message
 pr: null
 target_branch: integration/template-platform-v1
 manifest_version: template-manifest/v1
@@ -23,7 +23,7 @@ files_changed:
   - tests/templates/career_sim/**
   - docs/templates/career_sim/**
 migrations:
-  - career_sim.migration.initial_v1
+  - career_sim.migration_initial_v1
 api_changes:
   - career-api/v1 SDK handler registrations
 ui_routes:
@@ -43,17 +43,17 @@ real_integrations:
     receipt: null
 tests:
   passed:
-    - Python 3.11 Career domain suite (44 tests)
-    - Python 3.14 Career domain suite (44 tests)
+    - Python 3.11 Career domain suite (52 tests; rerun at corrective head)
+    - Python 3.14 Career domain suite (52 tests; rerun at corrective head)
     - JSON Schema Draft 2020-12 manifest/profile validation
     - frozen dependency-free manifest/profile semantic validation
     - Python 3.11 and 3.14 compile
     - git diff/check, exact path-scope and secret-pattern gates
   failed: []
   skipped: []
-security_review: PASS_INTERNAL (official/shared-runtime integration pending)
-concurrency_recovery_review: PASS_INTERNAL
-domain_review: PASS_INTERNAL_OFFLINE_REFERENCE_ONLY
+security_review: CORRECTIVE_INTERNAL_PASS_REVIEW_PENDING
+concurrency_recovery_review: CORRECTIVE_INTERNAL_PASS_REVIEW_PENDING
+domain_review: INDEPENDENT_REREVIEW_PENDING
 open_defects:
   p0: []
   p1: []
@@ -84,5 +84,6 @@ remaining_work:
   - pass real official 48-month/restart/replay/multiseed/independent-score acceptance
   - integrate and run through C0 shared openJiuwen runtime
   - integrate real AppShell/API/CLI routes and run UI E2E at integration head
+  - obtain independent C0 corrective re-review
   - create Draft PR and complete cross-template/release gates in C0
 canonical: false

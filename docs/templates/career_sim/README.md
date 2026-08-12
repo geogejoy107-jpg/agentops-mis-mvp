@@ -11,7 +11,7 @@ Evaluation, Memory Review, Audit and Evidence.
 |---|---|---|
 | Template manifest/profile | Implemented | Frozen v1 semantic validators pass |
 | Offline/reference simulator | Implemented | Deterministic 48-month, restart, replay and multiseed tests pass |
-| SQLite persistence/migration | Implemented | WAL, optimistic state hashes, outbox, backup/restore and readback pass |
+| SQLite persistence/migration | Implemented | Domain-only WAL state, complete migration port, backup/restore and readback pass |
 | UI/API/CLI SDK registrations | Implemented | Typed handlers and 20 route/state descriptors load through entrypoints |
 | Official/target Career simulator | `NOT_AVAILABLE` | No distribution, exact version or protocol was supplied |
 | Shared openJiuwen execution | External/shared blocker | Runtime dependency is not installed on the frozen base |

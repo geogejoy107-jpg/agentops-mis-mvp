@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Mapping, Sequence
 
 from .models import CareerState, content_hash
@@ -14,6 +15,7 @@ _FUTURE_KEYS = {
     "rng_state",
     "all_events",
 }
+_FUTURE_KEY_FRAGMENTS = ("future", "hidden", "unobserved", "lookahead", "next_event", "rng_state")
 
 
 def independent_reference_score(state: CareerState) -> float:
@@ -46,12 +48,22 @@ def _walk(value: Any, *, path: str = "$") -> list[str]:
     if isinstance(value, Mapping):
         for key, child in value.items():
             child_path = f"{path}.{key}"
-            if str(key).lower() in _FUTURE_KEYS:
+            normalized_key = str(key).lower()
+            if normalized_key != "future_fields_omitted" and (
+                normalized_key in _FUTURE_KEYS or any(token in normalized_key for token in _FUTURE_KEY_FRAGMENTS)
+            ):
                 violations.append(child_path)
             violations.extend(_walk(child, path=child_path))
     elif isinstance(value, (list, tuple)):
         for index, child in enumerate(value):
             violations.extend(_walk(child, path=f"{path}[{index}]"))
+    elif isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+        try:
+            decoded = json.loads(value)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            decoded = None
+        if isinstance(decoded, (Mapping, list, tuple)):
+            violations.extend(_walk(decoded, path=f"{path}<decoded>"))
     return violations
 
 
@@ -61,6 +73,28 @@ def evaluate_future_isolation(observation: Mapping[str, Any]) -> dict[str, Any]:
     event = observation.get("current_event")
     if isinstance(event, Mapping) and int(event.get("month", -1)) > observed_through:
         violations.append("$.current_event.month")
+    def temporal_walk(value: Any, path: str = "$") -> None:
+        if isinstance(value, Mapping):
+            for key, child in value.items():
+                child_path = f"{path}.{key}"
+                if str(key).lower() in {"month", "effective_month", "event_month", "available_month"}:
+                    try:
+                        if int(child) > observed_through:
+                            violations.append(child_path)
+                    except (TypeError, ValueError):
+                        violations.append(child_path)
+                temporal_walk(child, child_path)
+        elif isinstance(value, (list, tuple)):
+            for index, child in enumerate(value):
+                temporal_walk(child, f"{path}[{index}]")
+        elif isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+            try:
+                decoded = json.loads(value)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                decoded = None
+            if isinstance(decoded, (Mapping, list, tuple)):
+                temporal_walk(decoded, f"{path}<decoded>")
+    temporal_walk(observation)
     if observation.get("future_fields_omitted") is not True:
         violations.append("$.future_fields_omitted")
     return {

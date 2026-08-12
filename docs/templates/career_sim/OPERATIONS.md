@@ -8,9 +8,10 @@ backs up any existing database, applies the checksum-pinned SQL, writes a
 migration receipt, then checks SQLite integrity, foreign keys, schema version
 and required tables.
 
-Template install/activate/disable/upgrade/rollback/uninstall lifecycle remains
-owned by the shared Template Runtime. This domain migration is called through
-that approved lifecycle and cannot bypass preview/approval/readback/receipt.
+`CareerTemplateMigrationAdapter` implements the frozen `TemplateMigrationPort`
+dry-run, backup, apply-once, readback, rollback, restore and receipt methods.
+Any schema/checksum readback failure fails the migration. Template lifecycle
+authority remains in the shared Template Runtime.
 
 ## Restart/reconcile
 
@@ -33,7 +34,7 @@ the pre-migration backup's recorded historical `expected_user_version`.
 ## Health and alerts
 
 Health is `degraded`, not `ready`, while the official simulator is unavailable.
-Alert on SQLite integrity/foreign-key failure, pending outbox age, dead letters,
-state conflicts, replay divergence, official adapter timeouts and cost budget
+Alert on SQLite integrity/foreign-key failure, shared-Core event readback
+failures, state conflicts, replay divergence, official adapter timeouts and cost budget
 denials. Structured evidence uses IDs/hashes/counts; raw prompts, responses,
 credentials and private records are omitted.

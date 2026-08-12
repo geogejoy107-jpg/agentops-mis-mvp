@@ -16,17 +16,19 @@ Reference evidence never satisfies official acceptance.
 | 48-month replay hash equality | PASS_INTERNAL | persisted replay test |
 | Multiseed and load/cost | PASS_INTERNAL | deterministic 3-seed and 10-seed/480-step tests, cost denial test |
 | Independent score evaluation | PASS_INTERNAL_REFERENCE_ONLY | evaluator matches reference formula; not official score |
-| Candidate-only memory/source refs/stale schema | PASS_INTERNAL | memory table/constraints and source-ref tests; MIS Memory Review remains Core |
+| Candidate-only memory/source refs/month/status | PASS_INTERNAL | shared-Core proposal/readback tests; no Career memory authority table |
 | Workspace/template permission isolation | PASS_INTERNAL | permission/workspace negative tests and path-scope test |
-| Transactional outbox/replay/DLQ | PASS_INTERNAL | same transaction step/outbox and dead-letter test |
-| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | checksum-pinned SQL, preview/receipt/readback and backup/restore tests |
-| API/CLI/UI/report/export registration | PASS_INTERNAL | importable entrypoints, typed handlers, 20-surface React extension, esbuild |
+| Shared Core event outbox/replay/readback | PASS_INTERNAL | port idempotency, failed-readback and retry reconciliation tests; no Career outbox table |
+| Versioned migration/dry-run/backup/restore/rollback | PASS_INTERNAL | complete frozen TemplateMigrationPort plus checksum/readback/receipt tests |
+| Core identity/task/plan/run/action/approval/permission | PASS_INTERNAL | readback-first port and denial/binding negative tests |
+| Runtime cost/call budgets | PASS_INTERNAL | signed RuntimeReceipt binding, episode cost and monthly call denial tests |
+| API/CLI/UI/report/export registration | PASS_INTERNAL | callable handlers, CLI API invocation, HTTP UI client, trusted report/export gates |
 | AppShell/backend route mounting and browser UI E2E | INTEGRATION_PENDING | C0-owned shared paths and integration worktree |
 | Shared openJiuwen real execution | BLOCKED_EXTERNAL | frozen handoff reports dependency `NOT_INSTALLED` |
 | Official/target Career simulator exact pin | BLOCKED_EXTERNAL | distribution/protocol/version `NOT_AVAILABLE` |
 | Official 48-month/restart/replay/multiseed/score/submission | BLOCKED_EXTERNAL | requires authorized official integration receipt |
 | Draft PR/cross-template/final release gates | INTEGRATION_PENDING | C0 owns integration and PR |
 
-Internal review found no open P0/P1/P2 in Career-owned code. Because the
-official and shared-runtime gates are unproven, `CAREER_LINE_COMPLETE=false`
-and overall status is `BLOCKED_EXTERNALLY`, not `COMPLETE`.
+Career-owned corrective tests pass locally; independent C0 re-review and real
+shared-runtime/UI integration remain pending. `CAREER_LINE_COMPLETE=false` and
+the line is `INTEGRATION_PENDING`, not canonical or complete.

@@ -67,7 +67,7 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(required <= names)
 
     def test_no_duplicate_mis_authority(self):
-        core_names = {"Run", "Approval", "Artifact", "Evaluation", "MemoryReview", "Audit"}
+        core_names = {"Workspace", "Project", "Identity", "Task", "Plan", "Run", "PreparedAction", "Approval", "Artifact", "Evaluation", "MemoryReview", "Audit", "Permission"}
         for item in self.manifest["domain_objects"]:
             if item["name"] in core_names:
                 self.assertEqual(item["authority"], "mis_core_reference")
@@ -102,6 +102,9 @@ class ContractTests(unittest.TestCase):
             self.assertIn(f'"{surface}"', frontend)
         for action in ("createEpisode", "submitAction", "resumeEpisode", "replayEpisode", "runBenchmark"):
             self.assertIn(action, frontend)
+        for path in ("/episodes", "/steps", "/actions/prepare", "/replay", "/benchmarks", "/memory", "/surfaces/"):
+            self.assertIn(path, frontend)
+        self.assertIn("createCareerHttpClient", frontend)
 
 
 if __name__ == "__main__":

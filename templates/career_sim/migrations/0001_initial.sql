@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS career_episodes (
     latest_state_hash TEXT NOT NULL,
     latest_month INTEGER NOT NULL,
     model_cost_usd REAL NOT NULL DEFAULT 0,
+    model_calls INTEGER NOT NULL DEFAULT 0,
+    core_project_id TEXT NOT NULL,
     core_task_id TEXT NOT NULL,
     core_plan_id TEXT NOT NULL,
     core_run_id TEXT NOT NULL,
@@ -35,31 +37,11 @@ CREATE TABLE IF NOT EXISTS career_steps (
     snapshot_json TEXT NOT NULL,
     receipt_json TEXT NOT NULL,
     model_cost_usd REAL NOT NULL DEFAULT 0,
+    model_calls INTEGER NOT NULL DEFAULT 0,
+    runtime_receipt_id TEXT NOT NULL,
+    core_event_id TEXT,
     PRIMARY KEY(episode_id, month),
     UNIQUE(episode_id, idempotency_key)
-);
-
-CREATE TABLE IF NOT EXISTS career_outbox (
-    outbox_id TEXT PRIMARY KEY,
-    episode_id TEXT NOT NULL REFERENCES career_episodes(episode_id),
-    month INTEGER NOT NULL,
-    event_type TEXT NOT NULL,
-    idempotency_key TEXT NOT NULL UNIQUE,
-    payload_hash TEXT NOT NULL,
-    core_run_id TEXT NOT NULL,
-    delivery_status TEXT NOT NULL CHECK(delivery_status IN ('pending','delivered','dead_letter')),
-    attempts INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS career_memory_candidates (
-    candidate_id TEXT PRIMARY KEY,
-    episode_id TEXT NOT NULL REFERENCES career_episodes(episode_id),
-    month INTEGER NOT NULL,
-    summary TEXT NOT NULL,
-    source_refs_json TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('candidate','stale','superseded')),
-    core_memory_review_id TEXT,
-    UNIQUE(episode_id, month, summary)
 );
 
 CREATE TABLE IF NOT EXISTS career_schema_receipts (

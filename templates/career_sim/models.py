@@ -30,6 +30,7 @@ class CareerProfile:
     monthly_income: int = 100
     monthly_expense: int = 60
     model_budget_usd: float = 3.0
+    max_model_calls_per_month: int = 7
     simulator_mode: str = "reference"
     simulator_version: str = "career-reference-simulator/1.0.0"
 

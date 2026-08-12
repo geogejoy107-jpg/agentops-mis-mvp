@@ -49,6 +49,17 @@ class SimulatorTests(unittest.TestCase):
         self.assertFalse(result["pass"])
         self.assertIn("$.metadata.future_events", result["violation_paths"])
 
+    def test_leakage_evaluator_rejects_encoded_and_nested_future_month(self):
+        observation = self.engine.observe()
+        observation["metadata"] = {
+            "encoded": '{"items":[{"event_month":48}]}',
+            "nested": [{"available_month": 47}],
+        }
+        result = evaluate_future_isolation(observation)
+        self.assertFalse(result["pass"])
+        self.assertIn("$.metadata.encoded<decoded>.items[0].event_month", result["violation_paths"])
+        self.assertIn("$.metadata.nested[0].available_month", result["violation_paths"])
+
     def test_invalid_action_fails_without_state_change(self):
         before = self.engine.state.state_hash()
         action = CareerAction(
@@ -183,6 +194,8 @@ class SimulatorTests(unittest.TestCase):
             observe = lambda self: {"state": "visible"}
             legal_actions = lambda self: ()
             step = lambda self, *args, **kwargs: None
+            read_step_receipt = lambda self, key: None
+            replay = lambda self, **kwargs: {}
             score = lambda self: 0.0
             restore = lambda self, snapshot: None
 
@@ -193,6 +206,46 @@ class SimulatorTests(unittest.TestCase):
             with self.assertRaises(CareerError) as caught:
                 adapter.observe()
             self.assertEqual(caught.exception.code, ErrorCode.FUTURE_ACCESS_DENIED)
+        finally:
+            sys.modules.pop(module_name, None)
+
+    def test_official_timeout_reconciles_receipt_without_second_side_effect(self):
+        module_name = "fake_career_timeout_reconcile"
+        module = types.ModuleType(module_name)
+        module.__version__ = "1.0.0"
+        profile = self.profile
+
+        class Bridge:
+            def __init__(self):
+                self.engine = ReferenceCareerSimulator(profile)
+                self.engine.initialize(episode_id="cep_dddddddddddddddddddddddd", workspace_id="workspace-a", profile=profile, seed=4)
+                self.receipts = {}
+                self.calls = 0
+            def initialize(self, **kwargs): return self.engine.snapshot()
+            def observe(self): return self.engine.observe()
+            def legal_actions(self): return self.engine.legal_actions()
+            def step(self, action, *, idempotency_key, core_run_id):
+                self.calls += 1
+                value = self.engine.step(action, idempotency_key=idempotency_key, core_run_id=core_run_id)
+                self.receipts[idempotency_key] = value
+                time.sleep(0.2)
+                return value
+            def read_step_receipt(self, key): return self.receipts.get(key)
+            def replay(self, **kwargs): return {"read_only": True, "hash_match": True, "state_hash": kwargs["expected_state_hash"], "simulator_version": f"{module_name}/1.0.0"}
+            def score(self): return self.engine.score()
+            def snapshot(self): return self.engine.snapshot()
+            def restore(self, snapshot): self.engine.restore(snapshot)
+            def terminate(self): return self.engine.terminate()
+
+        bridge = Bridge()
+        module.create_agentops_career_bridge = lambda: bridge
+        sys.modules[module_name] = module
+        try:
+            adapter = OfficialCareerSimulatorAdapter(module_name=module_name, expected_version="1.0.0", timeout_seconds=0.1, retries=3)
+            action = ExplainableCareerPolicy().decide(bridge.observe())
+            snapshot, receipt = adapter.step(action, idempotency_key="official:once", core_run_id="run-test")
+            self.assertEqual(snapshot.state_hash, receipt.state_hash)
+            self.assertEqual(bridge.calls, 1)
         finally:
             sys.modules.pop(module_name, None)
 

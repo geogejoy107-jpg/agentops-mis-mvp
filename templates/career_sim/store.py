@@ -1,4 +1,4 @@
-"""SQLite persistence, transactional outbox and reversible domain migration."""
+"""SQLite persistence for Career domain state and reversible migration."""
 
 from __future__ import annotations
 
@@ -7,11 +7,18 @@ import json
 import os
 import sqlite3
 import tempfile
-import re
+import uuid
+from datetime import datetime, timezone
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Iterator, Sequence
+
+from template_runtime.protocols import (
+    InstallationIdentity,
+    LifecycleCommand,
+    LifecycleReceipt,
+)
 
 from .errors import CareerError, ErrorCode
 from .models import (
@@ -21,15 +28,11 @@ from .models import (
     EnergyAllocation,
     StateSnapshot,
     canonical_json,
-    content_hash,
 )
 
 SCHEMA_VERSION = 1
-MIGRATION_ID = "career_sim.migration.initial_v1"
+MIGRATION_ID = "career_sim.migration_initial_v1"
 MIGRATION_PATH = Path(__file__).with_name("migrations") / "0001_initial.sql"
-_EVIDENCE_REF_RE = re.compile(
-    r"^(?:run|artifact|evaluation|evidence):[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
-)
 
 
 def _sha256_file(path: Path) -> str:
@@ -143,6 +146,15 @@ class CareerStore:
             )
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         readback = self.verify()
+        if not readback["ok"]:
+            if backup is not None:
+                self.restore_backup(
+                    backup_path=backup.backup_path,
+                    target_path=self.path,
+                    expected_sha256=backup.sha256,
+                    expected_user_version=int(preview["from_version"]),
+                )
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "migration readback failed")
         conn = self._connect()
         try:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -174,8 +186,6 @@ class CareerStore:
             required = {
                 "career_episodes",
                 "career_steps",
-                "career_outbox",
-                "career_memory_candidates",
                 "career_schema_receipts",
             }
             return {
@@ -194,6 +204,7 @@ class CareerStore:
         profile: CareerProfile,
         snapshot: StateSnapshot,
         acceptance_kind: str,
+        core_project_id: str,
         core_task_id: str,
         core_plan_id: str,
         core_run_id: str,
@@ -206,8 +217,8 @@ class CareerStore:
                     episode_id,workspace_id,profile_id,profile_version,profile_json,seed,
                     episode_version,simulator_version,simulator_acceptance_kind,status,
                     initial_snapshot_json,latest_snapshot_json,latest_state_hash,latest_month,
-                    core_task_id,core_plan_id,core_run_id
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    core_project_id,core_task_id,core_plan_id,core_run_id
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     snapshot.episode_id,
                     snapshot.state["workspace_id"],
@@ -223,6 +234,7 @@ class CareerStore:
                     snapshot_json,
                     snapshot.state_hash,
                     snapshot.month,
+                    core_project_id,
                     core_task_id,
                     core_plan_id,
                     core_run_id,
@@ -271,8 +283,9 @@ class CareerStore:
         action: CareerAction,
         snapshot: StateSnapshot,
         receipt: CareerReceipt,
-        model_cost_usd: float,
+        runtime_receipt: Mapping[str, Any],
         model_budget_usd: float,
+        max_model_calls_per_month: int,
     ) -> CareerReceipt:
         action_json = canonical_json(
             {
@@ -301,14 +314,18 @@ class CareerStore:
                 return CareerReceipt.from_dict(json.loads(existing["receipt_json"]))
             if episode["latest_state_hash"] != receipt.previous_state_hash:
                 raise CareerError(ErrorCode.STATE_CONFLICT, "persistent state advanced concurrently")
-            new_cost = float(episode["model_cost_usd"]) + max(0.0, float(model_cost_usd))
+            model_cost_usd = float(runtime_receipt["cost_usd"])
+            model_calls = int(runtime_receipt["model_calls"])
+            new_cost = float(episode["model_cost_usd"]) + model_cost_usd
             if new_cost > float(model_budget_usd) + 1e-9:
                 raise CareerError(ErrorCode.COST_BUDGET_EXCEEDED, "episode model budget exceeded")
+            if model_calls > int(max_model_calls_per_month):
+                raise CareerError(ErrorCode.COST_BUDGET_EXCEEDED, "monthly model call budget exceeded")
             conn.execute(
                 """INSERT INTO career_steps(
                     episode_id,month,idempotency_key,action_hash,previous_state_hash,state_hash,
-                    action_json,snapshot_json,receipt_json,model_cost_usd
-                ) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                    action_json,snapshot_json,receipt_json,model_cost_usd,model_calls,runtime_receipt_id
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     receipt.episode_id,
                     receipt.month,
@@ -320,12 +337,14 @@ class CareerStore:
                     snapshot_json,
                     receipt_json,
                     model_cost_usd,
+                    model_calls,
+                    runtime_receipt["receipt_id"],
                 ),
             )
             status = "terminated" if snapshot.state.get("terminated") else "running"
             updated = conn.execute(
                 """UPDATE career_episodes SET latest_snapshot_json=?,latest_state_hash=?,
-                    latest_month=?,status=?,model_cost_usd=?,row_version=row_version+1
+                    latest_month=?,status=?,model_cost_usd=?,model_calls=model_calls+?,row_version=row_version+1
                    WHERE episode_id=? AND latest_state_hash=?""",
                 (
                     snapshot_json,
@@ -333,34 +352,26 @@ class CareerStore:
                     snapshot.month,
                     status,
                     new_cost,
+                    model_calls,
                     receipt.episode_id,
                     receipt.previous_state_hash,
                 ),
             ).rowcount
             if updated != 1:
                 raise CareerError(ErrorCode.STATE_CONFLICT, "optimistic update failed")
-            event_payload = {
-                "schema_version": "career-event-payload/v1",
-                "episode_id": receipt.episode_id,
-                "month": receipt.month,
-                "receipt_id": receipt.receipt_id,
-                "state_hash": receipt.state_hash,
-            }
-            outbox_id = f"out_{content_hash([receipt.episode_id, receipt.month, receipt.receipt_id])[:24]}"
-            conn.execute(
-                """INSERT INTO career_outbox VALUES(?,?,?,?,?,?,?,?,0)""",
-                (
-                    outbox_id,
-                    receipt.episode_id,
-                    receipt.month,
-                    "career_sim.month.completed",
-                    f"career_sim:{receipt.episode_id}:{receipt.month}",
-                    content_hash(event_payload),
-                    receipt.core_run_id,
-                    "pending",
-                ),
-            )
         return receipt
+
+    def bind_core_event(
+        self, *, episode_id: str, workspace_id: str, month: int, event_id: str
+    ) -> None:
+        self.episode(episode_id, workspace_id=workspace_id)
+        with self.transaction(immediate=True) as conn:
+            updated = conn.execute(
+                "UPDATE career_steps SET core_event_id=? WHERE episode_id=? AND month=? AND (core_event_id IS NULL OR core_event_id=?)",
+                (event_id, episode_id, int(month), event_id),
+            ).rowcount
+            if updated != 1:
+                raise CareerError(ErrorCode.STATE_CONFLICT, "Core event binding conflicts or step is missing")
 
     def steps(self, episode_id: str, *, workspace_id: str) -> tuple[dict[str, Any], ...]:
         self.episode(episode_id, workspace_id=workspace_id)
@@ -395,51 +406,6 @@ class CareerStore:
                 )
             )
         return tuple(actions)
-
-    def pending_outbox(self, *, limit: int = 100) -> tuple[dict[str, Any], ...]:
-        conn = self._connect()
-        try:
-            rows = conn.execute(
-                "SELECT * FROM career_outbox WHERE delivery_status='pending' ORDER BY episode_id,month LIMIT ?",
-                (max(1, min(int(limit), 1000)),),
-            ).fetchall()
-            return tuple(dict(row) for row in rows)
-        finally:
-            conn.close()
-
-    def mark_outbox(self, outbox_id: str, *, status: str) -> None:
-        if status not in {"delivered", "dead_letter"}:
-            raise ValueError("invalid outbox status")
-        with self.transaction(immediate=True) as conn:
-            updated = conn.execute(
-                "UPDATE career_outbox SET delivery_status=?,attempts=attempts+1 WHERE outbox_id=?",
-                (status, outbox_id),
-            ).rowcount
-            if updated != 1:
-                raise CareerError(ErrorCode.EPISODE_NOT_FOUND, "outbox entry not found")
-
-    def propose_memory(
-        self,
-        *,
-        episode_id: str,
-        workspace_id: str,
-        month: int,
-        summary: str,
-        source_refs: Sequence[str],
-    ) -> str:
-        self.episode(episode_id, workspace_id=workspace_id)
-        if not summary.strip() or not source_refs:
-            raise ValueError("candidate summary and source refs are required")
-        if any(not isinstance(ref, str) or not _EVIDENCE_REF_RE.fullmatch(ref) for ref in source_refs):
-            raise ValueError("memory source refs must bind MIS Core evidence")
-        candidate_id = f"cmc_{content_hash([episode_id, month, summary, sorted(source_refs)])[:24]}"
-        with self.transaction(immediate=True) as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO career_memory_candidates
-                   VALUES(?,?,?,?,?,'candidate',NULL)""",
-                (candidate_id, episode_id, month, summary.strip(), canonical_json(sorted(source_refs))),
-            )
-        return candidate_id
 
     def backup(self, destination: str | os.PathLike[str]) -> BackupReceipt:
         if not self.path.exists():
@@ -521,3 +487,124 @@ def create_store(database_path: str) -> CareerStore:
 
 def register_domain_repository():
     return CareerStore
+
+
+class CareerTemplateMigrationAdapter:
+    """Complete frozen TemplateMigrationPort adapter with fail-closed readback."""
+
+    def __init__(self, database_path: str):
+        self.store = CareerStore(database_path)
+        self._backups: dict[str, BackupReceipt] = {}
+        self._transactions: dict[str, tuple[LifecycleCommand, MigrationReceipt, str]] = {}
+
+    def dry_run(self, identity: InstallationIdentity, target_version: str) -> Mapping[str, Any]:
+        if identity.template_id != "career_sim" or target_version != "1.0.0":
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "migration identity/version mismatch")
+        return {**self.store.migration_preview(), "workspace_id": identity.workspace_id, "target_version": target_version}
+
+    def backup(self, identity: InstallationIdentity) -> Mapping[str, Any]:
+        if identity.template_id != "career_sim":
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "migration identity mismatch")
+        backup_id = f"backup:{uuid.uuid4().hex}"
+        path = self.store.path.with_name(f".{self.store.path.name}.{uuid.uuid4().hex}.bak")
+        receipt = self.store.backup(path)
+        self._backups[backup_id] = receipt
+        return {"backup_receipt_id": backup_id, **asdict(receipt)}
+
+    def apply_once(self, command: LifecycleCommand, migration_ids: Sequence[str]) -> Mapping[str, Any]:
+        if command.template_id != "career_sim" or tuple(migration_ids) != (MIGRATION_ID,):
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "unrecognized migration command")
+        transaction_id = f"career-migration:{command.idempotency_key}"
+        existing = self._transactions.get(transaction_id)
+        if existing is not None:
+            if existing[0].action_hash != command.action_hash:
+                raise CareerError(ErrorCode.MIGRATION_FAILED, "migration idempotency conflict")
+            return {"transaction_id": transaction_id, **asdict(existing[1])}
+        migrated = self.store.migrate()
+        readback = self.readback(
+            InstallationIdentity(command.workspace_id, command.template_id), migration_ids
+        )
+        if readback.get("readback_ok") is not True:
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "migration readback failed")
+        self._transactions[transaction_id] = (command, migrated, str(readback["readback_hash"]))
+        return {"transaction_id": transaction_id, **asdict(migrated)}
+
+    def readback(self, identity: InstallationIdentity, migration_ids: Sequence[str]) -> Mapping[str, Any]:
+        verified = self.store.verify()
+        migration_hash = hashlib.sha256(MIGRATION_PATH.read_bytes()).hexdigest()
+        conn = self.store._connect()
+        try:
+            row = conn.execute(
+                "SELECT migration_hash FROM career_schema_receipts WHERE migration_id=?", (MIGRATION_ID,)
+            ).fetchone()
+        finally:
+            conn.close()
+        ok = (
+            identity.template_id == "career_sim"
+            and tuple(migration_ids) == (MIGRATION_ID,)
+            and verified["ok"]
+            and row is not None
+            and row["migration_hash"] == migration_hash
+        )
+        payload = {
+            "workspace_id": identity.workspace_id,
+            "template_id": identity.template_id,
+            "migration_ids": list(migration_ids),
+            "readback_ok": ok,
+            "schema": verified,
+            "migration_hash": migration_hash,
+        }
+        return {**payload, "readback_hash": hashlib.sha256(canonical_json(payload).encode()).hexdigest()}
+
+    def rollback(self, command: LifecycleCommand, backup_receipt_id: str) -> Mapping[str, Any]:
+        return self._restore(command, backup_receipt_id, operation="rollback")
+
+    def restore(self, command: LifecycleCommand, backup_receipt_id: str) -> Mapping[str, Any]:
+        return self._restore(command, backup_receipt_id, operation="restore")
+
+    def _restore(self, command: LifecycleCommand, backup_receipt_id: str, *, operation: str) -> Mapping[str, Any]:
+        backup = self._backups.get(backup_receipt_id)
+        if backup is None or command.template_id != "career_sim":
+            raise CareerError(ErrorCode.BACKUP_INVALID, "unknown migration backup receipt")
+        self.store = CareerStore.restore_backup(
+            backup_path=backup.backup_path,
+            target_path=self.store.path,
+            expected_sha256=backup.sha256,
+            expected_user_version=backup.sqlite_user_version,
+        )
+        verified = self.store.verify() if backup.sqlite_user_version == SCHEMA_VERSION else {"ok": True}
+        if not verified["ok"]:
+            raise CareerError(ErrorCode.MIGRATION_FAILED, f"{operation} readback failed")
+        return {"operation": operation, "backup_receipt_id": backup_receipt_id, "readback_ok": True}
+
+    def receipt(self, transaction_id: str, readback_hash: str) -> LifecycleReceipt:
+        item = self._transactions.get(transaction_id)
+        if item is None or item[2] != readback_hash:
+            raise CareerError(ErrorCode.MIGRATION_FAILED, "transaction/readback receipt binding failed")
+        command, _migration, _stored_hash = item
+        occurred_at = datetime.now(timezone.utc).isoformat()
+        receipt_hash = hashlib.sha256(
+            canonical_json([transaction_id, command.action_hash, readback_hash]).encode()
+        ).hexdigest()
+        return LifecycleReceipt(
+            receipt_id=f"receipt:{receipt_hash[:24]}",
+            operation=command.operation,
+            workspace_id=command.workspace_id,
+            template_id=command.template_id,
+            previous_state="installing",
+            final_state="installed",
+            action_hash=command.action_hash,
+            idempotency_key=command.idempotency_key,
+            transaction_id=transaction_id,
+            readback_hash=readback_hash,
+            receipt_hash=receipt_hash,
+            approval_id=command.approval_id,
+            run_id=f"run:{command.correlation_id}",
+            audit_id=f"audit:{receipt_hash[:24]}",
+            artifact_ids=(f"artifact:{receipt_hash[:24]}",),
+            occurred_at=occurred_at,
+        )
+
+
+def register_migration_adapter():
+    return CareerTemplateMigrationAdapter
