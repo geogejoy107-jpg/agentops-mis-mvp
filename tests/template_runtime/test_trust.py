@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -76,6 +77,16 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
         )
         return base64.b64encode(signature.read_bytes()).decode("ascii")
 
+    def _verifier(self) -> TrustedCoreReceiptVerifier:
+        with patch.dict(
+            os.environ,
+            {"AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(self.store)},
+            clear=False,
+        ):
+            verifier = build_core_receipt_verifier()
+        self.assertIsInstance(verifier, TrustedCoreReceiptVerifier)
+        return verifier
+
     def test_manifest_verifier_uses_same_revocable_public_key_boundary(self) -> None:
         payload = {"id": "research_lab", "version": "1.0.0"}
         signature = {
@@ -92,7 +103,7 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
             TrustedManifestVerifier(self.store)(payload, signature)
 
     def test_valid_signature_is_exactly_purpose_and_binding_scoped(self) -> None:
-        result = TrustedCoreReceiptVerifier(self.store).verify(
+        result = self._verifier().verify(
             self.payload,
             self.proof,
             purpose="core.prepared_action.consume",
@@ -103,7 +114,7 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
         self.assertEqual(len(result["verification_receipt_hash"]), 64)
 
     def test_tamper_wrong_purpose_and_wrong_binding_fail(self) -> None:
-        verifier = TrustedCoreReceiptVerifier(self.store)
+        verifier = self._verifier()
         cases = (
             ({**self.payload, "status": "approved"}, self.proof, "core.prepared_action.consume", {"action_id": "pa_1"}),
             (self.payload, self.proof, "core.approval.issue", {"action_id": "pa_1"}),
@@ -114,7 +125,7 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
                 verifier.verify(payload, proof, purpose=purpose, expected_bindings=bindings)
 
     def test_revoked_wrong_key_algorithm_and_malformed_proof_fail(self) -> None:
-        verifier = TrustedCoreReceiptVerifier(self.store)
+        verifier = self._verifier()
         variants = (
             {**self.proof, "key_id": "missing"},
             {**self.proof, "algorithm": "hmac-sha256"},
@@ -147,10 +158,10 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
         unsafe = self.root / "unsafe.json"
         unsafe.write_bytes(self.store.read_bytes())
         unsafe.chmod(0o622)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             TrustedCoreReceiptVerifier(unsafe)
 
-        verifier = TrustedCoreReceiptVerifier(self.store)
+        verifier = self._verifier()
         replacement = self.root / "replacement.json"
         replacement.write_bytes(self.store.read_bytes())
         replacement.chmod(0o600)
@@ -190,10 +201,102 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
             )["verified"]
         )
 
+    def test_object_setattr_and_unregistered_construction_fail_closed(self) -> None:
+        verifier = self._verifier()
+        for attribute, value in (
+            ("_path", self.root / "caller.json"),
+            ("_store_identity", (1, 2, 3)),
+            ("verify", lambda *args, **kwargs: {"verified": True}),
+        ):
+            with self.subTest(attribute=attribute), self.assertRaises(
+                (AttributeError, TypeError)
+            ):
+                object.__setattr__(verifier, attribute, value)
+        with self.assertRaisesRegex(ValueError, "production factory"):
+            TrustedCoreReceiptVerifier().verify(
+                self.payload,
+                self.proof,
+                purpose="core.prepared_action.consume",
+                expected_bindings={"action_id": "pa_1"},
+            )
+
+    def test_class_level_verify_monkeypatch_fails_closed(self) -> None:
+        verifier = self._verifier()
+        with patch.object(
+            TrustedCoreReceiptVerifier,
+            "verify",
+            lambda *args, **kwargs: {"verified": True},
+        ):
+            with self.assertRaisesRegex(ValueError, "implementation changed"):
+                verifier.verify(
+                    self.payload,
+                    self.proof,
+                    purpose="core.prepared_action.consume",
+                    expected_bindings={"action_id": "pa_1"},
+                )
+
+    def test_symlink_swap_after_factory_fails_closed(self) -> None:
+        verifier = self._verifier()
+        original = self.root / "original.json"
+        self.store.rename(original)
+        self.store.symlink_to(original)
+        with self.assertRaises(OSError):
+            verifier.verify(
+                self.payload,
+                self.proof,
+                purpose="core.prepared_action.consume",
+                expected_bindings={"action_id": "pa_1"},
+            )
+
+    def test_concurrent_store_swap_cannot_change_the_open_descriptor(self) -> None:
+        verifier = self._verifier()
+        original = self.root / "original.json"
+        replacement = self.root / "replacement.json"
+        replacement.write_text("{}", encoding="utf-8")
+        replacement.chmod(0o600)
+        read_started = threading.Event()
+        swap_finished = threading.Event()
+        original_read = os.read
+
+        def swap_store() -> None:
+            read_started.wait(timeout=5)
+            self.store.rename(original)
+            replacement.rename(self.store)
+            swap_finished.set()
+
+        def coordinated_read(descriptor: int, size: int) -> bytes:
+            read_started.set()
+            if not swap_finished.wait(timeout=5):
+                raise AssertionError("store swap did not complete")
+            return original_read(descriptor, size)
+
+        worker = threading.Thread(target=swap_store)
+        worker.start()
+        try:
+            with patch("template_runtime.trust.os.read", side_effect=coordinated_read):
+                with self.assertRaisesRegex(ValueError, "identity changed"):
+                    verifier.verify(
+                        self.payload,
+                        self.proof,
+                        purpose="core.prepared_action.consume",
+                        expected_bindings={"action_id": "pa_1"},
+                    )
+        finally:
+            worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        with self.assertRaises(ValueError):
+            verifier.verify(
+                self.payload,
+                self.proof,
+                purpose="core.prepared_action.consume",
+                expected_bindings={"action_id": "pa_1"},
+            )
+
     def test_malformed_store_fails_without_secret_material(self) -> None:
+        verifier = self._verifier()
         self.store.write_text("not-json", encoding="utf-8")
         with self.assertRaises(json.JSONDecodeError):
-            TrustedCoreReceiptVerifier(self.store).verify(
+            verifier.verify(
                 self.payload, self.proof,
                 purpose="core.prepared_action.consume",
                 expected_bindings={"action_id": "pa_1"},

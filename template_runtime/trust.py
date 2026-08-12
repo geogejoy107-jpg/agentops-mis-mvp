@@ -7,10 +7,12 @@ import json
 import os
 import re
 import subprocess
+import stat
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 from typing import Any, Mapping
+from weakref import WeakKeyDictionary
 
 from .contracts import canonical_json_sha256
 
@@ -25,6 +27,69 @@ def _validated_operator_file(path: Path) -> tuple[Path, tuple[int, int, int]]:
     return resolved, (stat.st_dev, stat.st_ino, stat.st_uid)
 
 
+_MAX_TRUST_STORE_BYTES = 1_048_576
+
+
+def _operator_path(environment_key: str) -> Path:
+    raw = str(os.environ.get(environment_key) or "").strip()
+    path = Path(raw)
+    if not raw or not path.is_absolute():
+        raise ValueError("operator file must be an absolute regular non-symlink")
+    return path
+
+
+def _read_operator_json(
+    path: Path,
+    *,
+    expected_identity: tuple[int, int, int] | None = None,
+) -> tuple[Mapping[str, Any], tuple[int, int, int]]:
+    """Read one operator store through a single identity-bound descriptor."""
+
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        before = os.fstat(descriptor)
+        root_identity = (before.st_dev, before.st_ino, before.st_uid)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.geteuid()
+            or before.st_mode & 0o022
+            or before.st_size > _MAX_TRUST_STORE_BYTES
+            or (expected_identity is not None and root_identity != expected_identity)
+        ):
+            raise ValueError(
+                "operator file must be identity-bound, process-owned, bounded, and not "
+                "group/world writable"
+            )
+        chunks: list[bytes] = []
+        remaining = _MAX_TRUST_STORE_BYTES + 1
+        while remaining:
+            chunk = os.read(descriptor, min(65_536, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        content = b"".join(chunks)
+        after = os.fstat(descriptor)
+        identity = lambda value: (
+            value.st_dev,
+            value.st_ino,
+            value.st_uid,
+            value.st_mode,
+            value.st_size,
+            value.st_mtime_ns,
+            value.st_ctime_ns,
+        )
+        if len(content) > _MAX_TRUST_STORE_BYTES or identity(before) != identity(after):
+            raise ValueError("operator file identity changed while it was read")
+    finally:
+        os.close(descriptor)
+    value = json.loads(content)
+    if not isinstance(value, Mapping):
+        raise ValueError("operator trust store must be a JSON object")
+    return value, root_identity
+
+
 def _trusted_store_path(environment_key: str) -> Path | None:
     raw = str(os.environ.get(environment_key) or "").strip()
     if not raw:
@@ -33,6 +98,99 @@ def _trusted_store_path(environment_key: str) -> Path | None:
         return _validated_operator_file(Path(raw))[0]
     except (OSError, ValueError):
         return None
+
+
+def _verify_core_receipt(
+    trust_store_path: Path,
+    trust_store_identity: tuple[int, int, int],
+    payload: Mapping[str, Any],
+    proof: Mapping[str, Any],
+    *,
+    purpose: str,
+    expected_bindings: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    store, _ = _read_operator_json(
+        trust_store_path,
+        expected_identity=trust_store_identity,
+    )
+    openssl = str(Path(_openssl_path()).resolve(strict=True))
+    if not re.fullmatch(r"[a-z][a-z0-9_.-]{2,127}", purpose):
+        raise ValueError("receipt purpose is invalid")
+    if any(payload.get(key) != value for key, value in expected_bindings.items()):
+        raise ValueError("receipt payload does not match expected authority bindings")
+    if proof.get("purpose") != purpose or proof.get("algorithm") != "ed25519":
+        raise ValueError("receipt proof has the wrong purpose or algorithm")
+    keys = store.get("keys") if isinstance(store, Mapping) else None
+    key_id = str(proof.get("key_id") or "")
+    key = keys.get(key_id) if isinstance(keys, Mapping) else None
+    purposes = key.get("purposes") if isinstance(key, Mapping) else None
+    if (
+        not isinstance(key, Mapping)
+        or key.get("revoked") is not False
+        or key.get("algorithm") != "ed25519"
+        or not isinstance(purposes, list)
+        or purpose not in purposes
+    ):
+        raise ValueError("receipt verification key is missing, revoked, or out of scope")
+    public_key = str(key.get("public_key_pem") or "")
+    if "BEGIN PUBLIC KEY" not in public_key:
+        raise ValueError("receipt public key is invalid")
+    signed = {"purpose": purpose, "payload": dict(payload)}
+    message = json.dumps(
+        signed,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    payload_hash = canonical_json_sha256(payload)
+    if proof.get("payload_sha256") != payload_hash:
+        raise ValueError("receipt proof payload hash does not match")
+    signature_bytes = base64.b64decode(str(proof.get("value") or ""), validate=True)
+    with tempfile.TemporaryDirectory(prefix="agentops-core-receipt-") as directory:
+        root = Path(directory)
+        key_path = root / "key.pem"
+        message_path = root / "payload.json"
+        signature_path = root / "signature.bin"
+        key_path.write_text(public_key, encoding="utf-8")
+        message_path.write_bytes(message)
+        signature_path.write_bytes(signature_bytes)
+        completed = subprocess.run(
+            [
+                openssl,
+                "pkeyutl",
+                "-verify",
+                "-pubin",
+                "-inkey",
+                str(key_path),
+                "-rawin",
+                "-in",
+                str(message_path),
+                "-sigfile",
+                str(signature_path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+    if completed.returncode != 0:
+        raise ValueError("Core receipt signature verification failed")
+    verification = {
+        "verified": True,
+        "algorithm": "ed25519",
+        "key_id": key_id,
+        "purpose": purpose,
+        "payload_sha256": payload_hash,
+        "bindings_sha256": canonical_json_sha256(expected_bindings),
+        "trust_store_hash": canonical_json_sha256(store),
+        "revocation_checked": True,
+    }
+    return {
+        **verification,
+        "verification_receipt_hash": canonical_json_sha256(verification),
+    }
 
 
 def _openssl_path() -> str:
@@ -100,36 +258,11 @@ class TrustedManifestVerifier:
                 "receipt_hash": canonical_json_sha256({**receipt, "receipt_id": receipt_id})}
 
 
-@dataclass(frozen=True, slots=True, init=False)
-class TrustedCoreReceiptVerifier:
-    """Verify Core-issued receipts using public keys only and exact bindings."""
-
-    _path: Path
-    _openssl: str
-    _store_identity: tuple[int, int, int]
-
-    def __init__(self, trust_store_path: Path) -> None:
-        path, identity = _validated_operator_file(trust_store_path)
-        openssl = str(Path(_openssl_path()).resolve(strict=True))
-        object.__setattr__(self, "_path", path)
-        object.__setattr__(self, "_openssl", openssl)
-        object.__setattr__(self, "_store_identity", identity)
-
-    @property
-    def path(self) -> Path:
-        return self._path
-
-    @property
-    def openssl(self) -> str:
-        return self._openssl
-
-    @classmethod
-    def from_environment(cls) -> "TrustedCoreReceiptVerifier | None":
-        path = _trusted_store_path("AGENTOPS_CORE_RECEIPT_TRUST_STORE")
-        return cls(path) if path else None
+def _production_core_verify(implementation: Any) -> Any:
+    """Capture the production implementation outside caller-mutable instance state."""
 
     def verify(
-        self,
+        self: "TrustedCoreReceiptVerifier",
         payload: Mapping[str, Any],
         proof: Mapping[str, Any],
         *,
@@ -138,86 +271,67 @@ class TrustedCoreReceiptVerifier:
     ) -> Mapping[str, Any]:
         if type(self) is not TrustedCoreReceiptVerifier:
             raise ValueError("Core verifier must be the exact production class")
-        path, identity = _validated_operator_file(self._path)
-        if path != self._path or identity != self._store_identity:
-            raise ValueError("Core receipt trust store identity changed")
-        if str(Path(self._openssl).resolve(strict=True)) != self._openssl:
-            raise ValueError("Core verifier executable identity changed")
-        if not re.fullmatch(r"[a-z][a-z0-9_.-]{2,127}", purpose):
-            raise ValueError("receipt purpose is invalid")
-        if any(payload.get(key) != value for key, value in expected_bindings.items()):
-            raise ValueError("receipt payload does not match expected authority bindings")
-        if proof.get("purpose") != purpose or proof.get("algorithm") != "ed25519":
-            raise ValueError("receipt proof has the wrong purpose or algorithm")
-        store = json.loads(self._path.read_bytes())
-        keys = store.get("keys") if isinstance(store, Mapping) else None
-        key_id = str(proof.get("key_id") or "")
-        key = keys.get(key_id) if isinstance(keys, Mapping) else None
-        purposes = key.get("purposes") if isinstance(key, Mapping) else None
-        if (
-            not isinstance(key, Mapping)
-            or key.get("revoked") is not False
-            or key.get("algorithm") != "ed25519"
-            or not isinstance(purposes, list)
-            or purpose not in purposes
-        ):
-            raise ValueError("receipt verification key is missing, revoked, or out of scope")
-        public_key = str(key.get("public_key_pem") or "")
-        if "BEGIN PUBLIC KEY" not in public_key:
-            raise ValueError("receipt public key is invalid")
-        signed = {"purpose": purpose, "payload": dict(payload)}
-        message = json.dumps(
-            signed,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-        payload_hash = canonical_json_sha256(payload)
-        if proof.get("payload_sha256") != payload_hash:
-            raise ValueError("receipt proof payload hash does not match")
-        signature_bytes = base64.b64decode(str(proof.get("value") or ""), validate=True)
-        with tempfile.TemporaryDirectory(prefix="agentops-core-receipt-") as directory:
-            root = Path(directory)
-            key_path = root / "key.pem"
-            message_path = root / "payload.json"
-            signature_path = root / "signature.bin"
-            key_path.write_text(public_key, encoding="utf-8")
-            message_path.write_bytes(message)
-            signature_path.write_bytes(signature_bytes)
-            completed = subprocess.run(
-                [
-                    self._openssl,
-                    "pkeyutl",
-                    "-verify",
-                    "-pubin",
-                    "-inkey",
-                    str(key_path),
-                    "-rawin",
-                    "-in",
-                    str(message_path),
-                    "-sigfile",
-                    str(signature_path),
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=10,
-                check=False,
-            )
-        if completed.returncode != 0:
-            raise ValueError("Core receipt signature verification failed")
-        verification = {
-            "verified": True,
-            "algorithm": "ed25519",
-            "key_id": key_id,
-            "purpose": purpose,
-            "payload_sha256": payload_hash,
-            "bindings_sha256": canonical_json_sha256(expected_bindings),
-            "trust_store_hash": canonical_json_sha256(store),
-            "revocation_checked": True,
-        }
-        return {**verification, "verification_receipt_hash": canonical_json_sha256(verification)}
+        with _CORE_VERIFIER_CONFIGS_LOCK:
+            configuration = _CORE_VERIFIER_CONFIGS.get(self)
+        if configuration is None:
+            raise ValueError("Core verifier was not created by the production factory")
+        trust_store_path, trust_store_identity = configuration
+        return implementation(
+            trust_store_path,
+            trust_store_identity,
+            payload,
+            proof,
+            purpose=purpose,
+            expected_bindings=expected_bindings,
+        )
+
+    return verify
+
+
+class TrustedCoreReceiptVerifier:
+    """Verify Core-issued receipts using public keys only and exact bindings."""
+
+    __slots__ = ("__weakref__",)
+
+    def __init__(self) -> None:
+        # Production verifiers intentionally retain no caller-supplied path,
+        # store identity, implementation, or executable reference.
+        pass
+
+    def __getattribute__(self, name: str) -> Any:
+        if name == "verify":
+            descriptor = type(self).__dict__.get("verify")
+            if (
+                descriptor is not _CORE_VERIFY_DESCRIPTOR
+                or getattr(descriptor, "__code__", None) is not _CORE_VERIFY_CODE
+            ):
+                raise ValueError("Core receipt verifier implementation changed")
+        return object.__getattribute__(self, name)
+
+    @classmethod
+    def from_environment(cls) -> "TrustedCoreReceiptVerifier | None":
+        if cls is not TrustedCoreReceiptVerifier:
+            return None
+        try:
+            path = _operator_path("AGENTOPS_CORE_RECEIPT_TRUST_STORE")
+            _, identity = _read_operator_json(path)
+        except (OSError, ValueError, json.JSONDecodeError):
+            return None
+        verifier = cls()
+        with _CORE_VERIFIER_CONFIGS_LOCK:
+            _CORE_VERIFIER_CONFIGS[verifier] = (path, identity)
+        return verifier
+
+    verify = _production_core_verify(_verify_core_receipt)
+
+
+_CORE_VERIFIER_CONFIGS: WeakKeyDictionary[
+    TrustedCoreReceiptVerifier,
+    tuple[Path, tuple[int, int, int]],
+] = WeakKeyDictionary()
+_CORE_VERIFIER_CONFIGS_LOCK = RLock()
+_CORE_VERIFY_DESCRIPTOR = TrustedCoreReceiptVerifier.__dict__["verify"]
+_CORE_VERIFY_CODE = _CORE_VERIFY_DESCRIPTOR.__code__
 
 
 def build_core_receipt_verifier(*, required: bool = True) -> TrustedCoreReceiptVerifier | None:
