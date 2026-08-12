@@ -8,7 +8,7 @@ from template_runtime.protocols import RuntimeReceipt, TransactionalOutboxPort
 
 
 class MisEvidencePort(Protocol):
-    """Creates Core-owned evidence records and returns their opaque ids."""
+    """Creates Core records and returns signed payload+proof envelopes."""
 
     def create_artifact(
         self,
@@ -20,7 +20,7 @@ class MisEvidencePort(Protocol):
         summary: str,
         metadata: Mapping[str, Any],
         idempotency_key: str,
-    ) -> str: ...
+    ) -> Mapping[str, Any]: ...
 
     def create_evaluation(
         self,
@@ -32,7 +32,7 @@ class MisEvidencePort(Protocol):
         artifact_ids: Sequence[str],
         metadata: Mapping[str, Any],
         idempotency_key: str,
-    ) -> str: ...
+    ) -> Mapping[str, Any]: ...
 
     def create_audit(
         self,
@@ -43,7 +43,7 @@ class MisEvidencePort(Protocol):
         refs: Sequence[str],
         metadata: Mapping[str, Any],
         idempotency_key: str,
-    ) -> str: ...
+    ) -> Mapping[str, Any]: ...
 
     def read_artifact(
         self, *, artifact_id: str, run_id: str, content_hash: str
@@ -109,6 +109,10 @@ class MisGovernancePort(Protocol):
         self,
         *,
         runtime_receipt_id: str,
+        request_hash: str,
+        revision: int,
+        previous_receipt_hash: str | None,
+        state: str,
         workspace_id: str,
         run_id: str,
         output_hash: str,
@@ -131,6 +135,7 @@ class MisGovernancePort(Protocol):
         tool_call_ids: Sequence[str],
         approval_ids: Sequence[str],
         latency_ms: int,
+        created_at: str,
         error_code: str | None,
     ) -> Mapping[str, Any]: ...
 

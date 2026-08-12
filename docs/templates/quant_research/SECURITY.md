@@ -17,6 +17,17 @@
 - The initialized checkpoint freezes workspace/project/identity/permission/task/
   plan/run, PreparedAction, Approval, action hash and code commit. Resume rejects
   any replacement authority tuple before another governance or domain action.
+- Every Core authority response is an exact C0 receipt envelope verified by the
+  operator-configured `TrustedCoreReceiptVerifier`. Governance, runtime,
+  evidence, memory, transactional outbox, API permission/PreparedAction,
+  migration authorization and lifecycle receipt paths each use a distinct
+  purpose and exact field bindings. Truth-shaped mappings, wrong-purpose
+  receipts, unknown/revoked keys, altered payloads and forged signatures fail
+  closed before they can promote a workflow phase or final `QuantReceipt`.
+- Production composition constructs one C0 verifier from the public trust store
+  and injects that instance into every authority consumer. Private signing keys
+  exist only in tests; production code cannot accept a template-owned verifier
+  implementation or a caller-provided structural truth adapter.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
   credentials are denied. Secrets are opaque external references only.
 - Import row counts are bounded. CSV schema, numeric finiteness, duplicates,
@@ -38,5 +49,6 @@
 
 Security tests cover path ownership, secret patterns, production stubs,
 workspace isolation, provider validation, cache traversal/integrity, broker
-denial and checkpoint tampering. Shared auth/CSRF/session, SBOM and dependency
+denial, checkpoint tampering, real Ed25519 positive receipts and forged
+structural/signature negatives. Shared auth/CSRF/session, SBOM and dependency
 scanning remain C0 release gates.

@@ -130,14 +130,19 @@ class SDKIntegrationTests(unittest.TestCase):
         self.assertIn("branch: feature/template-quant-v1", handoff)
         self.assertIn(f"c0_dependency_commit: {C0_DEPENDENCY_COMMIT}", handoff)
         self.assertIn("base_commit_role: historical_contract_base_only_not_sdk_source", handoff)
-        self.assertIn("fix_commit: runtime_derived_by_git_rev_parse_head", handoff)
+        self.assertIn("fix_commit: null", handoff)
+        self.assertIn("fix_commit_source: external_delivery_packet_only", handoff)
 
         script = r'''
 import json
+import os
 from pathlib import Path
 
+import template_runtime.trust as c0_trust
 from template_runtime.sdk import TemplateEntrypointRegistry
+from template_runtime.trust import TrustedCoreReceiptVerifier
 from templates.quant_research.integration import MANIFEST_PATH, mount_quant_template_exact
+from templates.quant_research.trust import require_c0_verifier
 
 manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 result = mount_quant_template_exact(TemplateEntrypointRegistry(), manifest)
@@ -146,6 +151,11 @@ assert result["mis_core_authority_duplicated"] is False
 assert result["quant_allowlist_size"] == 18
 assert len(result["mount_hash"]) == 64
 assert len(result["mounted"]) == 40
+assert require_c0_verifier.__module__ == "templates.quant_research.trust"
+assert TrustedCoreReceiptVerifier.__module__ == "template_runtime.trust"
+assert Path(c0_trust.__file__).resolve().is_relative_to(
+    Path(os.environ["AGENTOPS_EXACT_C0_ROOT"]).resolve()
+)
 
 drift = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 drift["workflows"][0]["entrypoint"] = "templates.quant_research.untrusted:run"
@@ -166,6 +176,7 @@ print("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS")
 
             environment = dict(os.environ)
             environment["PYTHONDONTWRITEBYTECODE"] = "1"
+            environment["AGENTOPS_EXACT_C0_ROOT"] = str(exact_root)
             environment["PYTHONPATH"] = os.pathsep.join((str(exact_root), str(ROOT)))
             completed = subprocess.run(
                 [sys.executable, "-P", "-W", "error", "-c", script], cwd="/tmp",
@@ -180,7 +191,11 @@ print("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS")
                 env=negative_environment, text=True, capture_output=True, check=False,
             )
             self.assertNotEqual(rejected.returncode, 0, "historical contract base supplied the frozen C0 SDK")
-            self.assertIn("template_runtime.sdk", rejected.stderr)
+            self.assertTrue(
+                "template_runtime.sdk" in rejected.stderr
+                or "template_runtime.trust" in rejected.stderr,
+                rejected.stderr,
+            )
 
         status_after = _git(c0_repository, "status", "--porcelain=v1", "--untracked-files=all")
         self.assertEqual(status_after.stdout, status.stdout, "exact archive gate changed the C0 worktree")

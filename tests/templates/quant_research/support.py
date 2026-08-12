@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import atexit
+import base64
 import json
+import shutil
 import sqlite3
-from typing import Any
+import subprocess
+import tempfile
+from typing import Any, Mapping
 
 from template_runtime.protocols import RuntimeReceipt, RuntimeRequest, RuntimeState
 from templates.quant_research.models import (
@@ -15,19 +20,93 @@ from templates.quant_research.repository import QuantRepository
 from templates.quant_research.runtime import QuantRuntimeCoordinator
 from templates.quant_research.memory import QuantMemoryPolicy
 from templates.quant_research.service import QuantResearchRequest, ROLE_OUTPUT_CONTRACTS
+from template_runtime.trust import TrustedCoreReceiptVerifier
 
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "templates/quant_research/fixtures/reference_market_bars.csv"
 BASE_COMMIT = "484d9dd1145135a4fc7714d621566d6af6fb37e8"
 
+CORE_RECEIPT_PURPOSES = (
+    "quant.core.budget.reserve", "quant.core.execution.consume",
+    "quant.core.runtime.receipt", "quant.core.runtime.reference",
+    "quant.core.evidence.artifact.create", "quant.core.evidence.artifact.read",
+    "quant.core.evidence.evaluation.create", "quant.core.evidence.evaluation.read",
+    "quant.core.evidence.audit.create", "quant.core.evidence.audit.read",
+    "quant.core.memory.candidate.create", "quant.core.memory.candidate.read",
+    "quant.core.memory.candidate.invalidate", "quant.core.outbox.append",
+    "quant.core.permission.read", "quant.core.permission.mutation",
+    "quant.core.prepared_action.create", "quant.core.migration.authorize",
+    "quant.core.lifecycle.receipt",
+)
+
+
+class CoreReceiptSigner:
+    """Test-only Core signer; production code receives public keys only."""
+
+    def __init__(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="quant-core-receipt-test-"))
+        atexit.register(shutil.rmtree, self.root, ignore_errors=True)
+        self.openssl = shutil.which("openssl")
+        if not self.openssl:
+            raise RuntimeError("openssl is required for exact Core receipt tests")
+        self.private_key = self.root / "private.pem"
+        public_key = self.root / "public.pem"
+        subprocess.run(
+            [self.openssl, "genpkey", "-algorithm", "ed25519", "-out", str(self.private_key)],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            [self.openssl, "pkey", "-in", str(self.private_key), "-pubout", "-out", str(public_key)],
+            check=True, capture_output=True,
+        )
+        self.store = self.root / "trust.json"
+        self.store.write_text(json.dumps({"keys": {"quant-test-core": {
+            "algorithm": "ed25519", "revoked": False,
+            "purposes": list(CORE_RECEIPT_PURPOSES),
+            "public_key_pem": public_key.read_text(encoding="utf-8"),
+        }}}), encoding="utf-8")
+        self.store.chmod(0o600)
+        self.verifier = TrustedCoreReceiptVerifier(self.store, openssl=self.openssl)
+
+    def envelope(self, purpose: str, values: Mapping[str, Any]) -> Mapping[str, Any]:
+        payload = {
+            "authority": "mis_core",
+            "audit_id": "audit:" + canonical_sha256((purpose, values))[:24],
+            **dict(values),
+        }
+        message = self.root / (canonical_sha256((purpose, payload)) + ".json")
+        signature = message.with_suffix(".sig")
+        message.write_text(json.dumps(
+            {"purpose": purpose, "payload": payload},
+            ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ), encoding="utf-8")
+        subprocess.run(
+            [self.openssl, "pkeyutl", "-sign", "-inkey", str(self.private_key),
+             "-rawin", "-in", str(message), "-out", str(signature)],
+            check=True, capture_output=True,
+        )
+        proof = {
+            "algorithm": "ed25519", "key_id": "quant-test-core", "purpose": purpose,
+            "payload_sha256": canonical_sha256(payload),
+            "value": base64.b64encode(signature.read_bytes()).decode("ascii"),
+        }
+        return {
+            "payload": payload, "proof": proof,
+            "receipt_hash": canonical_sha256({"payload": payload, "proof": proof}),
+        }
+
+
+CORE_SIGNER = CoreReceiptSigner()
+
 
 class FakeEvidence(MisEvidencePort):
-    def __init__(self) -> None:
+    def __init__(self, signer: CoreReceiptSigner = CORE_SIGNER) -> None:
+        self.signer = signer
         self.calls: dict[str, dict[str, Any]] = {}
         self.ids: dict[str, dict[str, Any]] = {}
 
-    def _write(self, prefix: str, **kwargs: Any) -> str:
+    def _write(self, prefix: str, purpose: str, **kwargs: Any) -> Mapping[str, Any]:
         key = kwargs["idempotency_key"]
         previous = self.calls.get(key)
         if previous is not None and previous != kwargs:
@@ -35,16 +114,25 @@ class FakeEvidence(MisEvidencePort):
         self.calls[key] = dict(kwargs)
         record_id = f"{prefix}_{canonical_sha256(key)[:24]}"
         self.ids[record_id] = dict(kwargs)
-        return record_id
+        id_field = {"art": "artifact_id", "eval": "evaluation_id", "aud": "audit_id"}[prefix]
+        return self.signer.envelope(purpose, {
+            id_field: record_id, "run_id": kwargs["run_id"],
+            **({"kind": kwargs["kind"], "content_hash": kwargs["content_hash"]} if prefix == "art" else {}),
+            **({"evaluator": kwargs["evaluator"], "passed": kwargs["passed"],
+                "artifact_ids": tuple(kwargs["artifact_ids"])} if prefix == "eval" else {}),
+            **({"event_type": kwargs["event_type"], "refs": tuple(kwargs["refs"])} if prefix == "aud" else {}),
+            "summary": kwargs["summary"], "metadata": kwargs["metadata"],
+            "idempotency_key": kwargs["idempotency_key"], "status": "created",
+        })
 
-    def create_artifact(self, **kwargs: Any) -> str:
-        return self._write("art", **kwargs)
+    def create_artifact(self, **kwargs: Any) -> Mapping[str, Any]:
+        return self._write("art", "quant.core.evidence.artifact.create", **kwargs)
 
-    def create_evaluation(self, **kwargs: Any) -> str:
-        return self._write("eval", **kwargs)
+    def create_evaluation(self, **kwargs: Any) -> Mapping[str, Any]:
+        return self._write("eval", "quant.core.evidence.evaluation.create", **kwargs)
 
-    def create_audit(self, **kwargs: Any) -> str:
-        return self._write("aud", **kwargs)
+    def create_audit(self, **kwargs: Any) -> Mapping[str, Any]:
+        return self._write("aud", "quant.core.evidence.audit.create", **kwargs)
 
     def _by_id(self, record_id: str) -> dict[str, Any]:
         try:
@@ -54,48 +142,45 @@ class FakeEvidence(MisEvidencePort):
 
     def read_artifact(self, *, artifact_id: str, run_id: str, content_hash: str):
         values = self._by_id(artifact_id)
-        return {
-            "verified": values["run_id"] == run_id and values["content_hash"] == content_hash,
+        return self.signer.envelope("quant.core.evidence.artifact.read", {
             "artifact_id": artifact_id,
             "run_id": values["run_id"],
             "content_hash": values["content_hash"],
             "kind": values["kind"],
-        }
+        })
 
     def read_evaluation(self, *, evaluation_id: str, run_id: str, artifact_ids):
         values = self._by_id(evaluation_id)
-        return {
-            "verified": values["run_id"] == run_id and tuple(values["artifact_ids"]) == tuple(artifact_ids),
+        return self.signer.envelope("quant.core.evidence.evaluation.read", {
             "evaluation_id": evaluation_id,
             "run_id": values["run_id"],
             "artifact_ids": tuple(values["artifact_ids"]),
             "passed": values["passed"],
             "evaluator": values["evaluator"],
-        }
+        })
 
     def read_audit(self, *, audit_id: str, run_id: str, refs):
         values = self._by_id(audit_id)
-        return {
-            "verified": values["run_id"] == run_id and tuple(values["refs"]) == tuple(refs),
+        return self.signer.envelope("quant.core.evidence.audit.read", {
             "audit_id": audit_id,
             "run_id": values["run_id"],
             "refs": tuple(values["refs"]),
             "event_type": values["event_type"],
-        }
+        })
 
 
 class FakeGovernance(MisGovernancePort):
-    def __init__(self, *, official_allowed: bool = False) -> None:
+    def __init__(self, *, official_allowed: bool = False, signer: CoreReceiptSigner = CORE_SIGNER) -> None:
         self.official_allowed = official_allowed
+        self.signer = signer
         self.execution_calls: list[dict[str, Any]] = []
 
     def reserve_budget(self, **values: Any):
-        return {"verified": True, "reserved": True, **values}
+        return self.signer.envelope("quant.core.budget.reserve", {"reserved": True, **values})
 
     def verify_execution_context(self, **values: Any):
         self.execution_calls.append(dict(values))
-        return {
-            "verified": True,
+        return self.signer.envelope("quant.core.execution.consume", {
             **values,
             "permission": values["required_permission"],
             "consume_once" if values["consume"] else "consumed_by_run": True,
@@ -110,7 +195,7 @@ class FakeGovernance(MisGovernancePort):
             "run_project_id": values["project_id"],
             "run_identity_id": values["identity_id"],
             "permission_identity_id": values["identity_id"],
-        }
+        })
 
     def verify_official_data_receipt(self, **values: Any):
         binding = canonical_sha256(values)
@@ -136,10 +221,13 @@ class FakeGovernance(MisGovernancePort):
             **ROLE_OUTPUT_CONTRACTS[role],
         }
         output_hash = canonical_sha256(structured_output)
-        return {
-            "verified": receipt.state is RuntimeState.COMPLETED,
+        return self.signer.envelope("quant.core.runtime.receipt", {
             "runtime_receipt_id": receipt.runtime_receipt_id,
             "runtime_request_id": expected["expected_request_id"],
+            "request_hash": receipt.request_hash,
+            "revision": receipt.revision,
+            "previous_receipt_hash": receipt.previous_receipt_hash,
+            "state": receipt.state.value,
             "role": role,
             "run_id": run_id,
             "output_ref": receipt.output_ref,
@@ -158,17 +246,14 @@ class FakeGovernance(MisGovernancePort):
             "tool_call_ids": receipt.tool_call_ids,
             "approval_ids": receipt.approval_ids,
             "latency_ms": receipt.latency_ms,
+            "created_at": receipt.created_at,
             "error_code": None,
-            "signature_verified": True,
-            "trust_store_hash": canonical_sha256({"trust_store": "mis_core-runtime-test"}),
-            "revocation_checked": True,
-            "revoked": False,
             "output_hash": output_hash,
             "structured_output": structured_output,
-        }
+        })
 
     def verify_runtime_reference(self, **values: Any):
-        return {"verified": True, **values}
+        return self.signer.envelope("quant.core.runtime.reference", values)
 
 
 class FakeRuntime:
@@ -179,6 +264,9 @@ class FakeRuntime:
         return RuntimeReceipt(
             runtime_receipt_id=f"rr_{canonical_sha256(request.runtime_request_id)[:24]}",
             runtime_request_id=request.runtime_request_id,
+            request_hash=canonical_sha256(request),
+            revision=1,
+            previous_receipt_hash=None,
             state=RuntimeState.COMPLETED,
             provider=request.provider,
             model=request.model,
@@ -195,6 +283,7 @@ class FakeRuntime:
             cost_usd=0.01,
             latency_ms=1,
             receipt_hash=canonical_sha256({"runtime_request_id": request.runtime_request_id}),
+            created_at="2026-08-12T00:00:00Z",
             error_code=None,
         )
 
@@ -209,8 +298,9 @@ def make_runtime() -> QuantRuntimeCoordinator:
 
 
 class FakeCoreOutbox:
-    def __init__(self, *, fail_readback: bool = False) -> None:
+    def __init__(self, *, fail_readback: bool = False, signer: CoreReceiptSigner = CORE_SIGNER) -> None:
         self.fail_readback = fail_readback
+        self.signer = signer
 
     def append_domain_event_in_transaction(self, *, connection, event):
         if not connection.in_transaction:
@@ -235,37 +325,59 @@ class FakeCoreOutbox:
             raise AssertionError("Core outbox idempotency conflict")
         if self.fail_readback:
             return {"verified": False}
-        return {
-            "verified": True, "owner": "mis_core",
+        return self.signer.envelope("quant.core.outbox.append", {
+            "owner": "mis_core",
             "workspace_id": event["workspace_id"],
             "idempotency_key": key, "correlation_id": event["correlation_id"],
             "sequence": event["sequence"], "payload_hash": event["payload_hash"],
             "event_id": "core-event:" + canonical_sha256(payload)[:24],
-        }
+        })
 
 
 class FakeMemoryCore:
-    def __init__(self) -> None:
+    def __init__(self, signer: CoreReceiptSigner = CORE_SIGNER) -> None:
+        self.signer = signer
         self.values: dict[str, dict[str, Any]] = {}
     def propose_candidate(self, **values):
         candidate_id = "memory-candidate:" + canonical_sha256(values)[:24]
-        self.values[candidate_id] = {"candidate_id": candidate_id, "verified": True, **values}
-        return candidate_id
-    def read_candidate(self, *, candidate_id, workspace_id): return self.values[candidate_id]
+        self.values[candidate_id] = {"candidate_id": candidate_id, **values}
+        return self.signer.envelope("quant.core.memory.candidate.create", {
+            "candidate_id": candidate_id, "workspace_id": values["workspace_id"],
+            "project_id": values["project_id"], "run_id": values["run_id"],
+            "template_id": values["template_id"],
+            "statement_hash": canonical_sha256(values["statement"]),
+            "source_refs": tuple(values["source_refs"]), "snapshot_hash": values["snapshot_hash"],
+            "protocol_hash": values["protocol_hash"], "candidate_hash": values["candidate_hash"],
+            "status": values["status"], "shared_memory_write": values["shared_memory_write"],
+            "idempotency_key": values["idempotency_key"],
+        })
+    def read_candidate(self, *, candidate_id, workspace_id):
+        values = self.values[candidate_id]
+        return self.signer.envelope("quant.core.memory.candidate.read", {
+            "candidate_id": candidate_id, "workspace_id": workspace_id,
+            "candidate_hash": values["candidate_hash"], "status": values["status"],
+            "source_refs": tuple(values["source_refs"]),
+            "shared_memory_write": values["shared_memory_write"],
+        })
     def mark_stale_or_superseded(self, **values):
-        return {"verified": True, "candidate_id": values["candidate_id"],
-                "workspace_id": values["workspace_id"],
-                "status": "superseded" if values["superseded_by"] else "stale"}
+        return self.signer.envelope("quant.core.memory.candidate.invalidate", {
+            "candidate_id": values["candidate_id"], "workspace_id": values["workspace_id"],
+            "status": "superseded" if values["superseded_by"] else "stale",
+            "reason_hash": canonical_sha256(values["reason"]),
+            "superseded_by": values["superseded_by"],
+            "idempotency_key": values["idempotency_key"],
+        })
 
 
 def make_repository(*, core_outbox=None) -> QuantRepository:
     return QuantRepository(
-        sqlite3.connect(":memory:"), core_outbox=core_outbox or FakeCoreOutbox()
+        sqlite3.connect(":memory:"), core_outbox=core_outbox or FakeCoreOutbox(),
+        core_receipt_verifier=CORE_SIGNER.verifier,
     )
 
 
 def make_memory() -> QuantMemoryPolicy:
-    return QuantMemoryPolicy(FakeMemoryCore())
+    return QuantMemoryPolicy(FakeMemoryCore(), core_receipt_verifier=CORE_SIGNER.verifier)
 
 
 def make_provider(path: Path = FIXTURE) -> DelimitedFileProvider:

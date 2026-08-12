@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
+import os
 import sqlite3
 import tempfile
 from pathlib import Path
 import unittest
+from unittest import mock
 
 from template_runtime.protocols import (
     InstallationIdentity, LifecycleCommand, LifecycleReceipt,
@@ -13,18 +15,89 @@ from template_runtime.protocols import (
 )
 from templates.quant_research.api import register_api_routes
 from templates.quant_research.cli import execute_cli, register_cli_commands
+from templates.quant_research.composition import build_quant_production_service
 from templates.quant_research.memory import QuantMemoryPolicy
 from templates.quant_research.models import QuantContractError, canonical_sha256
 from templates.quant_research.repository import QuantRepository, QuantTemplateMigrationAdapter
 from templates.quant_research.service import QuantResearchService
+from templates.quant_research.trust import require_core_receipt
 
 from tests.templates.quant_research.support import (
-    FakeCoreOutbox, FakeEvidence, FakeGovernance, make_memory, make_provider,
-    make_repository, make_request, make_runtime,
+    CORE_SIGNER, FakeCoreOutbox, FakeEvidence, FakeGovernance, FakeMemoryCore,
+    make_memory, make_provider, make_repository, make_request, make_runtime,
 )
 
 
 class PlatformIntegrationTests(unittest.TestCase):
+    def test_production_composition_owns_operator_configured_c0_verifier(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {"AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(CORE_SIGNER.store)},
+            clear=False,
+        ):
+            service = build_quant_production_service(
+                connection=sqlite3.connect(":memory:"),
+                core_outbox=FakeCoreOutbox(), evidence=FakeEvidence(),
+                governance=FakeGovernance(), memory_core=FakeMemoryCore(),
+                runtime=make_runtime(),
+            )
+        self.assertIs(service.core_receipt_verifier, service.repository.core_receipt_verifier)
+        self.assertIs(service.core_receipt_verifier, service.memory.core_receipt_verifier)
+        self.assertEqual(
+            type(service.core_receipt_verifier).__name__, "TrustedCoreReceiptVerifier"
+        )
+
+    def test_exact_c0_ed25519_receipt_accepts_real_signature_and_rejects_forgery(self) -> None:
+        purpose = "quant.core.permission.read"
+        bindings = {
+            "workspace_id": "workspace-a", "project_id": "project-a",
+            "permission": "quant_research.permission.read", "decision": "allow",
+        }
+        valid = CORE_SIGNER.envelope(purpose, bindings)
+        verified = require_core_receipt(
+            valid, verifier=CORE_SIGNER.verifier, purpose=purpose, bindings=bindings,
+        )
+        self.assertEqual(verified["decision"], "allow")
+        self.assertRegex(verified["trust_store_hash"], r"^[0-9a-f]{64}$")
+
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
+            require_core_receipt(
+                {"verified": True, **bindings}, verifier=CORE_SIGNER.verifier,
+                purpose=purpose, bindings=bindings,
+            )
+
+        forged = {**valid, "proof": {**valid["proof"], "value": "Zm9yZ2Vk"}}
+        forged["receipt_hash"] = canonical_sha256({
+            "payload": forged["payload"], "proof": forged["proof"],
+        })
+        with self.assertRaisesRegex(QuantContractError, "signature"):
+            require_core_receipt(
+                forged, verifier=CORE_SIGNER.verifier, purpose=purpose,
+                bindings=bindings,
+            )
+
+        tampered = {**valid, "payload": {**valid["payload"], "decision": "deny"}}
+        tampered["receipt_hash"] = canonical_sha256({
+            "payload": tampered["payload"], "proof": tampered["proof"],
+        })
+        with self.assertRaisesRegex(QuantContractError, "signature"):
+            require_core_receipt(
+                tampered, verifier=CORE_SIGNER.verifier, purpose=purpose,
+                bindings={**bindings, "decision": "deny"},
+            )
+
+        with self.assertRaisesRegex(QuantContractError, "signature|purpose"):
+            require_core_receipt(
+                valid, verifier=CORE_SIGNER.verifier,
+                purpose="quant.core.permission.mutation", bindings=bindings,
+            )
+
+        with self.assertRaisesRegex(QuantContractError, "binding mismatch"):
+            require_core_receipt(
+                valid, verifier=CORE_SIGNER.verifier, purpose=purpose,
+                bindings={**bindings, "decision": "deny"},
+            )
+
     def test_transactional_outbox_is_frozen_port_and_phase_event_is_atomic(self) -> None:
         core_outbox = FakeCoreOutbox()
         repository = make_repository(core_outbox=core_outbox)
@@ -45,7 +118,7 @@ class PlatformIntegrationTests(unittest.TestCase):
 
         rejected = make_repository(core_outbox=FakeCoreOutbox(fail_readback=True))
         rejected.migrate()
-        with self.assertRaisesRegex(QuantContractError, "outbox readback"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             rejected.save_checkpoint(
                 workflow_id="qwf_atomic_failure", workspace_id="workspace-a",
                 project_id="project-a", run_id="run-a", phase="initialized",
@@ -61,7 +134,7 @@ class PlatformIntegrationTests(unittest.TestCase):
         request = make_request()
         business_rejected = make_repository(core_outbox=FakeCoreOutbox(fail_readback=True))
         business_rejected.migrate()
-        with self.assertRaisesRegex(QuantContractError, "outbox readback"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             business_rejected.put_immutable(request.universe)
         self.assertEqual(business_rejected.connection.execute(
             "SELECT COUNT(*) FROM quant_research_records"
@@ -73,7 +146,7 @@ class PlatformIntegrationTests(unittest.TestCase):
         def issue(*, transaction_id, readback_hash, command):
             issued.append(transaction_id)
             receipt_hash = canonical_sha256((transaction_id, readback_hash, command.action_hash))
-            return LifecycleReceipt(
+            receipt = LifecycleReceipt(
                 receipt_id=f"core_receipt:{receipt_hash[:24]}", operation=command.operation,
                 workspace_id=command.workspace_id, template_id=command.template_id,
                 previous_state="installing", final_state="installed",
@@ -84,17 +157,22 @@ class PlatformIntegrationTests(unittest.TestCase):
                 artifact_ids=("core_artifact:migration",),
                 occurred_at=datetime.now(timezone.utc).isoformat(),
             )
+            return CORE_SIGNER.envelope(
+                "quant.core.lifecycle.receipt", asdict(receipt)
+            )
 
         def authorize_migration(**values):
-            return {
-                "verified": True, "prepared_action_status": "approved",
+            return CORE_SIGNER.envelope("quant.core.migration.authorize", {
+                "prepared_action_status": "approved",
                 "approval_status": "approved", "consume_once": values["consume"],
                 **values,
-            }
+            })
 
         with tempfile.TemporaryDirectory() as temp:
             database = Path(temp) / "quant-domain.sqlite3"
-            repository = QuantRepository(sqlite3.connect(database))
+            repository = QuantRepository(
+                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+            )
             adapter = QuantTemplateMigrationAdapter(
                 repository, backup_dir=Path(temp), receipt_issuer=issue,
                 authorize_command=authorize_migration,
@@ -112,7 +190,9 @@ class PlatformIntegrationTests(unittest.TestCase):
             applied = adapter.apply_once(command, [adapter.MIGRATION_ID])
             repository.connection.close()
 
-            restarted_repository = QuantRepository(sqlite3.connect(database))
+            restarted_repository = QuantRepository(
+                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+            )
             restarted = QuantTemplateMigrationAdapter(
                 restarted_repository, backup_dir=Path(temp), receipt_issuer=issue,
                 authorize_command=authorize_migration,
@@ -125,7 +205,9 @@ class PlatformIntegrationTests(unittest.TestCase):
             backup = restarted.backup(identity)
             restarted.repository.connection.close()
 
-            restored_repository = QuantRepository(sqlite3.connect(database))
+            restored_repository = QuantRepository(
+                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+            )
             restored = QuantTemplateMigrationAdapter(
                 restored_repository, backup_dir=Path(temp), receipt_issuer=issue,
                 authorize_command=authorize_migration,
@@ -153,21 +235,23 @@ class PlatformIntegrationTests(unittest.TestCase):
                 restored_repository, backup_dir=Path(temp), receipt_issuer=issue,
                 authorize_command=lambda **_: {"verified": False},
             )
-            with self.assertRaisesRegex(QuantContractError, "PreparedAction/Approval"):
+            with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
                 denied.apply_once(replace(command, idempotency_key="denied"), [denied.MIGRATION_ID])
 
     def test_restore_journal_recovers_ledger_after_post_overwrite_crash(self) -> None:
         def authorize_migration(**values):
-            return {
-                "verified": True, "prepared_action_status": "approved",
+            return CORE_SIGNER.envelope("quant.core.migration.authorize", {
+                "prepared_action_status": "approved",
                 "approval_status": "approved", "consume_once": values["consume"],
                 **values,
-            }
+            })
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             database = root / "quant-domain.sqlite3"
-            repository = QuantRepository(sqlite3.connect(database))
+            repository = QuantRepository(
+                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+            )
             adapter = QuantTemplateMigrationAdapter(
                 repository, backup_dir=root, receipt_issuer=lambda **_: None,
                 authorize_command=authorize_migration,
@@ -194,14 +278,17 @@ class PlatformIntegrationTests(unittest.TestCase):
             self.assertTrue(tuple(root.glob(".quant-restore-*.json")))
             repository.connection.close()
 
-            restarted_repository = QuantRepository(sqlite3.connect(database))
+            restarted_repository = QuantRepository(
+                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+            )
             restarted = QuantTemplateMigrationAdapter(
                 restarted_repository, backup_dir=root, receipt_issuer=lambda **_: None,
-                authorize_command=lambda **values: {
-                    "verified": True, "prepared_action_status": "approved",
+                authorize_command=lambda **values: CORE_SIGNER.envelope(
+                    "quant.core.migration.authorize", {
+                    "prepared_action_status": "approved",
                     "approval_status": "approved", "consume_once": False,
                     **values,
-                },
+                }),
             )
             operation_id = "quant-restore:" + canonical_sha256((
                 command.workspace_id, command.idempotency_key,
@@ -225,22 +312,29 @@ class PlatformIntegrationTests(unittest.TestCase):
 
         def prepare(**values):
             prepared_calls.append(values)
-            return {
+            return CORE_SIGNER.envelope("quant.core.prepared_action.create", {
                 "prepared_action_id": "pa:quant", "approval_id": "approval:quant",
                 "status": "prepared", "approval_status": "pending",
                 "permission_decision": "allow", "readback_ok": True, **values,
-            }
+            })
 
         def authorize(**values):
             if values["permission"] == "quant_research.permission.read":
-                return {"decision": "allow"}
-            return {"decision": "allow", "readback_ok": True, **values}
+                return CORE_SIGNER.envelope("quant.core.permission.read", {
+                    "workspace_id": values["workspace_id"],
+                    "project_id": values["project_id"],
+                    "permission": values["permission"], "decision": "allow",
+                })
+            return CORE_SIGNER.envelope("quant.core.permission.mutation", {
+                "decision": "allow", "readback_ok": True, **values,
+            })
 
         routes = register_api_routes(
             repository,
             authorize=authorize,
             prepare_action=prepare,
             runtime_health=lambda: {"status": "ready", "runtime_contract": "openjiuwen-runtime/v1"},
+            core_receipt_verifier=CORE_SIGNER.verifier,
         )
         self.assertTrue(routes)
         self.assertTrue(all(callable(route["handler"]) for route in routes))
@@ -272,11 +366,12 @@ class PlatformIntegrationTests(unittest.TestCase):
             authorize=lambda **_: {"decision": "deny"},
             prepare_action=lambda **_: self.fail("denied mutation reached prepare_action"),
             runtime_health=lambda: {"status": "ready"},
+            core_receipt_verifier=CORE_SIGNER.verifier,
         )
         denied = next(
             route for route in denied_routes if route["operation"] == "backtests.backtest"
         )
-        with self.assertRaisesRegex(QuantContractError, "permission readback"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             denied["handler"](
                 workspace_id=request.core.workspace_id,
                 project_id=request.core.project_id,
@@ -298,7 +393,7 @@ class PlatformIntegrationTests(unittest.TestCase):
                 result = super().verify_execution_context(**values)
                 return {**result, "approval_status": "pending"}
 
-        with self.assertRaisesRegex(QuantContractError, "execution context"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             QuantResearchService(
                 repository=make_repository(), evidence=FakeEvidence(), runtime=make_runtime(),
                 governance=WrongContext(),
@@ -309,7 +404,7 @@ class PlatformIntegrationTests(unittest.TestCase):
             def read_artifact(self, **values):
                 return {"verified": False, **values}
 
-        with self.assertRaisesRegex(QuantContractError, "artifact readback"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             QuantResearchService(
                 repository=make_repository(), evidence=MissingArtifact(), runtime=make_runtime(),
                 governance=FakeGovernance(),
@@ -319,11 +414,14 @@ class PlatformIntegrationTests(unittest.TestCase):
         class WrongRoleOutput(FakeGovernance):
             def verify_runtime_receipt(self, **values):
                 result = super().verify_runtime_receipt(**values)
-                if result["role"] == "risk_officer":
-                    result["structured_output"] = {
-                        **result["structured_output"], "enforcement": "advisory"
-                    }
-                return result
+                payload = dict(result["payload"])
+                if payload["role"] == "risk_officer":
+                    output = {**payload["structured_output"], "enforcement": "advisory"}
+                    payload["structured_output"] = output
+                    payload["output_hash"] = canonical_sha256(output)
+                payload.pop("authority")
+                payload.pop("audit_id")
+                return self.signer.envelope("quant.core.runtime.receipt", payload)
 
         with self.assertRaisesRegex(QuantContractError, "risk_officer structured output"):
             QuantResearchService(
@@ -334,12 +432,15 @@ class PlatformIntegrationTests(unittest.TestCase):
         class RejectingRiskOfficer(FakeGovernance):
             def verify_runtime_receipt(self, **values):
                 result = super().verify_runtime_receipt(**values)
-                if result["role"] == "risk_officer":
-                    output = {**result["structured_output"], "decision": "reject",
+                payload = dict(result["payload"])
+                if payload["role"] == "risk_officer":
+                    output = {**payload["structured_output"], "decision": "reject",
                               "violations": ["operator_halt"]}
-                    result["structured_output"] = output
-                    result["output_hash"] = canonical_sha256(output)
-                return result
+                    payload["structured_output"] = output
+                    payload["output_hash"] = canonical_sha256(output)
+                payload.pop("authority")
+                payload.pop("audit_id")
+                return self.signer.envelope("quant.core.runtime.receipt", payload)
 
         with self.assertRaisesRegex(QuantContractError, "Risk Officer rejected"):
             QuantResearchService(
@@ -348,20 +449,9 @@ class PlatformIntegrationTests(unittest.TestCase):
             ).run(request=make_request(workflow_id="qwf_risk_rejected"), provider=make_provider())
 
     def test_memory_is_candidate_only_with_stale_or_superseded_lifecycle(self) -> None:
-        class CoreMemory:
-            def __init__(self): self.values = {}
-            def propose_candidate(self, **values):
-                candidate_id = "memory-candidate:quant"
-                self.values[candidate_id] = {"candidate_id": candidate_id, "verified": True, **values}
-                return candidate_id
-            def read_candidate(self, *, candidate_id, workspace_id):
-                return self.values[candidate_id]
-            def mark_stale_or_superseded(self, **values):
-                return {"verified": True, "candidate_id": values["candidate_id"],
-                        "workspace_id": values["workspace_id"],
-                        "status": "superseded" if values["superseded_by"] else "stale"}
-
-        policy = QuantMemoryPolicy(CoreMemory())
+        policy = QuantMemoryPolicy(
+            FakeMemoryCore(), core_receipt_verifier=CORE_SIGNER.verifier,
+        )
         candidate_id = policy.propose(
             workspace_id="workspace-a", project_id="project-a", run_id="run-a",
             statement="The governed result is reproducible.", source_refs=("artifact:a", "eval:a"),
@@ -372,6 +462,20 @@ class PlatformIntegrationTests(unittest.TestCase):
             superseded_by="memory-candidate:new", idempotency_key="memory:a:supersede",
         )
         self.assertEqual(result["status"], "superseded")
+
+        class StructuralMemory(FakeMemoryCore):
+            def propose_candidate(self, **values):
+                return {"verified": True, "candidate_id": "memory-candidate:forged"}
+
+        with self.assertRaisesRegex(QuantContractError, "creation receipt"):
+            QuantMemoryPolicy(
+                StructuralMemory(), core_receipt_verifier=CORE_SIGNER.verifier,
+            ).propose(
+                workspace_id="workspace-a", project_id="project-a", run_id="run-a",
+                statement="Forged structural memory.", source_refs=("artifact:a",),
+                snapshot_hash="a" * 64, protocol_hash="b" * 64,
+                idempotency_key="memory:forged",
+            )
 
 
 if __name__ == "__main__":

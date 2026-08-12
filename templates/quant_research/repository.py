@@ -20,6 +20,7 @@ from template_runtime.protocols import (
 
 from .models import QuantContractError, as_record, canonical_json, canonical_sha256, utc_now
 from .ports import MisCoreOutboxPort
+from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
 
 
 SCHEMA_VERSION = 1
@@ -45,10 +46,15 @@ class MigrationReceipt:
 
 class QuantRepository:
     def __init__(
-        self, connection: sqlite3.Connection, *, core_outbox: MisCoreOutboxPort | None = None
+        self, connection: sqlite3.Connection, *, core_outbox: MisCoreOutboxPort | None = None,
+        core_receipt_verifier: CoreReceiptVerifier | None = None,
     ) -> None:
         self.connection = connection
         self.core_outbox = core_outbox
+        self.core_receipt_verifier = (
+            require_c0_verifier(core_receipt_verifier)
+            if core_receipt_verifier is not None else None
+        )
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys=ON")
         self.connection.execute("PRAGMA busy_timeout=5000")
@@ -382,6 +388,8 @@ class QuantRepository:
     def _append_core_event(self, event: Mapping[str, Any]) -> Mapping[str, Any]:
         if self.core_outbox is None:
             raise QuantContractError("MIS Core transactional outbox is required")
+        if self.core_receipt_verifier is None:
+            raise QuantContractError("C0 Core receipt verifier is required for outbox authority")
         if not self.connection.in_transaction:
             raise QuantContractError("Core outbox append requires the active domain transaction")
         readback = self.core_outbox.append_domain_event_in_transaction(
@@ -389,7 +397,6 @@ class QuantRepository:
             event={"template_id": "quant_research", "schema_version": "template-event/v1", **event},
         )
         expected = {
-            "verified": True,
             "owner": "mis_core",
             "workspace_id": event["workspace_id"],
             "idempotency_key": event["idempotency_key"],
@@ -397,9 +404,10 @@ class QuantRepository:
             "sequence": int(event["sequence"]),
             "payload_hash": event["payload_hash"],
         }
-        if not isinstance(readback, Mapping) or any(readback.get(k) != v for k, v in expected.items()):
-            raise QuantContractError("MIS Core transactional outbox readback failed")
-        return readback
+        return require_core_receipt(
+            readback, verifier=self.core_receipt_verifier,
+            purpose="quant.core.outbox.append", bindings=expected,
+        )
 
     def _next_event_sequence(self, workspace_id: str, correlation_id: str) -> int:
         row = self.connection.execute(
@@ -459,13 +467,17 @@ class QuantTemplateMigrationAdapter:
         repository: QuantRepository,
         *,
         backup_dir: Path,
-        receipt_issuer: Callable[..., LifecycleReceipt],
+        receipt_issuer: Callable[..., Mapping[str, Any]],
         authorize_command: Callable[..., Mapping[str, Any]],
+        core_receipt_verifier: CoreReceiptVerifier | None = None,
     ) -> None:
         self.repository = repository
         self.backup_dir = backup_dir
         self.receipt_issuer = receipt_issuer
         self.authorize_command = authorize_command
+        self.core_receipt_verifier = require_c0_verifier(
+            core_receipt_verifier or repository.core_receipt_verifier
+        )
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         self._recover_pending_restores()
 
@@ -787,7 +799,7 @@ class QuantTemplateMigrationAdapter:
             **exact_binding,
         )
         expected = {
-            "verified": True, "workspace_id": command.workspace_id,
+            "workspace_id": command.workspace_id,
             "template_id": command.template_id, "operation": command.operation,
             "actor_id": command.actor_id,
             "target_version": command.target_version,
@@ -797,7 +809,13 @@ class QuantTemplateMigrationAdapter:
             "consume_once": consume,
             **exact_binding,
         }
-        if not isinstance(result, Mapping) or any(result.get(k) != v for k, v in expected.items()):
+        verified = require_core_receipt(
+            result,
+            verifier=self.core_receipt_verifier,
+            purpose="quant.core.migration.authorize",
+            bindings=expected,
+        )
+        if any(verified.get(k) != v for k, v in expected.items()):
             raise QuantContractError("Core migration PreparedAction/Approval readback failed")
 
     def receipt(self, transaction_id: str, readback_hash: str) -> LifecycleReceipt:
@@ -812,13 +830,34 @@ class QuantTemplateMigrationAdapter:
         if canonical_sha256(item) != row["payload_hash"] or item["readback_hash"] != readback_hash:
             raise QuantContractError("migration transaction/readback binding failed")
         command = LifecycleCommand(**item["command"])
-        receipt = self.receipt_issuer(
+        envelope = self.receipt_issuer(
             transaction_id=transaction_id,
             readback_hash=readback_hash,
             command=command,
         )
-        if not isinstance(receipt, LifecycleReceipt):
-            raise QuantContractError("Core lifecycle receipt issuer returned wrong type")
+        payload = require_core_receipt(
+            envelope,
+            verifier=self.core_receipt_verifier,
+            purpose="quant.core.lifecycle.receipt",
+            bindings={
+                "transaction_id": transaction_id,
+                "operation": command.operation,
+                "readback_hash": readback_hash,
+                "action_hash": command.action_hash,
+                "idempotency_key": command.idempotency_key,
+                "workspace_id": command.workspace_id,
+                "template_id": "quant_research",
+                "approval_id": command.approval_id,
+            },
+        )
+        try:
+            receipt_fields = {
+                field: payload[field] for field in LifecycleReceipt.__dataclass_fields__
+            }
+            receipt_fields["artifact_ids"] = tuple(receipt_fields["artifact_ids"])
+            receipt = LifecycleReceipt(**receipt_fields)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise QuantContractError("Core lifecycle receipt payload is incomplete") from exc
         if (
             receipt.transaction_id != transaction_id
             or receipt.operation != command.operation

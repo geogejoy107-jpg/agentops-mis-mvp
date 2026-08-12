@@ -9,7 +9,7 @@ import time
 
 from template_runtime.protocols import OpenJiuwenRuntimePort, RuntimeReceipt, RuntimeRequest, RuntimeState
 
-from .models import QuantContractError
+from .models import QuantContractError, canonical_sha256
 
 
 AGENT_ROLES = (
@@ -63,6 +63,11 @@ class QuantRuntimeCoordinator:
                 raise QuantContractError(f"runtime role {role} returned {receipt.error_code.value}")
             if (
                 receipt.runtime_request_id != request.runtime_request_id
+                or receipt.request_hash != canonical_sha256(request)
+                or receipt.revision != 1
+                or receipt.previous_receipt_hash is not None
+                or not receipt.runtime_receipt_id
+                or not receipt.created_at
                 or receipt.provider != request.provider
                 or receipt.model != request.model
                 or receipt.output_schema_version != "quant-agent-output/v1"

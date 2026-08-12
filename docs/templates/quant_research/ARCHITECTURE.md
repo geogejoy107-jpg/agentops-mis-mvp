@@ -27,6 +27,12 @@ Workspace, Project, Agent, Task, Plan, Run, PreparedAction, Approval, Artifact,
 Evaluation, Memory Review, Audit and Permission remain MIS Core objects. Domain
 records carry opaque Core IDs; `MisEvidencePort` writes and reads back artifact
 bodies through C0. Declared content hashes are recomputed before each write.
+All Core authority paths accept only signed C0 receipt envelopes. Production
+entrypoints build `TrustedCoreReceiptVerifier` from the operator-owned public-key
+store; callers cannot replace it with a structural `Mapping` verifier. Each
+budget, execution, runtime, evidence, memory, outbox, permission, PreparedAction,
+migration and lifecycle operation has a distinct receipt purpose and exact
+binding set.
 
 ```text
 approved provider / immutable import

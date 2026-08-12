@@ -26,6 +26,11 @@ from .models import (
 )
 from .service import QuantResearchRequest, QuantResearchService
 from .integration import mount_quant_template, mount_quant_template_exact
+from .composition import (
+    build_quant_production_migration_adapter,
+    build_quant_production_service,
+    register_quant_production_api_routes,
+)
 
 __all__ = [
     "BacktestProtocol",
@@ -50,4 +55,7 @@ __all__ = [
     "TradeRecord",
     "mount_quant_template",
     "mount_quant_template_exact",
+    "build_quant_production_service",
+    "build_quant_production_migration_adapter",
+    "register_quant_production_api_routes",
 ]

@@ -8,6 +8,10 @@
 3. For official mode, bind the governed integration receipt and license.
 4. Load the point-in-time stock pool, trading calendar, cutoff and refresh policy.
 5. Review portfolio/risk limits, budgets, costs and out-of-sample window.
+6. Set `AGENTOPS_CORE_RECEIPT_TRUST_STORE` to an absolute operator-owned C0
+   public-key store. The file must not be a symlink or group/world writable and
+   its Ed25519 keys must explicitly allow the Quant receipt purposes documented
+   in `SECURITY.md`. No private key belongs in the application configuration.
 
 ## Run
 
@@ -35,6 +39,8 @@ must say `source_mode=reference_fixture`, `official_data_integration_pass=false`
 - `checkpoint hash mismatch`: restore verified backup or reconcile with Core audit.
 - `report mismatch`: block delivery until all metrics/claims/artifacts agree.
 - `official receipt absent`: remain external-blocked; never promote fixture evidence.
+- `Core receipt signature/purpose/revocation failed`: stop before retrying;
+  reconcile the C0 issuer, purpose allowlist and operator trust store.
 
 Uninstall archives historical records. A non-empty schema is never dropped by
 the domain rollback command.

@@ -27,13 +27,16 @@ class FakeRuntime:
         failed = role == self.fail_role
         return RuntimeReceipt(
             runtime_receipt_id=f"rr_{role}", runtime_request_id=request.runtime_request_id,
+            request_hash=canonical_sha256(request), revision=1,
+            previous_receipt_hash=None,
             state=RuntimeState.FAILED if failed else RuntimeState.COMPLETED,
             provider=request.provider, model=request.model, upstream_version="test-double",
             output_schema_version="quant-agent-output/v1",
             output_ref=None if failed else f"artifact:{role}", checkpoint_ref=None,
             event_ids=(f"evt_{role}",), tool_call_ids=(), approval_ids=(),
             input_tokens=0, output_tokens=0, reasoning_tokens=0, cost_usd=0.0,
-            latency_ms=1, receipt_hash=canonical_sha256({"role": role}), error_code=None,
+            latency_ms=1, receipt_hash=canonical_sha256({"role": role}),
+            created_at="2026-08-12T00:00:00Z", error_code=None,
         )
 
     def interrupt(self, *args): raise AssertionError("not used")
@@ -81,6 +84,13 @@ class RuntimeTests(unittest.TestCase):
 
         with self.assertRaisesRegex(QuantContractError, "receipt binding"):
             QuantRuntimeCoordinator(WrongBinding()).run_team(request())
+
+        class WrongRequestHash(FakeRuntime):
+            def start(self, runtime_request):
+                return replace(super().start(runtime_request), request_hash="0" * 64)
+
+        with self.assertRaisesRegex(QuantContractError, "receipt binding"):
+            QuantRuntimeCoordinator(WrongRequestHash()).run_team(request())
 
     def test_runtime_cost_budget_stops_before_next_role(self) -> None:
         class CostlyRuntime(FakeRuntime):

@@ -17,7 +17,7 @@
     "backtest": {"rebalance_every": 2, "transaction_cost_bps": 10.0, "slippage_bps": 5.0, "annualization": 252, "out_of_sample_required": true, "seed": 2026},
     "report": {"evidence_coverage": 1.0, "limitations_required": true, "disclaimer_required": true}
   },
-  "budgets": {"max_cost_usd": 3.0, "max_runtime_minutes": 60, "max_rows": 1000000},
+  "budgets": {"runtime_usd": 3.0, "wall_time_sec": 3600, "artifact_bytes": 268435456},
   "policies": [
     {"id": "quant_research.policy.research_only", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:research_policy"},
     {"id": "quant_research.policy.risk_limits", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:risk_policy"}

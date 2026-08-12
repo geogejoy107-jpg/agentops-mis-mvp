@@ -54,6 +54,7 @@ from .providers import (
 )
 from .repository import QuantRepository
 from .runtime import QuantRuntimeCoordinator
+from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
 
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -236,6 +237,7 @@ class QuantResearchService:
         runtime: QuantRuntimeCoordinator | None = None,
         governance: MisGovernancePort,
         memory: QuantMemoryPolicy | None = None,
+        core_receipt_verifier: CoreReceiptVerifier | None = None,
         official_trust_store: OfficialReceiptTrustStore | None = None,
         data_cache: ContentAddressedCache | None = None,
     ) -> None:
@@ -244,6 +246,19 @@ class QuantResearchService:
         self.runtime = runtime
         self.governance = governance
         self.memory = memory
+        self.core_receipt_verifier = require_c0_verifier(
+            core_receipt_verifier or repository.core_receipt_verifier
+        )
+        if (
+            repository.core_receipt_verifier is not None
+            and repository.core_receipt_verifier is not self.core_receipt_verifier
+        ):
+            raise QuantContractError("service and repository require one C0 verifier")
+        if (
+            memory is not None
+            and memory.core_receipt_verifier is not self.core_receipt_verifier
+        ):
+            raise QuantContractError("service and memory require one C0 verifier")
         self.official_trust_store = official_trust_store
         self.data_cache = data_cache
         self.snapshot_builder = SnapshotBuilder()
@@ -274,26 +289,26 @@ class QuantResearchService:
             raise QuantContractError(
                 "workflow checkpoint Core authority binding differs from the consumed action"
             )
-        budget = self.governance.reserve_budget(
+        budget_envelope = self.governance.reserve_budget(
             workspace_id=request.core.workspace_id, project_id=request.core.project_id,
             run_id=request.core.run_id, max_cost_usd=request.max_cost_usd,
             max_runtime_minutes=request.max_runtime_minutes, max_rows=request.max_rows,
             max_bytes=request.max_bytes, action_hash=action_hash,
         )
         expected_budget = {
-            "verified": True, "workspace_id": request.core.workspace_id,
+            "workspace_id": request.core.workspace_id,
             "project_id": request.core.project_id, "run_id": request.core.run_id,
             "action_hash": action_hash, "reserved": True,
             "max_cost_usd": request.max_cost_usd,
             "max_runtime_minutes": request.max_runtime_minutes,
             "max_rows": request.max_rows, "max_bytes": request.max_bytes,
         }
-        if not isinstance(budget, Mapping) or any(
-            budget.get(key) != value for key, value in expected_budget.items()
-        ):
-            raise QuantContractError("MIS Core budget reservation failed")
+        require_core_receipt(
+            budget_envelope, verifier=self.core_receipt_verifier,
+            purpose="quant.core.budget.reserve", bindings=expected_budget,
+        )
         consume_action = checkpoint is None
-        context = self.governance.verify_execution_context(
+        context_envelope = self.governance.verify_execution_context(
             workspace_id=request.core.workspace_id, project_id=request.core.project_id,
             identity_id=request.core.identity_id, permission_id=request.core.permission_id,
             task_id=request.core.task_id, plan_id=request.core.plan_id, run_id=request.core.run_id,
@@ -303,7 +318,7 @@ class QuantResearchService:
             consume=consume_action,
         )
         required_context = {
-            "verified": True, "workspace_id": request.core.workspace_id,
+            "workspace_id": request.core.workspace_id,
             "project_id": request.core.project_id, "task_id": request.core.task_id,
             "identity_id": request.core.identity_id,
             "permission_id": request.core.permission_id,
@@ -325,8 +340,10 @@ class QuantResearchService:
         required_context[
             "consume_once" if consume_action else "consumed_by_run"
         ] = True
-        if not isinstance(context, Mapping) or any(context.get(k) != v for k, v in required_context.items()):
-            raise QuantContractError("MIS Core execution context readback failed")
+        require_core_receipt(
+            context_envelope, verifier=self.core_receipt_verifier,
+            purpose="quant.core.execution.consume", bindings=required_context,
+        )
         self.repository.migrate()
         version = int(checkpoint["version"]) if checkpoint else 0
         state = dict(checkpoint["state"]) if checkpoint else {}
@@ -355,14 +372,23 @@ class QuantResearchService:
                 role: str, role_request: RuntimeRequest, receipt: Any
             ) -> None:
                 expected_request_id = role_request.runtime_request_id
-                item = self.governance.verify_runtime_receipt(
+                envelope = self.governance.verify_runtime_receipt(
                     receipt=receipt, workspace_id=request.core.workspace_id,
                     run_id=request.core.run_id, expected_role=role,
                     expected_request_id=expected_request_id, provider=base.provider,
                     model=base.model, policy_hash=base.policy_hash,
                 )
-                expected = {"verified": True, "runtime_receipt_id": receipt.runtime_receipt_id,
+                raw_payload = envelope.get("payload") if isinstance(envelope, Mapping) else None
+                if not isinstance(raw_payload, Mapping):
+                    raise QuantContractError("runtime receipt envelope lacks a payload")
+                output_hash = raw_payload.get("output_hash")
+                output = raw_payload.get("structured_output")
+                expected = {"runtime_receipt_id": receipt.runtime_receipt_id,
                             "runtime_request_id": expected_request_id,
+                            "request_hash": receipt.request_hash,
+                            "revision": receipt.revision,
+                            "previous_receipt_hash": receipt.previous_receipt_hash,
+                            "state": receipt.state.value,
                             "role": role, "run_id": request.core.run_id,
                             "output_ref": receipt.output_ref, "provider": base.provider,
                             "model": base.model, "policy_hash": base.policy_hash,
@@ -378,23 +404,23 @@ class QuantResearchService:
                             "tool_call_ids": receipt.tool_call_ids,
                             "approval_ids": receipt.approval_ids,
                             "latency_ms": receipt.latency_ms,
+                            "created_at": receipt.created_at,
                             "error_code": None,
-                            "signature_verified": True,
-                            "trust_store_hash": item.get("trust_store_hash"),
-                            "revocation_checked": True, "revoked": False}
-                if (
-                    not isinstance(item, Mapping)
-                    or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("trust_store_hash", "")))
-                    or any(item.get(k) != v for k,v in expected.items())
-                ):
-                    raise QuantContractError("runtime receipt failed MIS readback")
-                output_hash = item.get("output_hash")
-                output = item.get("structured_output")
+                            "output_hash": output_hash,
+                            "structured_output": output}
+                item = require_core_receipt(
+                    envelope, verifier=self.core_receipt_verifier,
+                    purpose="quant.core.runtime.receipt", bindings=expected,
+                )
                 if not _runtime_output_matches(role, output) or canonical_sha256(output) != output_hash:
                     raise QuantContractError(f"runtime role {role} structured output is invalid")
                 runtime_structured_outputs[role] = dict(output)
                 runtime_reference_bindings.append({
                     "runtime_receipt_id": receipt.runtime_receipt_id,
+                    "request_hash": receipt.request_hash,
+                    "revision": receipt.revision,
+                    "previous_receipt_hash": receipt.previous_receipt_hash,
+                    "state": receipt.state.value,
                     "output_hash": output_hash, "expected_role": role,
                     "expected_request_id": expected_request_id,
                     "provider": base.provider, "model": base.model,
@@ -412,6 +438,7 @@ class QuantResearchService:
                     "tool_call_ids": tuple(receipt.tool_call_ids),
                     "approval_ids": tuple(receipt.approval_ids),
                     "latency_ms": receipt.latency_ms,
+                    "created_at": receipt.created_at,
                     "error_code": None,
                 })
                 verified_runtime.append(item)
@@ -449,7 +476,7 @@ class QuantResearchService:
                 AGENT_ROLES, runtime_receipt_ids, runtime_output_hashes,
                 runtime_reference_bindings, strict=True,
             ):
-                readback = self.governance.verify_runtime_reference(
+                envelope = self.governance.verify_runtime_reference(
                     runtime_receipt_id=receipt_id,
                     workspace_id=request.core.workspace_id,
                     run_id=request.core.run_id,
@@ -460,20 +487,20 @@ class QuantResearchService:
                         "receipt_hash", "cost_usd", "input_tokens", "output_tokens",
                         "reasoning_tokens", "trust_store_hash", "output_ref",
                         "checkpoint_ref", "event_ids", "tool_call_ids", "approval_ids",
-                        "latency_ms", "error_code",
+                        "latency_ms", "created_at", "request_hash", "revision",
+                        "previous_receipt_hash", "state", "error_code",
                     )},
                 )
                 expected = {
-                    "verified": True,
                     "runtime_receipt_id": receipt_id,
                     "run_id": request.core.run_id,
                     "output_hash": output_hash,
                     **binding,
                 }
-                if not isinstance(readback, Mapping) or any(
-                    readback.get(key) != value for key, value in expected.items()
-                ):
-                    raise QuantContractError("checkpoint runtime receipt revalidation failed")
+                require_core_receipt(
+                    envelope, verifier=self.core_receipt_verifier,
+                    purpose="quant.core.runtime.reference", bindings=expected,
+                )
                 verified_outputs.append(output_hash)
             if tuple(verified_outputs) != runtime_output_hashes:
                 raise QuantContractError("checkpoint runtime outputs are incomplete")
@@ -907,6 +934,7 @@ class QuantResearchService:
             proposal_hash=proposal.proposal_hash,
             risk_decision_hash=risk_decision.risk_decision_hash,
             evidence=self.evidence,
+            core_receipt_verifier=self.core_receipt_verifier,
             limitations=limitations,
             idempotency_prefix=prefix,
             report_writer_output_hash=role_outputs["report_writer"],
@@ -1104,37 +1132,96 @@ class QuantResearchService:
     def _create_artifact(self, **values: Any) -> str:
         if canonical_sha256(values.get("content")) != values.get("content_hash"):
             raise QuantContractError("artifact body does not match declared content hash")
-        artifact_id = self.evidence.create_artifact(**values)
+        created_envelope = self.evidence.create_artifact(**values)
+        created_payload = (
+            created_envelope.get("payload")
+            if isinstance(created_envelope, Mapping) else None
+        )
+        artifact_id = (
+            str(created_payload.get("artifact_id"))
+            if isinstance(created_payload, Mapping) else ""
+        )
+        if not artifact_id:
+            raise QuantContractError("artifact creation receipt lacks an id")
+        create_bindings = {
+            "artifact_id": artifact_id,
+            "run_id": values["run_id"],
+            "kind": values["kind"],
+            "content_hash": values["content_hash"],
+            "summary": values["summary"],
+            "metadata": values["metadata"],
+            "idempotency_key": values["idempotency_key"],
+            "status": "created",
+        }
+        require_core_receipt(
+            created_envelope, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.artifact.create", bindings=create_bindings,
+        )
         readback = self.evidence.read_artifact(
             artifact_id=artifact_id, run_id=values["run_id"], content_hash=values["content_hash"]
         )
-        expected = {"verified": True, "artifact_id": artifact_id, "run_id": values["run_id"],
+        expected = {"artifact_id": artifact_id, "run_id": values["run_id"],
                     "content_hash": values["content_hash"], "kind": values["kind"]}
-        if not isinstance(readback, Mapping) or any(readback.get(k) != v for k,v in expected.items()):
-            raise QuantContractError("artifact readback failed")
+        require_core_receipt(
+            readback, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.artifact.read", bindings=expected,
+        )
         return artifact_id
 
     def _create_evaluation(self, **values: Any) -> str:
-        evaluation_id = self.evidence.create_evaluation(**values)
+        created_envelope = self.evidence.create_evaluation(**values)
+        created_payload = created_envelope.get("payload") if isinstance(created_envelope, Mapping) else None
+        evaluation_id = str(created_payload.get("evaluation_id")) if isinstance(created_payload, Mapping) else ""
+        if not evaluation_id:
+            raise QuantContractError("evaluation creation receipt lacks an id")
+        require_core_receipt(
+            created_envelope, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.evaluation.create",
+            bindings={
+                "evaluation_id": evaluation_id, "run_id": values["run_id"],
+                "evaluator": values["evaluator"], "passed": values["passed"],
+                "summary": values["summary"], "artifact_ids": tuple(values["artifact_ids"]),
+                "metadata": values["metadata"], "idempotency_key": values["idempotency_key"],
+                "status": "created",
+            },
+        )
         readback = self.evidence.read_evaluation(
             evaluation_id=evaluation_id, run_id=values["run_id"], artifact_ids=values["artifact_ids"]
         )
-        expected = {"verified": True, "evaluation_id": evaluation_id, "run_id": values["run_id"],
+        expected = {"evaluation_id": evaluation_id, "run_id": values["run_id"],
                     "artifact_ids": tuple(values["artifact_ids"]), "passed": values["passed"],
                     "evaluator": values["evaluator"]}
-        if not isinstance(readback, Mapping) or any(readback.get(k) != v for k,v in expected.items()):
-            raise QuantContractError("evaluation readback failed")
+        require_core_receipt(
+            readback, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.evaluation.read", bindings=expected,
+        )
         return evaluation_id
 
     def _create_audit(self, **values: Any) -> str:
-        audit_id = self.evidence.create_audit(**values)
+        created_envelope = self.evidence.create_audit(**values)
+        created_payload = created_envelope.get("payload") if isinstance(created_envelope, Mapping) else None
+        audit_id = str(created_payload.get("audit_id")) if isinstance(created_payload, Mapping) else ""
+        if not audit_id:
+            raise QuantContractError("audit creation receipt lacks an id")
+        require_core_receipt(
+            created_envelope, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.audit.create",
+            bindings={
+                "audit_id": audit_id, "run_id": values["run_id"],
+                "event_type": values["event_type"], "summary": values["summary"],
+                "refs": tuple(values["refs"]), "metadata": values["metadata"],
+                "idempotency_key": values["idempotency_key"], "status": "created",
+            },
+        )
         readback = self.evidence.read_audit(
             audit_id=audit_id, run_id=values["run_id"], refs=values["refs"]
         )
-        expected = {"verified": True, "audit_id": audit_id, "run_id": values["run_id"],
+        expected = {"audit_id": audit_id, "run_id": values["run_id"],
                     "refs": tuple(values["refs"]), "event_type": values["event_type"]}
-        if not isinstance(readback, Mapping) or any(readback.get(k) != v for k,v in expected.items()):
-            raise QuantContractError("audit readback failed")
+        require_core_receipt(
+            readback, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.audit.read", bindings=expected,
+        )
         return audit_id
 
     def _checkpoint(
@@ -1353,31 +1440,29 @@ class QuantResearchService:
             content_hash=proposal.proposal_hash,
         )
         artifact_expected = {
-            "verified": True,
             "artifact_id": str(state["proposal_artifact_id"]),
             "run_id": run_id,
             "content_hash": proposal.proposal_hash,
             "kind": "quant_portfolio_proposal",
         }
-        if not isinstance(artifact, Mapping) or any(
-            artifact.get(key) != value for key, value in artifact_expected.items()
-        ):
-            raise QuantContractError("durable proposal artifact readback failed")
+        require_core_receipt(
+            artifact, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.artifact.read", bindings=artifact_expected,
+        )
         evaluation = self.evidence.read_evaluation(
             evaluation_id=decision.evaluation_id,
             run_id=run_id,
             artifact_ids=(snapshot_artifact_id, str(state["proposal_artifact_id"])),
         )
         evaluation_expected = {
-            "verified": True,
             "evaluation_id": decision.evaluation_id,
             "run_id": run_id,
             "artifact_ids": (snapshot_artifact_id, str(state["proposal_artifact_id"])),
             "passed": True,
             "evaluator": "quant_research.risk_officer/v1",
         }
-        if not isinstance(evaluation, Mapping) or any(
-            evaluation.get(key) != value for key, value in evaluation_expected.items()
-        ):
-            raise QuantContractError("durable risk evaluation readback failed")
+        require_core_receipt(
+            evaluation, verifier=self.core_receipt_verifier,
+            purpose="quant.core.evidence.evaluation.read", bindings=evaluation_expected,
+        )
         return proposal, decision

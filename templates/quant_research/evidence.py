@@ -12,6 +12,7 @@ from .models import (
     canonical_sha256,
 )
 from .ports import MisEvidencePort
+from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
 
 
 RESEARCH_DISCLAIMER = (
@@ -30,6 +31,7 @@ def build_claims_and_report(
     proposal_hash: str,
     risk_decision_hash: str,
     evidence: MisEvidencePort,
+    core_receipt_verifier: CoreReceiptVerifier,
     limitations: Sequence[str],
     idempotency_prefix: str,
     report_writer_output_hash: str | None = None,
@@ -38,7 +40,8 @@ def build_claims_and_report(
     if not backtest.metrics:
         raise QuantContractError("cannot report a backtest without metrics")
     claim_artifacts = sorted({metric.artifact_id for metric in backtest.metrics})
-    claim_eval_id = evidence.create_evaluation(
+    verifier = require_c0_verifier(core_receipt_verifier)
+    claim_created = evidence.create_evaluation(
         run_id=run_id,
         evaluator="quant_research.claim_evidence_gate/v1",
         passed=True,
@@ -54,23 +57,42 @@ def build_claims_and_report(
         },
         idempotency_key=f"{idempotency_prefix}:claim_gate",
     )
+    claim_payload = claim_created.get("payload") if isinstance(claim_created, Mapping) else None
+    claim_eval_id = str(claim_payload.get("evaluation_id")) if isinstance(claim_payload, Mapping) else ""
+    if not claim_eval_id:
+        raise QuantContractError("claim gate creation receipt lacks an id")
+    require_core_receipt(
+        claim_created, verifier=verifier,
+        purpose="quant.core.evidence.evaluation.create",
+        bindings={
+            "evaluation_id": claim_eval_id, "run_id": run_id,
+            "evaluator": "quant_research.claim_evidence_gate/v1", "passed": True,
+            "summary": "Every numeric claim is bound to the immutable backtest artifact.",
+            "artifact_ids": tuple(claim_artifacts),
+            "metadata": {
+                "metric_count": len(backtest.metrics), "snapshot_hash": snapshot_hash,
+                "protocol_hash": backtest.protocol_hash, "proposal_hash": proposal_hash,
+                "risk_decision_hash": risk_decision_hash, "raw_content_omitted": True,
+            },
+            "idempotency_key": f"{idempotency_prefix}:claim_gate", "status": "created",
+        },
+    )
     claim_readback = evidence.read_evaluation(
         evaluation_id=claim_eval_id,
         run_id=run_id,
         artifact_ids=claim_artifacts,
     )
     expected_claim = {
-        "verified": True,
         "evaluation_id": claim_eval_id,
         "run_id": run_id,
         "artifact_ids": tuple(claim_artifacts),
         "passed": True,
         "evaluator": "quant_research.claim_evidence_gate/v1",
     }
-    if not isinstance(claim_readback, Mapping) or any(
-        claim_readback.get(key) != value for key, value in expected_claim.items()
-    ):
-        raise QuantContractError("claim evaluation readback failed")
+    require_core_receipt(
+        claim_readback, verifier=verifier,
+        purpose="quant.core.evidence.evaluation.read", bindings=expected_claim,
+    )
     claims = tuple(
         InvestmentClaim(
             claim_id=f"qcl_{canonical_sha256((backtest.backtest_run_id, metric.name))[:24]}",
@@ -107,7 +129,7 @@ def build_claims_and_report(
         "report_writer_output_hash": report_writer_output_hash,
     }
     report_hash = canonical_sha256(report_payload)
-    report_artifact_id = evidence.create_artifact(
+    report_created = evidence.create_artifact(
         run_id=run_id,
         kind="quant_report",
         content_hash=report_hash,
@@ -125,22 +147,41 @@ def build_claims_and_report(
         },
         idempotency_key=f"{idempotency_prefix}:report_artifact",
     )
+    report_payload_receipt = report_created.get("payload") if isinstance(report_created, Mapping) else None
+    report_artifact_id = str(report_payload_receipt.get("artifact_id")) if isinstance(report_payload_receipt, Mapping) else ""
+    if not report_artifact_id:
+        raise QuantContractError("report artifact creation receipt lacks an id")
+    require_core_receipt(
+        report_created, verifier=verifier,
+        purpose="quant.core.evidence.artifact.create",
+        bindings={
+            "artifact_id": report_artifact_id, "run_id": run_id,
+            "kind": "quant_report", "content_hash": report_hash,
+            "summary": "Evidence-bound Quant Research report; numeric content omitted from ledger summary.",
+            "metadata": {
+                "claim_count": len(claims), "evidence_coverage": 1.0,
+                "snapshot_hash": snapshot_hash, "protocol_hash": backtest.protocol_hash,
+                "proposal_hash": proposal_hash, "risk_decision_hash": risk_decision_hash,
+                "research_only": True, "live_trading": False,
+            },
+            "idempotency_key": f"{idempotency_prefix}:report_artifact", "status": "created",
+        },
+    )
     report_readback = evidence.read_artifact(
         artifact_id=report_artifact_id,
         run_id=run_id,
         content_hash=report_hash,
     )
     expected_report = {
-        "verified": True,
         "artifact_id": report_artifact_id,
         "run_id": run_id,
         "content_hash": report_hash,
         "kind": "quant_report",
     }
-    if not isinstance(report_readback, Mapping) or any(
-        report_readback.get(key) != value for key, value in expected_report.items()
-    ):
-        raise QuantContractError("report artifact readback failed")
+    require_core_receipt(
+        report_readback, verifier=verifier,
+        purpose="quant.core.evidence.artifact.read", bindings=expected_report,
+    )
     report = QuantReport(
         report_id=f"qrp_{report_hash[:24]}",
         workspace_id=workspace_id,

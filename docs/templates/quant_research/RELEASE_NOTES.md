@@ -68,3 +68,16 @@ Therefore `QUANT_LINE_COMPLETE=false`, `canonical=false`; the committed fixture
 cannot satisfy any real-data claim.
 
 The exact shared mounting work is recorded in `CHANGE_REQUEST_C0_MOUNT.md`.
+
+The authority-boundary remediation removes all acceptance of truth-shaped Core
+mappings. Quant now depends on C0's exact `TrustedCoreReceiptVerifier` for
+purpose-separated Ed25519 receipts across governance, runtime, evidence,
+memory, outbox, API and lifecycle/migration paths. A Quant-owned production
+composition root builds the operator-configured public-key verifier once and
+injects it everywhere. Tests run against an immutable `git archive` export of
+C0 commit `aa667fcc012a5eed4a6e823741d8867f750417a1`, exercise the real Ed25519
+positive chain and reject structural and cryptographic forgeries.
+
+The handoff does not claim a self-referential embedded fix SHA. Its
+`fix_commit` remains null and the delivery packet must externally stamp an exact
+40-hex SHA equal to `git rev-parse HEAD`.

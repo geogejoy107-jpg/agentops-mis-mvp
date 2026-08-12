@@ -6,6 +6,7 @@ from typing import Any, Callable, Mapping
 
 from .models import QuantContractError, canonical_sha256
 from .repository import QuantRepository
+from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
 
 
 API_PREFIX = "/api/v1/templates/quant_research"
@@ -62,6 +63,7 @@ def register_api_routes(
     runtime_health: Callable[[], Mapping[str, Any]],
     read_memory_candidates: Callable[[str, str], tuple[Mapping[str, Any], ...]] | None = None,
     read_settings: Callable[[str, str], Mapping[str, Any]] | None = None,
+    core_receipt_verifier: CoreReceiptVerifier,
 ) -> tuple[Mapping[str, Any], ...]:
     """Return concrete handlers for C0 router mounting.
 
@@ -69,15 +71,29 @@ def register_api_routes(
     deliberately separate and must consume an approved action in the service.
     """
 
+    verifier = require_c0_verifier(core_receipt_verifier)
+
+    def _authorize_read(workspace_id: str, project_id: str) -> bool:
+        envelope = authorize(
+            workspace_id=workspace_id, project_id=project_id,
+            permission="quant_research.permission.read",
+        )
+        try:
+            require_core_receipt(
+                envelope, verifier=verifier, purpose="quant.core.permission.read",
+                bindings={
+                    "workspace_id": workspace_id, "project_id": project_id,
+                    "permission": "quant_research.permission.read", "decision": "allow",
+                },
+            )
+        except QuantContractError:
+            return False
+        return True
+
     def list_resource(
         resource: str, *, workspace_id: str, project_id: str
     ) -> Mapping[str, Any]:
-        permission = authorize(
-            workspace_id=workspace_id,
-            project_id=project_id,
-            permission="quant_research.permission.read",
-        )
-        if permission.get("decision") != "allow":
+        if not _authorize_read(workspace_id, project_id):
             return {"status": "error", "items": [], "permission_denied": True,
                     "error_code": "template.permission_denied"}
         records = repository.list(RESOURCE_TYPES[resource], workspace_id, project_id)
@@ -85,12 +101,7 @@ def register_api_routes(
         return {"status": "ready", "items": items, "resource": resource}
 
     def health(*, workspace_id: str, project_id: str) -> Mapping[str, Any]:
-        permission = authorize(
-            workspace_id=workspace_id,
-            project_id=project_id,
-            permission="quant_research.permission.read",
-        )
-        if permission.get("decision") != "allow":
+        if not _authorize_read(workspace_id, project_id):
             return {"status": "error", "items": [], "permission_denied": True,
                     "error_code": "template.permission_denied"}
         runtime = runtime_health()
@@ -104,12 +115,7 @@ def register_api_routes(
     def ancillary(
         resource: str, *, workspace_id: str, project_id: str
     ) -> Mapping[str, Any]:
-        permission = authorize(
-            workspace_id=workspace_id,
-            project_id=project_id,
-            permission="quant_research.permission.read",
-        )
-        if permission.get("decision") != "allow":
+        if not _authorize_read(workspace_id, project_id):
             return {"status": "error", "items": (), "permission_denied": True,
                     "error_code": "template.permission_denied"}
         if resource == "memory-candidates":
@@ -162,10 +168,10 @@ def register_api_routes(
             "run_id": run_id, "permission": permission_name,
             "action": action_name, "action_hash": action_hash,
         }
-        if not isinstance(permission, Mapping) or any(
-            permission.get(key) != value for key, value in permission_required.items()
-        ):
-            raise QuantContractError("Core mutation permission readback failed")
+        require_core_receipt(
+            permission, verifier=verifier, purpose="quant.core.permission.mutation",
+            bindings=permission_required,
+        )
         prepared = prepare_action(
             workspace_id=workspace_id,
             project_id=project_id,
@@ -183,16 +189,18 @@ def register_api_routes(
             "action_hash": action_hash, "approval_status": "pending",
             "readback_ok": True,
         }
-        if (
-            not isinstance(prepared, Mapping)
-            or any(prepared.get(key) != value for key, value in required.items())
-            or not isinstance(prepared.get("prepared_action_id"), str)
-            or not prepared.get("prepared_action_id")
-            or not isinstance(prepared.get("approval_id"), str)
-            or not prepared.get("approval_id")
-        ):
+        prepared_payload = prepared.get("payload") if isinstance(prepared, Mapping) else None
+        if not isinstance(prepared_payload, Mapping):
+            raise QuantContractError("Core prepared-action receipt lacks a payload")
+        prepared_action_id = prepared_payload.get("prepared_action_id")
+        approval_id = prepared_payload.get("approval_id")
+        if not isinstance(prepared_action_id, str) or not prepared_action_id or not isinstance(approval_id, str) or not approval_id:
             raise QuantContractError("Core prepared-action readback failed")
-        return {"status": "ready", "items": (dict(prepared),),
+        verified_prepared = require_core_receipt(
+            prepared, verifier=verifier, purpose="quant.core.prepared_action.create",
+            bindings={**required, "prepared_action_id": prepared_action_id, "approval_id": approval_id},
+        )
+        return {"status": "ready", "items": (verified_prepared,),
                 "next_action": "Approve the prepared action in MIS Core."}
 
     routes: list[Mapping[str, Any]] = []

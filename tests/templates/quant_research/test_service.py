@@ -19,7 +19,7 @@ from templates.quant_research.service import QuantResearchService, WorkflowInter
 
 from tests.templates.quant_research.support import (
     FakeEvidence, FakeGovernance, make_provider, make_repository, make_request,
-    make_runtime, make_memory,
+    make_runtime, make_memory, CORE_SIGNER,
 )
 
 
@@ -30,6 +30,7 @@ def make_service(repository, evidence):
         runtime=make_runtime(),
         governance=FakeGovernance(),
         memory=make_memory(),
+        core_receipt_verifier=CORE_SIGNER.verifier,
     )
 
 
@@ -310,7 +311,7 @@ class ServiceTests(unittest.TestCase):
                 return {"verified": False, **values}
 
         repository = make_repository()
-        with self.assertRaisesRegex(QuantContractError, "budget reservation"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             QuantResearchService(
                 repository=repository, evidence=FakeEvidence(), runtime=make_runtime(),
                 governance=DeniedBudget(), memory=make_memory(),
@@ -335,7 +336,7 @@ class ServiceTests(unittest.TestCase):
             def verify_runtime_reference(self, **values):
                 return {"verified": True, **values, "model": "substituted-model"}
 
-        with self.assertRaisesRegex(QuantContractError, "revalidation"):
+        with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             QuantResearchService(
                 repository=repository, evidence=evidence, runtime=make_runtime(),
                 governance=WrongRuntimeModel(), memory=make_memory(),
@@ -569,7 +570,7 @@ class ServiceTests(unittest.TestCase):
              "risk_decision_id": decision["decision_id"]},
         )
         with self.assertRaisesRegex(
-            QuantContractError, "Evaluation immutable idempotency anchor"
+            QuantContractError, "risk checkpoint binding is incomplete"
         ):
             service.run(request=request, provider=make_provider())
 
@@ -664,10 +665,12 @@ class ServiceTests(unittest.TestCase):
             path = Path(temp) / "quant.sqlite3"
             from tests.templates.quant_research.support import FakeCoreOutbox
             first = QuantRepository(
-                sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox()
+                sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox(),
+                core_receipt_verifier=CORE_SIGNER.verifier,
             )
             second = QuantRepository(
-                sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox()
+                sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox(),
+                core_receipt_verifier=CORE_SIGNER.verifier,
             )
             first.migrate()
             errors: list[Exception] = []
@@ -698,6 +701,7 @@ class ServiceTests(unittest.TestCase):
             workspace_id="local-demo", project_id="proj_quant",
             run_id="run_quant_reference", backtest=result.backtest,
             snapshot_hash=result.snapshot.content_hash, evidence=evidence,
+            core_receipt_verifier=CORE_SIGNER.verifier,
             proposal_hash=result.portfolio.proposal_hash,
             risk_decision_hash=result.receipt.risk_decision_hash,
             limitations=("research-only",), idempotency_prefix="claim-tamper",
