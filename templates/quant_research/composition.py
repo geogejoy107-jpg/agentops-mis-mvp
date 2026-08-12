@@ -10,7 +10,6 @@ from .api import register_api_routes
 from .cache import ContentAddressedCache
 from .memory import MisMemoryPort, QuantMemoryPolicy
 from .ports import MisCoreOutboxPort, MisEvidencePort, MisGovernancePort
-from .providers import OfficialReceiptTrustStore
 from .repository import QuantRepository, QuantTemplateMigrationAdapter
 from .runtime import QuantRuntimeCoordinator
 from .service import QuantResearchService
@@ -25,7 +24,6 @@ def build_quant_production_service(
     governance: MisGovernancePort,
     memory_core: MisMemoryPort,
     runtime: QuantRuntimeCoordinator,
-    official_trust_store: OfficialReceiptTrustStore | None = None,
     data_cache: ContentAddressedCache | None = None,
 ) -> QuantResearchService:
     """Build all Core-authority consumers around one operator verifier."""
@@ -42,7 +40,6 @@ def build_quant_production_service(
         governance=governance,
         memory=memory,
         core_receipt_verifier=verifier,
-        official_trust_store=official_trust_store,
         data_cache=data_cache,
     )
 

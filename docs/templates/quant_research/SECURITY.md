@@ -19,9 +19,10 @@
   any replacement authority tuple before another governance or domain action.
 - Every Core authority response is an exact C0 receipt envelope verified by the
   operator-configured `TrustedCoreReceiptVerifier`. Governance, runtime,
-  evidence, memory, transactional outbox, API permission/PreparedAction,
-  migration authorization and lifecycle receipt paths each use a distinct
-  purpose and exact field bindings. Truth-shaped mappings, wrong-purpose
+  official-data acceptance, evidence, memory, transactional outbox, API
+  permission/PreparedAction, migration authorization and lifecycle receipt
+  paths each use a distinct purpose and exact field binding set. Truth-shaped
+  mappings, wrong-purpose
   receipts, unknown/revoked keys, altered payloads and forged signatures fail
   closed before they can promote a workflow phase or final `QuantReceipt`.
 - Production composition constructs one C0 verifier from the public trust store
@@ -34,9 +35,12 @@
   missing rows, cutoff, membership and corporate-action reconciliation are
   validated before persistence.
 - The content-addressed cache rejects unsafe keys, symlinks and hash mismatch.
-- Official mode accepts only the HTTPS provider plus a cryptographically
-  verified Core receipt from a pinned issuer/key/trust-store hash. Local files,
-  self-reported signature flags, forged signatures and revoked receipts fail.
+- Official mode accepts only the HTTPS provider plus a
+  `quant.core.official_data.receipt` envelope verified by the same operator-owned
+  C0 Ed25519 trust store. Provider, dataset, request/data hash, source version,
+  license, workspace, run, decision and revocation fields are exact bindings.
+  Local files, caller-owned RSA stores, self-reported flags, forged signatures,
+  payload changes, wrong purposes/bindings and revoked receipts fail closed.
 - External import is high risk and requires Core Approval. Broker order
   execution is critical/default deny and the entrypoint always raises.
 - Migration methods require exact operation/action/input binding. Restore writes
@@ -50,5 +54,5 @@
 Security tests cover path ownership, secret patterns, production stubs,
 workspace isolation, provider validation, cache traversal/integrity, broker
 denial, checkpoint tampering, real Ed25519 positive receipts and forged
-structural/signature negatives. Shared auth/CSRF/session, SBOM and dependency
+structural/signature/payload/purpose/binding negatives. Shared auth/CSRF/session, SBOM and dependency
 scanning remain C0 release gates.

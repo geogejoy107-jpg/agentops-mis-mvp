@@ -11,7 +11,7 @@ readback ports; callable API handlers and CLI-to-API dispatch; UI declarations;
 security/operations docs and reference E2E.
 
 The final corrective slice closes prior review findings for decision-date
-selection, Risk Officer rejection, pinned-key official receipts, project scope,
+selection, Risk Officer rejection, cryptographic official receipts, project scope,
 business/outbox atomicity, lifecycle authorization, restore ledger durability,
 complete runtime restart bindings, pre-side-effect budgets, explicit cache/
 refresh, and nine-role parameter consumption.
@@ -71,12 +71,16 @@ The exact shared mounting work is recorded in `CHANGE_REQUEST_C0_MOUNT.md`.
 
 The authority-boundary remediation removes all acceptance of truth-shaped Core
 mappings. Quant now depends on C0's exact `TrustedCoreReceiptVerifier` for
-purpose-separated Ed25519 receipts across governance, runtime, evidence,
-memory, outbox, API and lifecycle/migration paths. A Quant-owned production
-composition root builds the operator-configured public-key verifier once and
-injects it everywhere. Tests run against an immutable `git archive` export of
+purpose-separated Ed25519 receipts across governance, official-data acceptance,
+runtime, evidence, memory, outbox, API and lifecycle/migration paths. A
+Quant-owned production composition root builds the operator-configured
+public-key verifier once and injects it everywhere. The official provider contributes source evidence but
+cannot inject a second RSA or template-owned authority; MIS acceptance uses
+`quant.core.official_data.receipt` with complete source and revocation bindings.
+Tests run against an immutable `git archive` export of
 C0 commit `aa667fcc012a5eed4a6e823741d8867f750417a1`, exercise the real Ed25519
-positive chain and reject structural and cryptographic forgeries.
+positive chain and reject structural, caller-owned RSA, signature, payload,
+purpose and binding forgeries.
 
 The handoff does not claim a self-referential embedded fix SHA. Its
 `fix_commit` remains null and the delivery packet must externally stamp an exact

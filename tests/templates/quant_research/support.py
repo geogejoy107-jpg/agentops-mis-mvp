@@ -37,7 +37,7 @@ CORE_RECEIPT_PURPOSES = (
     "quant.core.memory.candidate.invalidate", "quant.core.outbox.append",
     "quant.core.permission.read", "quant.core.permission.mutation",
     "quant.core.prepared_action.create", "quant.core.migration.authorize",
-    "quant.core.lifecycle.receipt",
+    "quant.core.lifecycle.receipt", "quant.core.official_data.receipt",
 )
 
 
@@ -199,19 +199,14 @@ class FakeGovernance(MisGovernancePort):
 
     def verify_official_data_receipt(self, **values: Any):
         binding = canonical_sha256(values)
-        return {
-            "verified": self.official_allowed,
-            "verifier_id": "mis_core.trusted_data_receipt_verifier",
-            "trust_store": "mis_core",
-            "signature_verified": self.official_allowed,
+        return self.signer.envelope("quant.core.official_data.receipt", {
             **values,
+            "decision": "accept" if self.official_allowed else "deny",
             "revocation_checked": True,
             "revoked": False,
-            "request_hash": values["request_hash"],
             "data_binding_hash": binding,
             "verification_receipt_id": "verification:official-data",
-            "verification_receipt_hash": canonical_sha256({"binding": binding}),
-        }
+        })
 
     def verify_runtime_receipt(self, *, receipt: RuntimeReceipt, workspace_id: str, run_id: str, **expected):
         role = expected["expected_role"]

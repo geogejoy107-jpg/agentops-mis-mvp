@@ -47,8 +47,6 @@ from .ports import MisEvidencePort, MisGovernancePort
 from .providers import (
     DataRequest,
     MarketDataProvider,
-    OfficialDataReceiptVerifier,
-    OfficialReceiptTrustStore,
     SnapshotBuilder,
     assert_snapshot_fresh,
 )
@@ -238,7 +236,6 @@ class QuantResearchService:
         governance: MisGovernancePort,
         memory: QuantMemoryPolicy | None = None,
         core_receipt_verifier: CoreReceiptVerifier | None = None,
-        official_trust_store: OfficialReceiptTrustStore | None = None,
         data_cache: ContentAddressedCache | None = None,
     ) -> None:
         self.repository = repository
@@ -259,7 +256,6 @@ class QuantResearchService:
             and memory.core_receipt_verifier is not self.core_receipt_verifier
         ):
             raise QuantContractError("service and memory require one C0 verifier")
-        self.official_trust_store = official_trust_store
         self.data_cache = data_cache
         self.snapshot_builder = SnapshotBuilder()
         self.backtester = DeterministicBacktester()
@@ -536,8 +532,8 @@ class QuantResearchService:
                 source=request.source,
                 universe=request.universe,
                 artifact_id=placeholder_artifact,
-                official_verifier=self.governance,
-                official_trust_store=self.official_trust_store,
+                official_authority=self.governance,
+                core_receipt_verifier=self.core_receipt_verifier,
                 run_id=request.core.run_id,
                 runtime_output_hashes={
                     role: role_outputs[role]

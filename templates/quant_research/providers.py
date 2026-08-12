@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import base64
 import csv
 from datetime import date, datetime, timezone
 import hashlib
@@ -24,6 +23,7 @@ from .models import (
     canonical_sha256,
     utc_now,
 )
+from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +68,7 @@ class MarketDataProvider(Protocol):
     def fetch(self, request: DataRequest) -> ProviderResult: ...
 
 
-class OfficialDataReceiptVerifier(Protocol):
+class OfficialDataReceiptAuthority(Protocol):
     def verify_official_data_receipt(
         self,
         *,
@@ -82,82 +82,6 @@ class OfficialDataReceiptVerifier(Protocol):
         workspace_id: str,
         run_id: str,
     ) -> Mapping[str, object]: ...
-
-
-@dataclass(frozen=True, slots=True)
-class RsaPublicKey:
-    """Pinned Core receipt-signing key; private material never enters a template."""
-
-    key_id: str
-    issuer: str
-    modulus: int
-    exponent: int = 65537
-
-    def __post_init__(self) -> None:
-        if not self.key_id or not self.issuer or self.modulus.bit_length() < 2048:
-            raise QuantContractError("official receipt trust key is invalid")
-
-
-class OfficialReceiptTrustStore:
-    """Verify Core receipts with pinned RSA public keys, not self-reported booleans."""
-
-    _SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
-
-    def __init__(self, keys: Sequence[RsaPublicKey]) -> None:
-        ordered = tuple(sorted(keys, key=lambda item: item.key_id))
-        self.keys = {key.key_id: key for key in ordered}
-        if not ordered or len(self.keys) != len(ordered):
-            raise QuantContractError("official receipt trust store requires unique pinned keys")
-        self.trust_store_hash = canonical_sha256(tuple(
-            {"key_id": key.key_id, "issuer": key.issuer,
-             "modulus": format(key.modulus, "x"), "exponent": key.exponent}
-            for key in ordered
-        ))
-
-    def verify(
-        self, verification: Mapping[str, object], expected_binding: Mapping[str, object]
-    ) -> Mapping[str, object]:
-        if verification.get("algorithm") != "rsa-pkcs1v15-sha256":
-            raise QuantContractError("official receipt signature algorithm is not trusted")
-        key = self.keys.get(str(verification.get("key_id")))
-        if key is None or verification.get("issuer") != key.issuer:
-            raise QuantContractError("official receipt issuer/key is not pinned")
-        if verification.get("trust_store_hash") != self.trust_store_hash:
-            raise QuantContractError("official receipt trust-store readback mismatch")
-        signed_payload = verification.get("signed_payload")
-        if not isinstance(signed_payload, Mapping) or dict(signed_payload) != dict(expected_binding):
-            raise QuantContractError("official receipt signed payload binding mismatch")
-        signature_text = verification.get("signature")
-        try:
-            signature = base64.b64decode(str(signature_text), validate=True)
-        except (ValueError, TypeError) as exc:
-            raise QuantContractError("official receipt signature is malformed") from exc
-        size = (key.modulus.bit_length() + 7) // 8
-        if len(signature) != size:
-            raise QuantContractError("official receipt signature length is invalid")
-        decoded = pow(int.from_bytes(signature, "big"), key.exponent, key.modulus).to_bytes(size, "big")
-        digest = hashlib.sha256(canonical_json(expected_binding).encode("utf-8")).digest()
-        digest_info = self._SHA256_DIGEST_INFO + digest
-        padding_size = size - len(digest_info) - 3
-        expected = b"\x00\x01" + b"\xff" * padding_size + b"\x00" + digest_info
-        if padding_size < 8 or decoded != expected:
-            raise QuantContractError("official receipt cryptographic signature verification failed")
-        receipt_hash = canonical_sha256({
-            "algorithm": "rsa-pkcs1v15-sha256", "issuer": key.issuer,
-            "key_id": key.key_id, "signed_payload": dict(expected_binding),
-            "signature": signature_text, "trust_store_hash": self.trust_store_hash,
-        })
-        if (
-            not isinstance(verification.get("verification_receipt_id"), str)
-            or not verification.get("verification_receipt_id")
-            or verification.get("verification_receipt_hash") != receipt_hash
-        ):
-            raise QuantContractError("official Core verification receipt hash is invalid")
-        return {
-            "verification_receipt_id": verification["verification_receipt_id"],
-            "verification_receipt_hash": receipt_hash,
-            "data_binding_hash": canonical_sha256(expected_binding),
-        }
 
 
 def _parse_rfc3339(value: str) -> datetime:
@@ -352,8 +276,8 @@ class SnapshotBuilder:
         source: MarketDataSource,
         universe: MarketUniverse,
         artifact_id: str,
-        official_verifier: OfficialDataReceiptVerifier | None = None,
-        official_trust_store: OfficialReceiptTrustStore | None = None,
+        official_authority: OfficialDataReceiptAuthority | None = None,
+        core_receipt_verifier: CoreReceiptVerifier | None = None,
         run_id: str | None = None,
         runtime_output_hashes: Mapping[str, str] | None = None,
         cache: ContentAddressedCache | None = None,
@@ -374,11 +298,12 @@ class SnapshotBuilder:
         if result.receipt.official_receipt_id != source.official_receipt_id:
             raise QuantContractError("provider integration receipt does not match source declaration")
         if source.source_mode == "official":
-            if official_verifier is None or official_trust_store is None or not source.official_receipt_id:
+            if official_authority is None or core_receipt_verifier is None or not source.official_receipt_id:
                 raise QuantContractError(
                     "official data requires trusted MIS receipt verification"
                 )
-            verification = official_verifier.verify_official_data_receipt(
+            verifier = require_c0_verifier(core_receipt_verifier)
+            verification = official_authority.verify_official_data_receipt(
                 receipt_id=source.official_receipt_id,
                 provider_id=result.receipt.provider_id,
                 dataset_id=result.receipt.dataset_id,
@@ -389,9 +314,7 @@ class SnapshotBuilder:
                 workspace_id=universe.workspace_id,
                 run_id=run_id or "",
             )
-            expected_binding = {
-                "verified": True,
-                "verifier_id": "mis_core.trusted_data_receipt_verifier",
+            source_binding = {
                 "receipt_id": source.official_receipt_id,
                 "provider_id": result.receipt.provider_id,
                 "dataset_id": result.receipt.dataset_id,
@@ -400,14 +323,28 @@ class SnapshotBuilder:
                 "license": result.receipt.license,
                 "workspace_id": universe.workspace_id,
                 "run_id": run_id or "",
-                "revocation_checked": True,
-                "revoked": False,
                 "request_hash": result.receipt.request_hash,
             }
-            if not isinstance(verification, Mapping):
-                raise QuantContractError("official MIS integration receipt verification failed")
-            trusted_verification = official_trust_store.verify(
-                verification, expected_binding
+            raw_payload = verification.get("payload") if isinstance(verification, Mapping) else None
+            verification_receipt_id = (
+                str(raw_payload.get("verification_receipt_id"))
+                if isinstance(raw_payload, Mapping) else ""
+            )
+            if not verification_receipt_id:
+                raise QuantContractError("official MIS receipt envelope lacks a verification id")
+            data_binding_hash = canonical_sha256(source_binding)
+            trusted_verification = require_core_receipt(
+                verification,
+                verifier=verifier,
+                purpose="quant.core.official_data.receipt",
+                bindings={
+                    **source_binding,
+                    "decision": "accept",
+                    "revocation_checked": True,
+                    "revoked": False,
+                    "verification_receipt_id": verification_receipt_id,
+                    "data_binding_hash": data_binding_hash,
+                },
             )
         if request.max_rows < 1 or len(result.bars) > request.max_rows:
             raise QuantContractError("provider result exceeds the bounded row limit")

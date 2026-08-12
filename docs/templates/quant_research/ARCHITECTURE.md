@@ -30,9 +30,10 @@ bodies through C0. Declared content hashes are recomputed before each write.
 All Core authority paths accept only signed C0 receipt envelopes. Production
 entrypoints build `TrustedCoreReceiptVerifier` from the operator-owned public-key
 store; callers cannot replace it with a structural `Mapping` verifier. Each
-budget, execution, runtime, evidence, memory, outbox, permission, PreparedAction,
-migration and lifecycle operation has a distinct receipt purpose and exact
-binding set.
+budget, execution, runtime, official-data acceptance, evidence, memory, outbox,
+permission, PreparedAction, migration and lifecycle operation has a distinct
+receipt purpose and exact binding set. Official-data acceptance cannot install
+or inject a Quant-owned trust store; it consumes the same C0 verifier instance.
 
 ```text
 approved provider / immutable import
@@ -56,9 +57,9 @@ memory or audit ledger.
 ## Data and backtest invariants
 
 - Provider mode is `official`, `customer_import`, or `reference_fixture`.
-- `official` requires a Core-trusted signed verification receipt bound to the
-  exact request/data hash, workspace and run, with revocation readback; HTTPS
-  hosts are allowlisted.
+- `official` requires a `quant.core.official_data.receipt` C0 envelope bound to
+  the provider, dataset, request/data hash, source version, license, workspace,
+  run and revocation decision; HTTPS hosts are allowlisted.
 - Requests have a row cap; duplicate/missing/future rows fail closed.
 - Snapshot content, request, response, lineage and quality report are hashed.
 - Cache keys are content hashes and immutable; no silent refresh is allowed.

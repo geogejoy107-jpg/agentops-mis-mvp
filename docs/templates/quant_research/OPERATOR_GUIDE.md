@@ -5,7 +5,9 @@
 1. Install through Template Platform preview → Approval → execute/readback/receipt.
 2. Configure an approved provider using an opaque secret reference. Never put a
    token in a URL, profile, environment example or receipt.
-3. For official mode, bind the governed integration receipt and license.
+3. For official mode, bind the governed integration receipt and license. MIS
+   Core must return a `quant.core.official_data.receipt` envelope signed by the
+   same C0 trust root; a provider or caller-owned trust store is insufficient.
 4. Load the point-in-time stock pool, trading calendar, cutoff and refresh policy.
 5. Review portfolio/risk limits, budgets, costs and out-of-sample window.
 6. Set `AGENTOPS_CORE_RECEIPT_TRUST_STORE` to an absolute operator-owned C0

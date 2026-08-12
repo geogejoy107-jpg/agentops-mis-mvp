@@ -2,24 +2,22 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-import base64
-import subprocess
 import tempfile
 import unittest
 
-from templates.quant_research.models import QuantContractError, canonical_json, canonical_sha256
+from templates.quant_research.models import QuantContractError, canonical_sha256
 from templates.quant_research.cache import ContentAddressedCache
 from templates.quant_research.providers import (
     HttpsOfficialProvider,
     ProviderReceipt,
     ProviderResult,
     SnapshotBuilder,
-    OfficialReceiptTrustStore,
-    RsaPublicKey,
     assert_snapshot_fresh,
 )
 
-from tests.templates.quant_research.support import FIXTURE, make_provider, make_request
+from tests.templates.quant_research.support import (
+    CORE_SIGNER, FIXTURE, FakeGovernance, make_provider, make_request,
+)
 
 
 class DataLayerTests(unittest.TestCase):
@@ -178,127 +176,100 @@ class DataLayerTests(unittest.TestCase):
             allowed_hosts=("official.example",),
             downloader=lambda *_: (FIXTURE.read_bytes(), {"etag": "fixture-test-etag"}),
         )
-        with tempfile.TemporaryDirectory() as untrusted_temp:
-            with self.assertRaisesRegex(QuantContractError, "trusted MIS"):
-                SnapshotBuilder().build(
-                    provider=provider, request=data_request, source=source,
-                    universe=request.universe, artifact_id="art_unverified_official",
-                    cache=ContentAddressedCache(Path(untrusted_temp)),
-                )
+        universe = replace(
+            request.universe,
+            membership_by_session={
+                session: request.universe.symbols
+                for session in data_request.trading_calendar
+            },
+        )
 
-        class ExactVerifier:
-            def verify_official_data_receipt(self, **values):
-                return {
-                    "verified": True,
-                    "receipt_id": values["receipt_id"],
-                    "provider_id": values["provider_id"],
-                    "dataset_id": values["dataset_id"],
-                    "response_sha256": values["response_sha256"],
-                    "source_version": values["source_version"],
-                    "license": values["license"],
-                    "workspace_id": values["workspace_id"],
-                    "run_id": values["run_id"],
-                    "revocation_checked": True,
-                    "revoked": False,
-                }
-
-        with tempfile.TemporaryDirectory() as forged_temp:
-            with self.assertRaisesRegex(QuantContractError, "trusted MIS"):
-                SnapshotBuilder().build(
-                    provider=provider, request=data_request, source=source,
-                    universe=replace(
-                        request.universe,
-                        membership_by_session={
-                            session: request.universe.symbols
-                            for session in data_request.trading_calendar
-                        },
-                    ),
-                    artifact_id="art_self_asserted_official",
-                    official_verifier=ExactVerifier(), run_id=request.core.run_id,
-                    cache=ContentAddressedCache(Path(forged_temp)),
-                )
+        def build(root: Path, authority, *, verifier=CORE_SIGNER.verifier):
+            return SnapshotBuilder().build(
+                provider=provider, request=data_request, source=source,
+                universe=universe, artifact_id="art_verified_official",
+                official_authority=authority, core_receipt_verifier=verifier,
+                cache=ContentAddressedCache(root), run_id=request.core.run_id,
+            )
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            key_path = root / "core-test-key.pem"
-            subprocess.run(
-                ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(key_path)],
-                check=True, capture_output=True,
-            )
-            modulus_output = subprocess.run(
-                ["openssl", "rsa", "-in", str(key_path), "-noout", "-modulus"],
-                check=True, capture_output=True, text=True,
-            ).stdout.strip()
-            trust = OfficialReceiptTrustStore((RsaPublicKey(
-                key_id="core-official-data-test", issuer="mis-core-test",
-                modulus=int(modulus_output.split("=", 1)[1], 16),
-            ),))
-
-            class TrustedCoreVerifier:
-                def verify_official_data_receipt(self, **values):
-                    signed_payload = {
-                        "verified": True,
-                        "verifier_id": "mis_core.trusted_data_receipt_verifier",
-                        **values,
-                        "revocation_checked": True,
-                        "revoked": False,
-                    }
-                    signature = base64.b64encode(subprocess.run(
-                        ["openssl", "dgst", "-sha256", "-sign", str(key_path)],
-                        input=canonical_json(signed_payload).encode("utf-8"),
-                        check=True, capture_output=True,
-                    ).stdout).decode("ascii")
-                    receipt = {
-                        "algorithm": "rsa-pkcs1v15-sha256", "issuer": "mis-core-test",
-                        "key_id": "core-official-data-test",
-                        "signed_payload": signed_payload, "signature": signature,
-                        "trust_store_hash": trust.trust_store_hash,
-                    }
-                    return {
-                        **receipt,
-                        "verification_receipt_id": "verification:official-data",
-                        "verification_receipt_hash": canonical_sha256(receipt),
-                    }
-
-            class ForgedCoreVerifier(TrustedCoreVerifier):
-                def verify_official_data_receipt(self, **values):
-                    item = super().verify_official_data_receipt(**values)
-                    item["signature"] = base64.b64encode(b"forged").decode("ascii")
-                    return item
-
-            with self.assertRaisesRegex(QuantContractError, "signature"):
+            with self.assertRaisesRegex(QuantContractError, "trusted MIS"):
                 SnapshotBuilder().build(
                     provider=provider, request=data_request, source=source,
-                    universe=replace(
-                        request.universe,
-                        membership_by_session={
-                            session: request.universe.symbols
-                            for session in data_request.trading_calendar
-                        },
-                    ),
-                    artifact_id="art_forged_signature",
-                    official_verifier=ForgedCoreVerifier(),
-                    official_trust_store=trust,
-                    cache=ContentAddressedCache(root / "forged-cache"),
-                    run_id=request.core.run_id,
+                    universe=universe, artifact_id="art_unverified_official",
+                    cache=ContentAddressedCache(root / "missing-authority"),
                 )
 
-            snapshot, _ = SnapshotBuilder().build(
-                provider=provider, request=data_request, source=source,
-                universe=replace(
-                    request.universe,
-                    membership_by_session={
-                        session: request.universe.symbols
-                        for session in data_request.trading_calendar
-                    },
-                ),
-                artifact_id="art_verified_official",
-                official_verifier=TrustedCoreVerifier(),
-                official_trust_store=trust,
-                cache=ContentAddressedCache(root / "cache"),
-                run_id=request.core.run_id,
+            class CallerOwnedRsaAuthority:
+                def verify_official_data_receipt(self, **values):
+                    return {
+                        "algorithm": "rsa-pkcs1v15-sha256",
+                        "signed_payload": {"verified": True, **values},
+                        "signature": "caller-owned-signature",
+                    }
+
+            with self.assertRaisesRegex(QuantContractError, "envelope"):
+                build(root / "caller-rsa", CallerOwnedRsaAuthority())
+
+            class EnvelopeAuthority:
+                def __init__(self, mutation):
+                    self.mutation = mutation
+
+                def verify_official_data_receipt(self, **values):
+                    envelope = FakeGovernance(official_allowed=True).verify_official_data_receipt(
+                        **values
+                    )
+                    return self.mutation(envelope)
+
+            def rehash(envelope):
+                return {
+                    **envelope,
+                    "receipt_hash": canonical_sha256({
+                        "payload": envelope["payload"], "proof": envelope["proof"],
+                    }),
+                }
+
+            def forge_signature(envelope):
+                return rehash({
+                    **envelope,
+                    "proof": {**envelope["proof"], "value": "Zm9yZ2Vk"},
+                })
+
+            def tamper_payload(envelope):
+                return rehash({
+                    **envelope,
+                    "payload": {**envelope["payload"], "audit_id": "audit:tampered"},
+                })
+
+            def wrong_purpose(envelope):
+                return rehash({
+                    **envelope,
+                    "proof": {**envelope["proof"], "purpose": "quant.core.permission.read"},
+                })
+
+            def wrong_binding(envelope):
+                payload = {**envelope["payload"], "dataset_id": "other-dataset"}
+                return CORE_SIGNER.envelope("quant.core.official_data.receipt", payload)
+
+            for name, mutation in (
+                ("forged-signature", forge_signature),
+                ("tampered-payload", tamper_payload),
+                ("wrong-purpose", wrong_purpose),
+                ("wrong-binding", wrong_binding),
+            ):
+                with self.subTest(name=name):
+                    with self.assertRaisesRegex(
+                        QuantContractError, "signature|purpose|binding mismatch"
+                    ):
+                        build(root / name, EnvelopeAuthority(mutation))
+
+            snapshot, _ = build(
+                root / "valid", FakeGovernance(official_allowed=True),
             )
         self.assertEqual(snapshot.source_mode, "official")
+        self.assertRegex(snapshot.official_verification_receipt_hash or "", r"^[0-9a-f]{64}$")
+        self.assertRegex(snapshot.official_data_binding_hash or "", r"^[0-9a-f]{64}$")
         self.assertIn(
             "official_receipt:receipt_official_reference_test", snapshot.lineage
         )
