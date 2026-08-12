@@ -213,7 +213,7 @@ class PersistenceTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, ErrorCode.DUPLICATE_CONFLICT)
 
-    def test_shared_outbox_failure_rolls_back_domain_step_atomically(self):
+    def test_shared_outbox_failure_reconciles_durable_intent(self):
         action = ExplainableCareerPolicy().decide(
             self.service.observe(self.snapshot.episode_id, permission=self.permission)
         )
@@ -226,8 +226,10 @@ class PersistenceTests(unittest.TestCase):
                 self.snapshot.episode_id, action, permission=self.permission,
                 idempotency_key="outbox:fault", core_run_id="run:career",
             )
-        self.assertEqual(self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a"), ())
-        self.assertEqual(self.store.episode(self.snapshot.episode_id, workspace_id="workspace-a")["latest_month"], 0)
+        pending = self.store.steps(self.snapshot.episode_id, workspace_id="workspace-a")
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["delivery_status"], "pending")
+        self.assertEqual(self.store.episode(self.snapshot.episode_id, workspace_id="workspace-a")["latest_month"], 1)
         self.core.append_in_transaction = original
         self.service.step(
             self.snapshot.episode_id, action, permission=self.permission,
@@ -243,6 +245,45 @@ class PersistenceTests(unittest.TestCase):
             idempotency_key="outbox:after-recovery", core_run_id="run:career",
         )
         self.assertEqual(second.month, 2)
+
+    def test_crash_after_core_append_reconciles_once_after_restart(self):
+        action = ExplainableCareerPolicy().decide(
+            self.service.observe(self.snapshot.episode_id, permission=self.permission)
+        )
+        original = self.store.ensure_step_event
+
+        def append_then_crash(**kwargs):
+            row = self.store.step_by_idempotency(
+                kwargs["episode_id"], workspace_id=kwargs["workspace_id"],
+                idempotency_key=kwargs["idempotency_key"],
+            )
+            self.core.append_in_transaction(json.loads(row["event_json"]))
+            raise RuntimeError("injected crash after Core append before domain bind")
+
+        self.store.ensure_step_event = append_then_crash
+        with self.assertRaises(RuntimeError):
+            self.service.step(
+                self.snapshot.episode_id, action, permission=self.permission,
+                idempotency_key="outbox:after-core", core_run_id="run:career",
+            )
+        self.store.ensure_step_event = original
+        pending = self.store.steps(
+            self.snapshot.episode_id, workspace_id="workspace-a"
+        )[0]
+        self.assertEqual(pending["delivery_status"], "pending")
+        self.assertEqual(len(self.core.outbox), 1)
+
+        restarted = CareerSimService(
+            CareerStore(self.store.path), core_port=self.core, outbox_port=self.core,
+        )
+        reconciled = restarted.reconcile_outbox(permission=self.permission)
+        self.assertEqual(len(reconciled), 1)
+        rebound = restarted.store.steps(
+            self.snapshot.episode_id, workspace_id="workspace-a"
+        )[0]
+        self.assertEqual(rebound["delivery_status"], "bound")
+        self.assertEqual(len(self.core.outbox), 1)
+        self.assertEqual(restarted.reconcile_outbox(permission=self.permission), ())
 
     def test_backup_restore_hash_and_state(self):
         self.service.run_to_completion(

@@ -335,6 +335,10 @@ class CareerSimService:
             requested_hash = action.action_hash(episode_id=episode_id, month=int(existing["month"]))
             if requested_hash != existing["action_hash"]:
                 raise CareerError(ErrorCode.DUPLICATE_CONFLICT, "idempotency key reused with another action")
+            self.store.ensure_step_event(
+                episode_id=episode_id, workspace_id=permission.workspace_id,
+                idempotency_key=idempotency_key, outbox_port=self._outbox(),
+            )
             stored_receipt = CareerReceipt.from_dict(existing["receipt"])
             return _snapshot_from_mapping(existing["snapshot"]), stored_receipt
         executor = self._executor(episode_id, permission)
@@ -470,7 +474,14 @@ class CareerSimService:
                     error_code=str(getattr(exc, "code", type(exc).__name__)),
                 )
             elif executor.acceptance_kind != "official_target" and not local_committed:
-                executor.restore(before)
+                persisted = self.store.step_by_idempotency(
+                    episode_id, workspace_id=permission.workspace_id,
+                    idempotency_key=idempotency_key,
+                )
+                if persisted is None:
+                    executor.restore(before)
+                else:
+                    executor.restore(_snapshot_from_mapping(persisted["snapshot"]))
             raise
 
     @staticmethod
@@ -739,6 +750,54 @@ class CareerSimService:
             "official_acceptance_ready": False,
             "reason": "official simulator distribution and exact version were not provided",
         }
+
+    def reconcile_outbox(
+        self, *, permission: PermissionContext,
+    ) -> tuple[Mapping[str, Any], ...]:
+        self._authorize(permission, RUN_PERMISSION)
+        records = self.store.reconcile_pending_events(
+            workspace_id=permission.workspace_id, outbox_port=self._outbox(),
+        )
+        return tuple(asdict(record) for record in records)
+
+    def build_episode_report(
+        self, episode_id: str, *, permission: PermissionContext,
+        terminal_acceptance_receipt_id: str | None = None,
+    ) -> Mapping[str, Any]:
+        """Build from persisted state/receipts using the service-owned Core port."""
+        from .reports import _build_episode_report
+
+        self._authorize(permission, READ_PERMISSION)
+        row = self.store.episode(episode_id, workspace_id=permission.workspace_id)
+        self._validate_episode_core(row, permission.workspace_id, permission.core_identity_id)
+        snapshot = _snapshot_from_mapping(row["latest_snapshot"])
+        state = snapshot.restore()
+        receipts = tuple(
+            item["receipt"] for item in self.store.steps(
+                episode_id, workspace_id=permission.workspace_id,
+            )
+        )
+        return _build_episode_report(
+            state=state, receipts=receipts,
+            acceptance_kind=str(row["simulator_acceptance_kind"]),
+            core_port=self._core(),
+            terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,
+        )
+
+    def export_official_submission(
+        self, episode_id: str, *, permission: PermissionContext,
+        terminal_acceptance_receipt_id: str,
+    ) -> Mapping[str, Any]:
+        from .reports import _export_governed_submission
+
+        report = self.build_episode_report(
+            episode_id, permission=permission,
+            terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,
+        )
+        return _export_governed_submission(
+            report, core_port=self._core(),
+            terminal_acceptance_receipt_id=terminal_acceptance_receipt_id,
+        )
 
 
 def create_service(

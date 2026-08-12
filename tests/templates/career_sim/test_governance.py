@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import tempfile
 import sqlite3
+import json
+import os
+import subprocess
+import sys
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,7 +24,12 @@ from templates.career_sim.fixtures import FakeMisCorePort, reference_profile
 from templates.career_sim.integration import mount_career_template
 from templates.career_sim.models import content_hash
 from templates.career_sim.policy import ExplainableCareerPolicy
-from templates.career_sim.reports import build_episode_report, export_submission
+from templates.career_sim.reports import (
+    _build_episode_report,
+    _export_governed_submission,
+    build_episode_report,
+    export_submission,
+)
 from templates.career_sim.service import (
     ADMIN_PERMISSION,
     READ_PERMISSION,
@@ -75,13 +84,21 @@ class GovernanceTests(unittest.TestCase):
 
     @staticmethod
     def lifecycle_authorizer(*, command, operation, backup_receipt_id, database_identity_hash):
+        expected = {
+            "workspace_id": command.workspace_id, "template_id": command.template_id,
+            "actor_id": command.actor_id, "approval_id": command.approval_id,
+            "action_hash": command.action_hash, "operation": operation,
+            "database_identity_hash": database_identity_hash,
+            "backup_receipt_id": backup_receipt_id,
+            "command_hash": content_hash(asdict(command)),
+        }
         return {
             "readback_ok": True, "decision": "allow", "approval_status": "approved",
-            "revoked": False, "workspace_id": command.workspace_id,
-            "template_id": command.template_id, "actor_id": command.actor_id,
-            "approval_id": command.approval_id, "action_hash": command.action_hash,
-            "operation": operation, "database_identity_hash": database_identity_hash,
-            "backup_receipt_id": backup_receipt_id,
+            "revoked": False, "revocation_checked": True,
+            "signature_verified": True, "trust_status": "trusted",
+            "receipt_status": "final", "issuer_type": "mis_core",
+            "receipt_id": f"core_lifecycle:{operation}",
+            "binding_hash": content_hash(expected), **expected,
         }
 
     def test_core_readback_failure_prevents_episode(self):
@@ -119,7 +136,7 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, ErrorCode.COST_BUDGET_EXCEEDED)
         self.assertEqual(self.store.episode(snapshot.episode_id, workspace_id="workspace-a")["latest_month"], 0)
 
-    def test_shared_outbox_receipt_binding_failure_rolls_back(self):
+    def test_shared_outbox_binding_failure_leaves_reconcilable_intent(self):
         snapshot = self.create()
         action = ExplainableCareerPolicy().decide(self.service.observe(snapshot.episode_id, permission=self.permission))
         original = self.core.append_in_transaction
@@ -128,7 +145,9 @@ class GovernanceTests(unittest.TestCase):
         )
         with self.assertRaises(CareerError):
             self.service.step(snapshot.episode_id, action, permission=self.permission, idempotency_key="event:once", core_run_id="run:career")
-        self.assertEqual(len(self.store.steps(snapshot.episode_id, workspace_id="workspace-a")), 0)
+        pending = self.store.steps(snapshot.episode_id, workspace_id="workspace-a")
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["delivery_status"], "pending")
         self.core.outbox.clear()
         self.core.append_in_transaction = original
         self.service.step(snapshot.episode_id, action, permission=self.permission, idempotency_key="event:once", core_run_id="run:career")
@@ -148,7 +167,8 @@ class GovernanceTests(unittest.TestCase):
         self.assertFalse(export_submission(report)["official_acceptance"])
         partial = build_episode_report(state=replace(engine.state, month=0, terminated=False), receipts=(), acceptance_kind="official_target", core_port=self.core)
         self.assertFalse(partial["official_acceptance"])
-        self.core.verify_official_receipt = lambda receipt, *, expected: {
+        self.core.read_official_receipt = lambda receipt_id, *, expected: {
+            "receipt_id": receipt_id,
             "verified": True, "signature_verified": True, "binding_hash": content_hash({"wrong": True}),
             "receipt_status": "final", "revoked": False, "readback_ok": True,
         }
@@ -167,9 +187,9 @@ class GovernanceTests(unittest.TestCase):
             })
         official_receipts[-1]["state_hash"] = official_state.state_hash()
 
-        def verify_trusted(receipt, *, expected):
-            self.assertEqual(receipt["state_hash"], expected["state_hash"])
+        def verify_trusted(receipt_id, *, expected):
             return {
+                "receipt_id": receipt_id,
                 "verified": True, "signature_verified": True,
                 "binding_hash": content_hash(expected), "receipt_status": "final",
                 "issuer_type": "official_simulator", "official_distribution_verified": True,
@@ -177,7 +197,27 @@ class GovernanceTests(unittest.TestCase):
                 "revoked": False, "readback_ok": True,
             }
 
-        self.core.verify_official_receipt = verify_trusted
+        self.core.read_official_receipt = verify_trusted
+        self.core.read_official_acceptance_terminal = lambda receipt_id, *, expected: {
+            "receipt_id": receipt_id, "verified": True, "signature_verified": True,
+            "binding_hash": content_hash(expected), "receipt_status": "final",
+            "issuer_type": "mis_core", "trust_status": "trusted",
+            "revocation_checked": True, "revoked": False, "readback_ok": True,
+        }
+        duplicate_domain_ids = [
+            {
+                **item, "receipt_id": "domain:reused",
+                "workspace_id": "workspace-foreign",
+                "episode_id": "cep_121212121212121212121212",
+            }
+            for item in official_receipts
+        ]
+        rejected_scope = _build_episode_report(
+            state=official_state, receipts=duplicate_domain_ids,
+            acceptance_kind="official_target", core_port=self.core,
+            terminal_acceptance_receipt_id="core_acceptance:terminal",
+        )
+        self.assertFalse(rejected_scope["official_acceptance"])
         forged = [dict(item) for item in official_receipts]
         for item in forged[:-1]:
             item["official_receipt_id"] = "official:reused"
@@ -188,14 +228,37 @@ class GovernanceTests(unittest.TestCase):
         )
         self.assertFalse(rejected_prefix["official_acceptance"])
         self.assertEqual(rejected_prefix["official_chain_receipt_count"], 0)
-        accepted = build_episode_report(
+        self.assertFalse(build_episode_report(
             state=official_state, receipts=official_receipts,
             acceptance_kind="official_target", core_port=self.core,
+            terminal_acceptance_receipt_id="core_acceptance:terminal",
+        )["official_acceptance"])
+        accepted = _build_episode_report(
+            state=official_state, receipts=official_receipts,
+            acceptance_kind="official_target", core_port=self.core,
+            terminal_acceptance_receipt_id="core_acceptance:terminal",
         )
         self.assertTrue(accepted["official_acceptance"])
-        self.assertTrue(export_submission(accepted)["official_acceptance"])
-        self.core.verify_official_receipt = lambda receipt, *, expected: {
-            **verify_trusted(receipt, expected=expected), "revoked": True,
+        self.assertTrue(_export_governed_submission(
+            accepted, core_port=self.core,
+            terminal_acceptance_receipt_id="core_acceptance:terminal",
+        )["official_acceptance"])
+        with self.assertRaises(ValueError):
+            export_submission(
+                accepted, core_port=self.core,
+                terminal_acceptance_receipt_id="core_acceptance:terminal",
+            )
+        with self.assertRaises(ValueError):
+            export_submission({
+                "official_acceptance": True, "terminated": True,
+                "months_completed": 48, "official_chain_receipt_count": 48,
+                "official_receipt_verification": {
+                    "verified": True, "trust_status": "trusted",
+                    "revocation_checked": True,
+                },
+            }, core_port=self.core, terminal_acceptance_receipt_id="forged")
+        self.core.read_official_receipt = lambda receipt_id, *, expected: {
+            **verify_trusted(receipt_id, expected=expected), "revoked": True,
         }
         revoked = build_episode_report(
             state=official_state, receipts=official_receipts,
@@ -266,6 +329,73 @@ class GovernanceTests(unittest.TestCase):
         receipt = restarted.receipt(applied["transaction_id"], readback["readback_hash"])
         self.assertEqual(receipt.action_hash, command.action_hash)
         self.assertTrue(restarted.restore(command, backup["backup_receipt_id"])["readback_ok"])
+
+    def test_migration_apply_readback_and_replay_fail_closed_across_authority_scope(self):
+        calls = []
+
+        def deny(**kwargs):
+            calls.append(kwargs)
+            return {
+                **self.lifecycle_authorizer(**kwargs),
+                "decision": "deny",
+            }
+
+        database = str(Path(self.temp.name) / "authority-port.db")
+        denied = CareerTemplateMigrationAdapter(
+            database, receipt_issuer=self.migration_receipt_issuer,
+            lifecycle_authorizer=deny,
+        )
+        command = LifecycleCommand(
+            operation="install", workspace_id="workspace-a", template_id="career_sim",
+            target_version="1.0.0", idempotency_key="migration:authority",
+            action_hash="e" * 64, actor_id="identity:operator",
+            approval_id="approval:migration", correlation_id="career",
+        )
+        with self.assertRaises(CareerError):
+            denied.apply_once(command, [MIGRATION_ID])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(denied.store.migration_preview()["from_version"], 0)
+
+        adapter = CareerTemplateMigrationAdapter(
+            database, receipt_issuer=self.migration_receipt_issuer,
+            lifecycle_authorizer=self.lifecycle_authorizer,
+        )
+        applied = adapter.apply_once(command, [MIGRATION_ID])
+        self.assertTrue(applied["transaction_id"].startswith("career-migration:"))
+        foreign = adapter.readback(
+            InstallationIdentity("workspace-b", "career_sim"), [MIGRATION_ID]
+        )
+        self.assertFalse(foreign["readback_ok"])
+        for changed in (
+            replace(command, workspace_id="workspace-b"),
+            replace(command, actor_id="identity:other"),
+            replace(command, approval_id="approval:other"),
+            replace(command, operation="upgrade"),
+        ):
+            with self.subTest(changed=changed):
+                with self.assertRaises(CareerError):
+                    adapter.apply_once(changed, [MIGRATION_ID])
+
+    def test_frozen_backup_signature_uses_core_bound_command_context(self):
+        identity = InstallationIdentity("workspace-a", "career_sim")
+        command = LifecycleCommand(
+            operation="backup", workspace_id="workspace-a", template_id="career_sim",
+            target_version="1.0.0", idempotency_key="migration:backup-context",
+            action_hash="f" * 64, actor_id="identity:operator",
+            approval_id="approval:migration", correlation_id="career",
+        )
+        adapter = CareerTemplateMigrationAdapter(
+            str(Path(self.temp.name) / "backup-context.db"),
+            receipt_issuer=self.migration_receipt_issuer,
+            lifecycle_authorizer=self.lifecycle_authorizer,
+            command_context=command,
+        )
+        adapter.store.migrate()
+        backup = adapter.backup(identity)
+        self.assertEqual(backup["workspace_id"], identity.workspace_id)
+        adapter.command_context = replace(command, workspace_id="workspace-b")
+        with self.assertRaises(CareerError):
+            adapter.backup(identity)
 
     def test_unbound_candidate_backup_ledger_is_invalidated_fail_closed(self):
         database = str(Path(self.temp.name) / "legacy-ledger.db")
@@ -390,15 +520,53 @@ class GovernanceTests(unittest.TestCase):
         sdk = RecordingSDK()
         receipt = mount_career_template(sdk, service=self.service)
         self.assertTrue(receipt["live_handlers_bound"])
-        self.assertEqual(receipt["api_route_count"], 10)
-        self.assertEqual(receipt["cli_command_count"], 9)
+        self.assertEqual(receipt["api_route_count"], 11)
+        self.assertEqual(receipt["cli_command_count"], 10)
         self.assertEqual(receipt["ui_route_count"], 20)
         api = [item for name, item in sdk.calls if name == "register_api_route"]
         cli = [item for name, item in sdk.calls if name == "register_cli_command"]
         ui = [item for name, item in sdk.calls if name == "register_ui_extension"]
-        self.assertTrue(api and all(callable(item["handler"]) for item in api))
-        self.assertTrue(cli and all("api_operation" in item for item in cli))
+        self.assertEqual(len(api), 1)
+        self.assertTrue(all(callable(item["handler"]) for item in api[0]["routes"]))
+        self.assertEqual(len(cli), 1)
+        self.assertTrue(all("api_operation" in item for item in cli[0]["commands"]))
         self.assertEqual(ui[0]["frontend_module"], "templates/career_sim/ui/index.ts")
+
+    def test_mount_passes_real_c0_template_sdk_and_live_bundle_invocation(self):
+        root = Path(__file__).resolve().parents[3]
+        c0 = root.parent / "agentops-mis-template-platform-runtime"
+        script = r'''
+import json, tempfile
+from pathlib import Path
+from template_runtime.sdk import TemplateSDK
+from templates.career_sim.fixtures import FakeMisCorePort
+from templates.career_sim.integration import mount_career_template
+from templates.career_sim.service import CareerSimService
+from templates.career_sim.store import CareerStore
+root=Path(__import__('os').environ['CAREER_ROOT'])
+manifest=json.loads((root/'templates/career_sim/manifest.json').read_text())
+with tempfile.TemporaryDirectory() as d:
+ core=FakeMisCorePort(); service=CareerSimService(CareerStore(Path(d)/'c.db'),core_port=core,outbox_port=core); service.install()
+ sdk=TemplateSDK(manifest); receipt=mount_career_template(sdk,service=service)
+ snap=sdk.snapshot(); assert receipt['manifest_bound'] is True
+ assert snap['registrations']['api_route']==['career_sim.api']
+ assert snap['registrations']['cli_command']==['career_sim.cli']
+ assert snap['registrations']['ui_extension']==['career_sim.ui']
+ api=sdk._registered['api_route']['career_sim.api']; health=next(r for r in api['routes'] if r['path'].endswith('/health'))['handler']()
+ assert health['api_version']=='career-api/v1'
+ cli=sdk._registered['cli_command']['career_sim.cli']; called=[]
+ result=cli['executor']('agentops template career health',{},invoke_api=lambda op,args: called.append((op,args)) or health)
+ assert result['api_version']=='career-api/v1' and called==[('health.read',{})]
+ ui=sdk._registered['ui_extension']['career_sim.ui']; assert len(ui['routes'])==20 and ui['frontend_module'].endswith('/index.ts')
+'''
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join((str(c0), str(root)))
+        env["CAREER_ROOT"] = str(root)
+        completed = subprocess.run(
+            [sys.executable, "-P", "-c", script], cwd="/tmp", env=env,
+            text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
 
     def test_surface_routes_project_distinct_persisted_models(self):
         snapshot = self.create()

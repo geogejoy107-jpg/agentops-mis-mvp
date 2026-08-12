@@ -33,4 +33,5 @@ def register_cli() -> tuple[dict[str, Any], ...]:
         {"command": "agentops template career benchmark", "permission": "career_sim.permission.run", "api_operation": "benchmark.run"},
         {"command": "agentops template career health", "permission": "career_sim.permission.read", "api_operation": "health.read"},
         {"command": "agentops template career backup", "permission": "career_sim.permission.admin", "api_operation": "backup.create"},
+        {"command": "agentops template career outbox reconcile", "permission": "career_sim.permission.run", "api_operation": "outbox.reconcile"},
     )

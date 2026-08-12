@@ -84,6 +84,21 @@ class SimulatorTests(unittest.TestCase):
         self.assertIn("$.roadmap[0].period", result["violation_paths"])
         self.assertIn("$.field_provenance.skills", result["violation_paths"])
 
+    def test_leakage_evaluator_rejects_unknown_nested_and_scalar_shape_smuggling(self):
+        for field, key in (
+            ("organization", "role"), ("relationships", "manager"),
+            ("skills", "technical"), ("health", "energy"),
+            ("wealth", "cash"),
+        ):
+            with self.subTest(field=field, key=key):
+                observation = self.engine.observe()
+                observation[field][key] = {
+                    "unknown_nested": {"opaque": '{"event_month":48}'}
+                }
+                result = evaluate_future_isolation(observation)
+                self.assertFalse(result["pass"])
+                self.assertIn(f"$.{field}.{key}<type>", result["violation_paths"])
+
     def test_invalid_action_fails_without_state_change(self):
         before = self.engine.state.state_hash()
         action = CareerAction(

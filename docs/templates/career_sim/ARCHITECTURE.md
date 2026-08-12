@@ -20,20 +20,22 @@ allocation, relationship/skill/health/wealth, risk register, review/promotion,
 outcome and receipt. Career tables store bounded references such as
 `core_task_id`, `core_plan_id`, `core_run_id`; every reference is read back from
 Core before use and the Task→Project→Plan→Run→Identity graph must match exactly.
-There is no Career-owned outbox table. `CareerStore.save_step` calls the frozen
-shared `TransactionalOutboxPort.append_in_transaction` while its step
-transaction is open and validates the returned event/workspace/template/
-idempotency/correlation/sequence binding. A missing or malformed shared port
-rolls the domain step back. C0 must supply the integration adapter that joins
-the Core event transaction to this call; until that adapter is mounted and
-fault-injected at the integration head, cross-database atomicity is
+There is no Career-owned outbox authority table. Since Career and Core SQLite
+databases cannot share a transaction, `CareerStore.save_step` durably stores the
+exact event intent with the domain step, submits a deterministic Core
+idempotency key, and then binds the exact Core readback. A crash before or after
+the Core append leaves a `pending` intent which restart reconciliation replays
+without duplicating Core authority. This is a reliable dual-write protocol, not
+a cross-database atomicity claim. C0 real-adapter crash injection remains
 `INTEGRATION_PENDING`. Memory remains Core-only.
 
 Migration backup receipts and transaction bindings live in a sidecar SQLite
 lifecycle ledger, so restart cannot erase rollback or exact-once state. Each
 backup is bound to workspace, template, database identity, actor, approval,
-action hash and exact command. Backup and restore/rollback require Core
-authorization readback before touching the database. The adapter cannot mint
+action hash and exact command. Apply/readback/replay, backup and restore/rollback
+require signed, trusted, non-revoked Core terminal authorization readback. The
+frozen `backup(identity)` call consumes an injected Core lifecycle command
+context rather than changing the port signature. The adapter cannot mint
 Core identities: its lifecycle receipt must come from an
 injected MIS Core issuer and pass exact transaction/readback/action/workspace/
 template/approval binding checks.
@@ -51,9 +53,11 @@ Replay restores the initial snapshot and applies the persisted ordered action
 sequence. Official replay is delegated to the pinned official executor and is
 read-only. Official acceptance additionally requires month 48, termination, a
 contiguous official-target receipt chain, a non-reference exact distribution,
-and a trusted Core verifier's non-revoked exact binding for each of the 48
-unique receipt IDs. Each receipt binds month, previous/next state, action,
-request, run, simulator and terminal status. Official launches
+and a trusted Core verifier's non-revoked exact binding for 48 unique domain
+receipt IDs and 48 unique official receipt IDs. Each receipt binds workspace,
+episode, month, previous/next state, action, request, run and simulator.
+Promotion/export also requires a fresh Core-issued terminal acceptance receipt;
+direct Mapping flags and caller-provided verifiers fail closed. Official launches
 have a durable month/idempotency/action/request fence; uncertain timeouts
 reconcile only and never relaunch the side effect.
 
@@ -72,9 +76,9 @@ than `observed_through_month`.
 ## Production mount
 
 `templates.career_sim.integration:mount_career_template` is the single shared
-SDK mount hook. It registers bound API handlers, CLI operations and 20 AppShell
-route descriptors without editing C0 paths. Domain tests prove it is executable
-and handler-bound; the actual C0 router/AppShell call and browser E2E remain
+SDK mount hook. It registers exact manifest-bound API/CLI/UI implementation
+bundles without editing C0 paths. Tests mount into the real C0 TemplateSDK and
+invoke the live API/CLI/UI bundle; actual C0 router/AppShell and browser E2E remain
 integration-head gates.
 
 ## Agent team

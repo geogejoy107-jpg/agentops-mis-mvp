@@ -34,8 +34,12 @@ class MisCorePort(Protocol):
 
     def read_memory_review(self, review_id: str) -> Mapping[str, Any]: ...
 
-    def verify_official_receipt(
-        self, receipt: Mapping[str, Any], *, expected: Mapping[str, Any]
+    def read_official_receipt(
+        self, receipt_id: str, *, expected: Mapping[str, Any]
+    ) -> Mapping[str, Any]: ...
+
+    def read_official_acceptance_terminal(
+        self, receipt_id: str, *, expected: Mapping[str, Any]
     ) -> Mapping[str, Any]: ...
 
     def prepare_action(

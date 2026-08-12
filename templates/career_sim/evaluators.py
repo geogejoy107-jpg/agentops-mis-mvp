@@ -41,6 +41,87 @@ _RISK_KEYS = frozenset({"risk_id", "month", "kind", "severity", "status", "sourc
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
+def _is_integer(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _require_scalar(
+    violations: list[str], value: Any, *, path: str, kind: type,
+    minimum: int | float | None = None, maximum: int | float | None = None,
+) -> None:
+    valid = _is_integer(value) if kind is int else isinstance(value, kind)
+    if not valid or (kind is str and not value):
+        violations.append(f"{path}<type>")
+        return
+    if minimum is not None and value < minimum:
+        violations.append(f"{path}<range>")
+    if maximum is not None and value > maximum:
+        violations.append(f"{path}<range>")
+
+
+def _validate_observation_values(
+    observation: Mapping[str, Any], violations: list[str], *, observed_through: int,
+) -> None:
+    """Validate every allowlisted leaf; an allowlist without value schemas leaks."""
+
+    _require_scalar(violations, observation.get("episode_id"), path="$.episode_id", kind=str)
+    _require_scalar(
+        violations, observation.get("observed_through_month"),
+        path="$.observed_through_month", kind=int, minimum=0, maximum=48,
+    )
+    _require_scalar(violations, observation.get("state_month"), path="$.state_month", kind=int, minimum=0, maximum=48)
+    _require_scalar(violations, observation.get("performance"), path="$.performance", kind=int, minimum=0, maximum=100)
+    if observation.get("future_fields_omitted") is not True:
+        violations.append("$.future_fields_omitted")
+
+    scalar_objects: dict[str, dict[str, tuple[type, int | float | None, int | float | None]]] = {
+        "organization": {
+            "role": (str, None, None), "level": (int, 0, 100),
+            "tenure_months": (int, 0, 48),
+        },
+        "relationships": {name: (int, 0, 100) for name in ("manager", "peers", "network")},
+        "skills": {name: (int, 0, 100) for name in ("technical", "leadership", "communication")},
+        "health": {name: (int, 0, 100) for name in ("energy", "stress")},
+        "wealth": {
+            "cash": (int, None, None), "income": (int, 0, None), "expense": (int, 0, None),
+        },
+    }
+    for field, schema in scalar_objects.items():
+        value = observation.get(field)
+        if not isinstance(value, Mapping):
+            continue
+        for key, (kind, minimum, maximum) in schema.items():
+            _require_scalar(
+                violations, value.get(key), path=f"$.{field}.{key}", kind=kind,
+                minimum=minimum, maximum=maximum,
+            )
+
+    event = observation.get("current_event")
+    if isinstance(event, Mapping):
+        for key in ("event_id", "kind", "summary"):
+            _require_scalar(violations, event.get(key), path=f"$.current_event.{key}", kind=str)
+        _require_scalar(
+            violations, event.get("month"), path="$.current_event.month", kind=int,
+            minimum=0, maximum=observed_through,
+        )
+        if event.get("observed") is not True:
+            violations.append("$.current_event.observed")
+
+    risks = observation.get("active_risks")
+    if isinstance(risks, (list, tuple)):
+        for index, risk in enumerate(risks):
+            if not isinstance(risk, Mapping):
+                continue
+            for key in ("risk_id", "kind", "severity", "status", "source_ref"):
+                _require_scalar(
+                    violations, risk.get(key), path=f"$.active_risks[{index}].{key}", kind=str,
+                )
+            _require_scalar(
+                violations, risk.get("month"), path=f"$.active_risks[{index}].month",
+                kind=int, minimum=0, maximum=observed_through,
+            )
+
+
 def independent_reference_score(state: CareerState) -> float:
     score = (
         state.performance * 0.3
@@ -126,8 +207,6 @@ def evaluate_future_isolation(observation: Mapping[str, Any]) -> dict[str, Any]:
         violations.append("$.observed_through_month")
     if not 0 <= state_month <= observed_through <= 48:
         violations.append("$.observed_through_month")
-    if not isinstance(observation.get("episode_id"), str) or not observation.get("episode_id"):
-        violations.append("$.episode_id")
     if not isinstance(observation.get("state_hash"), str) or _SHA256_RE.fullmatch(str(observation.get("state_hash"))) is None:
         violations.append("$.state_hash")
 
@@ -160,11 +239,18 @@ def evaluate_future_isolation(observation: Mapping[str, Any]) -> dict[str, Any]:
     ):
         violations.append("$.legal_actions<type>")
 
+    _validate_observation_values(
+        observation, violations, observed_through=observed_through,
+    )
+
     provenance = observation.get("field_provenance")
     if not isinstance(provenance, Mapping) or set(provenance) != _PROVENANCE_KEYS:
         violations.append("$.field_provenance<schema>")
     else:
         for field in sorted(_PROVENANCE_KEYS):
+            if not _is_integer(provenance[field]):
+                violations.append(f"$.field_provenance.{field}")
+                continue
             try:
                 source_month = int(provenance[field])
             except (TypeError, ValueError):
@@ -208,8 +294,6 @@ def evaluate_future_isolation(observation: Mapping[str, Any]) -> dict[str, Any]:
             if decoded is not value and decoded != value:
                 temporal_walk(decoded, f"{path}<decoded>", depth + 1)
     temporal_walk(observation)
-    if observation.get("future_fields_omitted") is not True:
-        violations.append("$.future_fields_omitted")
     return {
         "schema_version": "career-future-isolation-evaluation/v1",
         "pass": not violations,

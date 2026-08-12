@@ -13,9 +13,10 @@ handlers under `/api/v1/templates/career_sim`:
 - `POST /benchmarks`
 - `GET /surfaces/{surface}`
 - `GET /health`
+- `POST /outbox/reconcile`
 
 The shared authenticated CLI registers profile validate, episode create,
-observe, step, resume, replay, benchmark, health and backup commands below
+observe, step, resume, replay, benchmark, health, backup and outbox reconcile commands below
 `agentops template career`. Shared C0 runtime performs transport/auth/session
 handling; domain handlers require a `PermissionContext` and a matching
 workspace. Route registrations contain callables when bound to a service; CLI

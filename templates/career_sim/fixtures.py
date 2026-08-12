@@ -94,8 +94,16 @@ class FakeMisCorePort:
     def read_memory_review(self, review_id):
         return self.reviews.get(review_id, {})
 
-    def verify_official_receipt(self, receipt, *, expected):
+    def read_official_receipt(self, receipt_id, *, expected):
         return {"verified": False, "signature_verified": False, "binding_hash": None, "receipt_status": "untrusted_test_double", "revoked": False, "readback_ok": True}
+
+    def read_official_acceptance_terminal(self, receipt_id, *, expected):
+        return {
+            "receipt_id": receipt_id, "verified": False,
+            "signature_verified": False, "binding_hash": None,
+            "receipt_status": "untrusted_test_double", "revoked": False,
+            "readback_ok": True,
+        }
 
     def prepare_action(self, action, *, idempotency_key):
         return {

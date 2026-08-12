@@ -44,8 +44,8 @@ real_integrations:
     receipt: null
 tests:
   passed:
-    - Python 3.11 Career domain suite (64 passed)
-    - Python 3.14 Career domain suite (64 passed)
+    - Python 3.11 Career domain suite (69 passed)
+    - Python 3.14 Career domain suite (69 passed)
     - Python 3.11 shared template runtime suite (25 passed, 1 skipped; 26 total)
     - Python 3.14 shared template runtime suite (25 passed, 1 skipped; 26 total)
     - JSON Schema Draft 2020-12 manifest/profile validation
@@ -64,7 +64,7 @@ open_defects:
   p0: []
   p1:
     - C0 shared router/AppShell has not invoked the Career SDK mount hook on integration head
-    - C0 shared TransactionalOutboxPort adapter cross-database atomicity is not integration-fault-tested
+    - C0 shared TransactionalOutboxPort real adapter reliable-protocol crash/restart is not integration-fault-tested
     - C0 shared UI dependency audit reports 4 high and 1 critical vulnerability
   p2: []
   p3: []
@@ -86,7 +86,7 @@ artifacts: []
 memory_candidates: []
 change_requests:
   - C0 invoke mount_career_template with authenticated Core and shared outbox dependencies, then browser E2E
-  - C0 fault-inject the shared outbox adapter across domain/Core transaction boundaries
+  - C0 fault-inject the reliable dual-write protocol across domain/Core crash boundaries
   - C0 remediate shared UI dependency audit without a C2 ownership violation
   - exact authorized official Career simulator distribution/version
 known_product_boundaries:
@@ -97,7 +97,7 @@ remaining_work:
   - pass real official 48-month/restart/replay/multiseed/independent-score acceptance
   - integrate and run through C0 shared openJiuwen runtime
   - invoke real AppShell/API/CLI mount hook and run UI E2E at integration head
-  - pass C0 shared outbox adapter cross-database fault injection
+  - pass C0 shared outbox adapter crash/restart/idempotent reconciliation fault injection
   - clear C0 shared UI high/critical dependency findings
   - obtain independent C0 corrective re-review
   - create Draft PR and complete cross-template/release gates in C0

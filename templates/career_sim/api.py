@@ -139,6 +139,15 @@ def health_handler(service: CareerSimService) -> dict[str, Any]:
     return {"api_version": API_CONTRACT_VERSION, "health": service.health()}
 
 
+def reconcile_outbox_handler(
+    service: CareerSimService, permission: PermissionContext,
+) -> dict[str, Any]:
+    return {
+        "api_version": API_CONTRACT_VERSION,
+        "records": list(service.reconcile_outbox(permission=permission)),
+    }
+
+
 def register_api_routes(service: CareerSimService | None = None) -> tuple[dict[str, Any], ...]:
     def bound(handler):
         if service is None:
@@ -155,4 +164,5 @@ def register_api_routes(service: CareerSimService | None = None) -> tuple[dict[s
         {"method": "POST", "path": "/api/v1/templates/career_sim/benchmarks", "handler": bound(benchmark_handler)},
         {"method": "GET", "path": "/api/v1/templates/career_sim/surfaces/{surface}", "handler": bound(surface_handler)},
         {"method": "GET", "path": "/api/v1/templates/career_sim/health", "handler": health_handler if service is None else lambda: health_handler(service)},
+        {"method": "POST", "path": "/api/v1/templates/career_sim/outbox/reconcile", "handler": bound(reconcile_outbox_handler)},
     )

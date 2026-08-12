@@ -39,7 +39,11 @@ CREATE TABLE IF NOT EXISTS career_steps (
     model_cost_usd REAL NOT NULL DEFAULT 0,
     model_calls INTEGER NOT NULL DEFAULT 0,
     runtime_receipt_id TEXT NOT NULL,
+    event_json TEXT NOT NULL,
+    delivery_status TEXT NOT NULL DEFAULT 'pending'
+      CHECK(delivery_status IN ('pending','bound')),
     core_event_id TEXT,
+    core_outbox_json TEXT,
     PRIMARY KEY(episode_id, month),
     UNIQUE(episode_id, idempotency_key)
 );

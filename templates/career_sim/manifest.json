@@ -84,7 +84,7 @@
     {"id": "career_sim.reference_fixture", "version": "1.0.0", "contract_version": "career-fixture/v1", "entrypoint": "templates.career_sim.fixtures:create_reference_fixture", "metadata": {"official_acceptance": false}}
   ],
   "migrations": [
-    {"id": "career_sim.migration_initial_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.career_sim.store:register_migration_adapter", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "eb1394bbebe24e8ab1e05062138e45669b4e9a582e34d376c82eb7cedcf1b5f1", "reversible": true}
+    {"id": "career_sim.migration_initial_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.career_sim.store:register_migration_adapter", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "f9fb4559668d4118ae562032c939067d2b67a6a782ce7941845be170f05364c7", "reversible": true}
   ],
   "permissions": [
     {"id": "career_sim.permission_read", "version": "1.0.0", "contract_version": "career-permission/v1", "entrypoint": "templates.career_sim.service:create_permission_context", "action": "career_sim.permission.read", "scope": "workspace", "risk": "low", "default": "allow"},
@@ -106,6 +106,6 @@
   ],
   "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
   "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
-  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "43fc666576c33523eac7316ec1f93a35ec8fc80b", "built_at": "2026-08-12T00:00:00Z"},
-  "integrity": {"algorithm": "sha256", "content_sha256": "bab5656a63c1500a061c1c70d30e21583a7872d73863f6f59ac4b35caac413fc", "signature": {"status": "unsigned_candidate"}}
+  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "b7fefbee65dbbdf0e3f7928827603e33296ed9b2", "built_at": "2026-08-12T00:00:00Z"},
+  "integrity": {"algorithm": "sha256", "content_sha256": "5ef761938ec98f7b331699ef09c4f79dba496cc64485967a07976e5aa4b6524f", "signature": {"status": "unsigned_candidate"}}
 }
