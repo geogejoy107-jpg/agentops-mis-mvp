@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 
 from template_runtime.contracts import canonical_json_sha256
 from template_runtime.openjiuwen_runtime import (
@@ -21,6 +23,8 @@ from template_runtime.protocols import (
 class FakeProvider:
     def __init__(self) -> None:
         self.raw = False
+        self.resume_calls = 0
+        self.reconcile_calls = 0
 
     def start(self, request):
         if self.raw:
@@ -39,30 +43,40 @@ class FakeProvider:
     def interrupt(self, runtime_request_id, reason):
         return {"state": "interrupted", "checkpoint_ref": "checkpoint_1"}
 
-    def resume(self, runtime_request_id, checkpoint_ref):
-        return {"state": "running", "checkpoint_ref": checkpoint_ref}
+    def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
+        self.resume_calls += 1
+        return {
+            "state": "running",
+            "checkpoint_ref": checkpoint_ref,
+            "resume_intent_token": resume_intent_token,
+        }
 
     def cancel(self, runtime_request_id):
         return {"state": "cancelled"}
 
-    def reconcile(self, runtime_request_id):
-        return {
+    def reconcile(self, runtime_request_id, resume_intent_token=None):
+        self.reconcile_calls += 1
+        result = {
             "state": "completed",
             "output_ref": "artifact:artifact_output_1",
         }
+        if resume_intent_token:
+            result["state"] = "running"
+            result["resume_intent_token"] = resume_intent_token
+        return result
 
 
 class FailingProvider(FakeProvider):
     def interrupt(self, runtime_request_id, reason):
         raise RuntimeError("upstream interrupt failed")
 
-    def resume(self, runtime_request_id, checkpoint_ref):
+    def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
         raise RuntimeError("upstream resume failed")
 
     def cancel(self, runtime_request_id):
         raise RuntimeError("upstream cancel failed")
 
-    def reconcile(self, runtime_request_id):
+    def reconcile(self, runtime_request_id, resume_intent_token=None):
         raise RuntimeError("upstream reconcile failed")
 
 
@@ -210,6 +224,160 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(replayed.runtime_receipt_id, resumed.runtime_receipt_id)
         self.assertEqual(replayed.receipt_hash, resumed.receipt_hash)
+        self.assertEqual(service.provider.resume_calls, 1)
+        self.assertEqual(service.provider.reconcile_calls, 0)
+
+    def test_resume_intent_survives_post_provider_receipt_crash_and_reconciles_once(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            conn = sqlite3.connect(database)
+            conn.row_factory = sqlite3.Row
+            provider = FakeProvider()
+            service = OpenJiuwenRuntimeService(
+                conn, provider=provider, version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
+                python_version_probe=lambda: (3, 11),
+            )
+            service.initialize()
+            service.start(runtime_request())
+            service.interrupt("runtime_request_1", "operator checkpoint")
+            action_hash = "b" * 64
+            service.wait_for_approval(
+                "runtime_request_1", action_hash=action_hash,
+                checkpoint_ref="checkpoint_1", tool_call_id="tool_call_1",
+            )
+            conn.executescript("""
+                CREATE TABLE approvals(approval_id TEXT PRIMARY KEY);
+                CREATE TABLE prepared_actions(
+                    action_id TEXT PRIMARY KEY,approval_id TEXT,workspace_id TEXT,
+                    run_id TEXT,requested_by_agent_id TEXT,action_type TEXT,
+                    target_resource TEXT,action_hash TEXT,status TEXT,
+                    consumed_at TEXT,provider_side_effect_id TEXT
+                );
+            """)
+            conn.execute("INSERT INTO approvals VALUES('approval_1')")
+            conn.execute(
+                "INSERT INTO prepared_actions VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                ("pa_1", "approval_1", "ws_1", "run_1", "agent_1",
+                 "template_runtime.resume", "runtime_request_1", action_hash,
+                 "approved", None, None),
+            )
+            conn.commit()
+            prepared = dict(conn.execute("SELECT * FROM prepared_actions").fetchone())
+            original = service._record_receipt
+
+            def crash_after_provider(*args, **kwargs):
+                raise RuntimeError("simulated process loss before receipt persistence")
+
+            service._record_receipt = crash_after_provider
+            with self.assertRaises(RuntimeError):
+                service.resume(
+                    "runtime_request_1", "checkpoint_1", action_hash,
+                    approval_id="approval_1", core_prepared_action=prepared,
+                )
+            self.assertEqual(provider.resume_calls, 1)
+            self.assertEqual(
+                conn.execute("SELECT status FROM prepared_actions").fetchone()[0],
+                "consumed",
+            )
+            self.assertEqual(
+                conn.execute("SELECT state FROM template_runtime_requests_v1").fetchone()[0],
+                RuntimeState.RESUMING.value,
+            )
+            service._record_receipt = original
+            conn.close()
+
+            restarted_conn = sqlite3.connect(database)
+            restarted_conn.row_factory = sqlite3.Row
+            restarted = OpenJiuwenRuntimeService(
+                restarted_conn, provider=provider,
+                version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
+                python_version_probe=lambda: (3, 11),
+            )
+            restarted.initialize()
+            receipt = restarted.resume(
+                "runtime_request_1", "checkpoint_1", action_hash,
+                approval_id="approval_1",
+                core_prepared_action=dict(
+                    restarted_conn.execute("SELECT * FROM prepared_actions").fetchone()
+                ),
+            )
+            self.assertEqual(provider.resume_calls, 1)
+            self.assertEqual(provider.reconcile_calls, 1)
+            self.assertEqual(receipt.state, RuntimeState.RUNNING)
+            self.assertEqual(
+                restarted_conn.execute(
+                    "SELECT status FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "finalized",
+            )
+            restarted_conn.close()
+
+    def test_resume_provider_observes_committed_core_consumption_and_intent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            writer = sqlite3.connect(database)
+            writer.row_factory = sqlite3.Row
+
+            class ObservingProvider(FakeProvider):
+                observed = None
+
+                def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
+                    reader = sqlite3.connect(database)
+                    self.observed = (
+                        reader.execute("SELECT status FROM prepared_actions").fetchone()[0],
+                        reader.execute(
+                            "SELECT status FROM template_runtime_resume_intents_v1"
+                        ).fetchone()[0],
+                        reader.execute(
+                            "SELECT state FROM template_runtime_requests_v1"
+                        ).fetchone()[0],
+                    )
+                    reader.close()
+                    return super().resume(
+                        runtime_request_id, checkpoint_ref, resume_intent_token
+                    )
+
+            provider = ObservingProvider()
+            service = OpenJiuwenRuntimeService(
+                writer, provider=provider, version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
+                python_version_probe=lambda: (3, 11),
+            )
+            service.initialize()
+            service.start(runtime_request())
+            service.interrupt("runtime_request_1", "checkpoint")
+            action_hash = "b" * 64
+            service.wait_for_approval(
+                "runtime_request_1", action_hash=action_hash,
+                checkpoint_ref="checkpoint_1", tool_call_id="tool_1",
+            )
+            writer.executescript("""
+                CREATE TABLE approvals(approval_id TEXT PRIMARY KEY);
+                CREATE TABLE prepared_actions(
+                    action_id TEXT PRIMARY KEY,approval_id TEXT,workspace_id TEXT,
+                    run_id TEXT,requested_by_agent_id TEXT,action_type TEXT,
+                    target_resource TEXT,action_hash TEXT,status TEXT
+                );
+            """)
+            writer.execute("INSERT INTO approvals VALUES('approval_1')")
+            writer.execute(
+                "INSERT INTO prepared_actions VALUES(?,?,?,?,?,?,?,?,?)",
+                ("pa_1", "approval_1", "ws_1", "run_1", "agent_1",
+                 "template_runtime.resume", "runtime_request_1", action_hash,
+                 "approved"),
+            )
+            writer.commit()
+            service.resume(
+                "runtime_request_1", "checkpoint_1", action_hash,
+                approval_id="approval_1",
+                core_prepared_action=dict(
+                    writer.execute("SELECT * FROM prepared_actions").fetchone()
+                ),
+            )
+            self.assertEqual(
+                provider.observed,
+                ("consumed", "dispatched", RuntimeState.RESUMING.value),
+            )
+            writer.close()
 
     def test_approval_wait_and_resume_require_exact_runtime_state(self) -> None:
         service = self.service(provider=FakeProvider())
@@ -272,12 +440,12 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
             "b" * 64,
             approval_id="approval_1",
         )
-        self.assertEqual(resumed.state, RuntimeState.FAILED)
+        self.assertEqual(resumed.state, RuntimeState.UNCERTAIN)
         self.assertEqual(resumed.error_code, TemplateErrorCode.RUNTIME_DEGRADED)
         self.assertEqual(resumed.approval_ids, ("approval_1",))
 
         reconciled = service.reconcile("runtime_request_resume")
-        self.assertEqual(reconciled.state, RuntimeState.DEGRADED)
+        self.assertEqual(reconciled.state, RuntimeState.UNCERTAIN)
         self.assertEqual(reconciled.error_code, TemplateErrorCode.RUNTIME_DEGRADED)
 
         cancel_hash = canonical_json_sha256(
@@ -382,13 +550,13 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
             def interrupt(self, runtime_request_id, reason):
                 return {"checkpoint_ref": "bad checkpoint", "cost_usd": -1}
 
-            def resume(self, runtime_request_id, checkpoint_ref):
+            def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
                 return {"state": "unknown", "cost_usd": float("nan")}
 
             def cancel(self, runtime_request_id):
                 return {"cost_usd": -1}
 
-            def reconcile(self, runtime_request_id):
+            def reconcile(self, runtime_request_id, resume_intent_token=None):
                 return {"state": "completed", "output_ref": "not-typed"}
 
         service = self.service(provider=InvalidControlProvider())
@@ -407,7 +575,7 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
         resumed = service.resume(
             "runtime_request_1", "checkpoint_1", "b" * 64, approval_id="approval_1"
         )
-        self.assertEqual(resumed.state, RuntimeState.FAILED)
+        self.assertEqual(resumed.state, RuntimeState.UNCERTAIN)
         self.assertEqual(resumed.error_code, TemplateErrorCode.RUNTIME_DEGRADED)
 
         cancel_hash = canonical_json_sha256(
@@ -419,7 +587,7 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(
             service.reconcile("runtime_request_1").state,
-            RuntimeState.DEGRADED,
+            RuntimeState.UNCERTAIN,
         )
 
 

@@ -126,7 +126,12 @@ export function TemplateLifecycleConsole({
   async function runtimeControl(action: "interrupt" | "cancel" | "reconcile") {
     setBusy(true); setError("");
     try {
-      const result = await controlTemplateRuntime(runtimeRequestId, action, action === "interrupt" ? { reason: "operator interrupt" } : {});
+      const body = action === "interrupt"
+        ? { reason: "operator interrupt" }
+        : action === "cancel"
+          ? { action_hash: String(runtimeResult?.cancel_action_hash || "") }
+          : {};
+      const result = await controlTemplateRuntime(runtimeRequestId, action, body);
       setRuntimeResult(result as unknown as Record<string, unknown>);
     } catch (value) { setError(value instanceof Error ? value.message : String(value)); }
     finally { setBusy(false); }
@@ -160,7 +165,7 @@ export function TemplateLifecycleConsole({
         <div className="mt-3 grid gap-2 md:grid-cols-2">
           {[[runtimeRequestId, setRuntimeRequestId, "Runtime request ID"], [runtimeProjectId, setRuntimeProjectId, "Project ID"], [runtimeAgentId, setRuntimeAgentId, "Agent ID"], [runtimeModel, setRuntimeModel, "Model"], [runtimePolicyHash, setRuntimePolicyHash, "Policy SHA-256"], [runtimeInputRef, setRuntimeInputRef, "artifact:input ID"]].map(([value, setter, placeholder]) => <input key={String(placeholder)} value={String(value)} onChange={(event) => (setter as (value: string) => void)(event.target.value)} placeholder={String(placeholder)} className={fieldClass} style={fieldStyle} />)}
         </div>
-        <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={startRuntime} className="rounded px-3 py-2 text-xs">Start</button>{(["interrupt", "cancel", "reconcile"] as const).map((action) => <button key={action} type="button" disabled={busy || !runtimeRequestId} onClick={() => runtimeControl(action)} className="rounded px-3 py-2 text-xs">{action}</button>)}</div>
+        <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={startRuntime} className="rounded px-3 py-2 text-xs">Start</button>{(["interrupt", "cancel", "reconcile"] as const).map((action) => <button key={action} type="button" disabled={busy || !runtimeRequestId || (action === "cancel" && !runtimeResult?.cancel_action_hash)} onClick={() => runtimeControl(action)} className="rounded px-3 py-2 text-xs">{action}</button>)}</div>
         {runtimeResult ? <pre className="mt-2 overflow-auto text-[10px]" style={{ color: "var(--mis-dim)" }}>{JSON.stringify(runtimeResult, null, 2)}</pre> : null}
       </details>
     </section>

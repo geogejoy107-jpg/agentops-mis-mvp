@@ -47,6 +47,22 @@ class OpenJiuwenGatewayProviderTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             provider.cancel("rr_1")
 
+    @patch("template_runtime.openjiuwen_provider.urlopen")
+    def test_resume_and_reconcile_send_exact_durable_intent_token(self, mocked_urlopen) -> None:
+        response = MagicMock(status=200)
+        response.read.return_value = b'{"state":"running","resume_intent_token":"token_1"}'
+        mocked_urlopen.return_value.__enter__.return_value = response
+        provider = OpenJiuwenGatewayProvider("https://gateway.example", "token")
+        provider.resume("rr_1", "checkpoint_1", "token_1")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(
+            json.loads(request.data),
+            {"checkpoint_ref": "checkpoint_1", "resume_intent_token": "token_1"},
+        )
+        provider.reconcile("rr_1", "token_1")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(json.loads(request.data), {"resume_intent_token": "token_1"})
+
 
 if __name__ == "__main__":
     unittest.main()

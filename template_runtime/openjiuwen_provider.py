@@ -38,14 +38,29 @@ class OpenJiuwenGatewayProvider:
     def interrupt(self, runtime_request_id: str, reason: str) -> Mapping[str, Any]:
         return self._post(f"/v1/runtime/{quote(runtime_request_id, safe='')}/interrupt", {"reason": reason})
 
-    def resume(self, runtime_request_id: str, checkpoint_ref: str) -> Mapping[str, Any]:
-        return self._post(f"/v1/runtime/{quote(runtime_request_id, safe='')}/resume", {"checkpoint_ref": checkpoint_ref})
+    def resume(
+        self, runtime_request_id: str, checkpoint_ref: str, resume_intent_token: str
+    ) -> Mapping[str, Any]:
+        return self._post(
+            f"/v1/runtime/{quote(runtime_request_id, safe='')}/resume",
+            {
+                "checkpoint_ref": checkpoint_ref,
+                "resume_intent_token": resume_intent_token,
+            },
+        )
 
     def cancel(self, runtime_request_id: str) -> Mapping[str, Any]:
         return self._post(f"/v1/runtime/{quote(runtime_request_id, safe='')}/cancel", {})
 
-    def reconcile(self, runtime_request_id: str) -> Mapping[str, Any]:
-        return self._post(f"/v1/runtime/{quote(runtime_request_id, safe='')}/reconcile", {})
+    def reconcile(
+        self, runtime_request_id: str, resume_intent_token: str | None = None
+    ) -> Mapping[str, Any]:
+        return self._post(
+            f"/v1/runtime/{quote(runtime_request_id, safe='')}/reconcile",
+            {"resume_intent_token": resume_intent_token}
+            if resume_intent_token
+            else {},
+        )
 
     def _post(self, path: str, payload: Mapping[str, Any]) -> Mapping[str, Any]:
         request = Request(

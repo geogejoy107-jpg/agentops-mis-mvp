@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import base64
+import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -13,7 +15,8 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 LOCKFILE = ROOT / "ui/start-building-app/package-lock.json"
 OPENJIUWEN_LOCK = ROOT / "template_runtime/openjiuwen-lock-v1.json"
-OUTPUT = ROOT / "docs/templates/platform/SBOM_CANDIDATE_V1.json"
+DEFAULT_OUTPUT = ROOT / "docs/templates/platform/SBOM_CANDIDATE_V1.json"
+SOURCE_COMMIT_SENTINEL = "generated-at-exact-candidate-commit"
 
 
 def package_name(path: str, value: dict) -> str:
@@ -71,6 +74,16 @@ def npm_component(path: str, value: dict) -> dict:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source-commit")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    args = parser.parse_args()
+    if args.source_commit is not None and not re.fullmatch(
+        r"[0-9a-f]{40}", args.source_commit
+    ):
+        parser.error("--source-commit must be an exact lowercase 40-hex commit")
+    source_commit = args.source_commit or SOURCE_COMMIT_SENTINEL
+    output = args.output.resolve()
     package_lock = json.loads(LOCKFILE.read_text(encoding="utf-8"))
     upstream = json.loads(OPENJIUWEN_LOCK.read_text(encoding="utf-8"))
     components = [
@@ -145,7 +158,7 @@ def main() -> int:
                     {"name": "agentops.canonical", "value": "false"},
                     {
                         "name": "agentops.source_commit",
-                        "value": "generated-at-exact-candidate-commit",
+                        "value": source_commit,
                     },
                 ],
             },
@@ -162,11 +175,19 @@ def main() -> int:
             },
         ],
     }
-    OUTPUT.write_text(
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
         json.dumps(bom, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    print(json.dumps({"ok": True, "components": len(components), "output": str(OUTPUT)}))
+    artifact_hash = hashlib.sha256(output.read_bytes()).hexdigest()
+    print(json.dumps({
+        "ok": True,
+        "components": len(components),
+        "source_commit": source_commit,
+        "output": str(output),
+        "sha256": artifact_hash,
+    }))
     return 0
 
 

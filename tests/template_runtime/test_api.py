@@ -58,20 +58,33 @@ CREATE TABLE prepared_actions (
 
 
 class FakeProvider:
+    def __init__(self):
+        self.resume_calls = 0
+        self.reconcile_calls = 0
+
     def start(self, request):
         return {"state": "completed", "output_ref": "artifact:artifact_output"}
 
     def interrupt(self, runtime_request_id, reason):
         return {"state": "interrupted", "checkpoint_ref": "checkpoint_1"}
 
-    def resume(self, runtime_request_id, checkpoint_ref):
-        return {"state": "running", "checkpoint_ref": checkpoint_ref}
+    def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
+        self.resume_calls += 1
+        return {
+            "state": "running", "checkpoint_ref": checkpoint_ref,
+            "resume_intent_token": resume_intent_token,
+        }
 
     def cancel(self, runtime_request_id):
         return {"state": "cancelled"}
 
-    def reconcile(self, runtime_request_id):
-        return {"state": "completed", "output_ref": "artifact:artifact_output"}
+    def reconcile(self, runtime_request_id, resume_intent_token=None):
+        self.reconcile_calls += 1
+        return {
+            "state": "running" if resume_intent_token else "completed",
+            "output_ref": "artifact:artifact_output",
+            **({"resume_intent_token": resume_intent_token} if resume_intent_token else {}),
+        }
 
 
 class TemplateAPITests(unittest.TestCase):
@@ -673,9 +686,10 @@ class TemplateAPITests(unittest.TestCase):
                 "allowed_tools": '["research_lab.tool.local"]',
             }
         )
+        provider = FakeProvider()
         runtime = OpenJiuwenRuntimeService(
             self.conn,
-            provider=FakeProvider(),
+            provider=provider,
             version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
             python_version_probe=lambda: (3, 11),
         )
@@ -711,6 +725,12 @@ class TemplateAPITests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         self.assertEqual(payload["state"], "completed")
+        self.assertEqual(
+            payload["cancel_action_hash"],
+            canonical_json_sha256(
+                {"runtime_request_id": "runtime_1", "operation": "cancel"}
+            ),
+        )
 
         runtime.interrupt("runtime_1", "prepare governed resume")
         runtime.wait_for_approval(
@@ -762,6 +782,51 @@ class TemplateAPITests(unittest.TestCase):
             ).fetchone()[0],
             "consumed",
         )
+        self.assertEqual(provider.resume_calls, 1)
+        self.assertEqual(provider.reconcile_calls, 0)
+
+        # Model a crash after provider success but before its receipt is durable.
+        # The durable intent must make API readback accept the consumed action,
+        # and the retry must reconcile instead of dispatching resume again.
+        self.conn.execute(
+            "DELETE FROM template_runtime_receipts_v1 WHERE approval_ids_json != '[]'"
+        )
+        self.conn.execute(
+            """UPDATE template_runtime_resume_intents_v1
+               SET status='dispatched' WHERE runtime_request_id='runtime_1'"""
+        )
+        self.conn.execute(
+            """UPDATE template_runtime_requests_v1
+               SET state='resuming' WHERE runtime_request_id='runtime_1'"""
+        )
+        self.conn.commit()
+        payload, status = handle_template_post(
+            self.conn,
+            "/api/v1/templates/runtime/runtime_1/resume",
+            {
+                "checkpoint_ref": "checkpoint_1",
+                "action_hash": "e" * 64,
+                "approval_id": "approval_resume",
+            },
+            workspace_id="ws_1",
+            actor_id="agent_1",
+            runtime_service=runtime,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(provider.resume_calls, 1)
+        self.assertEqual(provider.reconcile_calls, 1)
+        cancel_hash = payload["cancel_action_hash"]
+        payload, status = handle_template_post(
+            self.conn,
+            "/api/v1/templates/runtime/runtime_1/cancel",
+            {"action_hash": cancel_hash},
+            workspace_id="ws_1",
+            actor_id="agent_1",
+            runtime_service=runtime,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["state"], "cancelled")
+        self.assertEqual(payload["cancel_action_hash"], cancel_hash)
 
     def test_non_template_path_is_not_claimed(self) -> None:
         self.assertIsNone(

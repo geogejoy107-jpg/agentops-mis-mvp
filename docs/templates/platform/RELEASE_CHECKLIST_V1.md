@@ -20,7 +20,11 @@ passes on the exact integration commit.
 - Verify workspace metrics contain token/cost/latency and queue/lifecycle counts
   without raw payloads, secrets, prompts or responses.
 - Generate exact source/build/profile/migration/test/evidence SHA256 files and
-  replace the SBOM candidate source-commit placeholder.
+  generate the external RC SBOM with
+  `python3 scripts/generate_template_sbom.py --source-commit $(git rev-parse HEAD) --output /tmp/SBOM_RC.json`.
+  The tracked candidate intentionally retains a non-self-referential source
+  placeholder; only the external artifact may claim the exact commit, and its
+  printed SHA256 must be read back before promotion.
 - Obtain real Research, Career and Quant integration receipts. Mock/fixture
   receipts must remain labelled and cannot satisfy these gates.
 - Create MIS Artifact/Evaluation/Handoff records, then independently read back

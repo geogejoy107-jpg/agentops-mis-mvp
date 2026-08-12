@@ -54,6 +54,7 @@ class RuntimeState(str, Enum):
     INTERRUPTING = "interrupting"
     INTERRUPTED = "interrupted"
     RESUMING = "resuming"
+    UNCERTAIN = "uncertain"
     RECONCILING = "reconciling"
     COMPLETED = "completed"
     FAILED = "failed"

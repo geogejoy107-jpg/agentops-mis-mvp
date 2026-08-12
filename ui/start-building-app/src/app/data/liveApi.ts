@@ -4588,6 +4588,7 @@ export interface TemplateRuntimeReceiptV1 {
   output_ref?: string | null;
   checkpoint_ref?: string | null;
   error_code?: string | null;
+  cancel_action_hash: string;
 }
 
 export function prepareTemplateLifecycle(body: {

@@ -19,7 +19,11 @@ The adapter is fail closed:
   completed.
 
 Interrupt/resume uses a persisted checkpoint. Tool approval pauses bind an MIS
-Approval to an exact action hash; the action hash is consumed once. Runtime
+Approval to an exact action hash. Before contacting the provider, Core consumes
+the PreparedAction and commits a durable resume-intent token derived from the
+runtime request, checkpoint, action hash and Approval. Provider resume and
+reconcile receipts must echo that token; crash recovery is reconcile-only and
+never sends resume twice. Runtime
 receipts store only identifiers, references, counts, costs, latency, state, and
 hashes.
 

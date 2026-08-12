@@ -31,12 +31,14 @@ class RuntimeProvider(Protocol):
     def interrupt(self, runtime_request_id: str, reason: str) -> Mapping[str, Any]: ...
 
     def resume(
-        self, runtime_request_id: str, checkpoint_ref: str
+        self, runtime_request_id: str, checkpoint_ref: str, resume_intent_token: str
     ) -> Mapping[str, Any]: ...
 
     def cancel(self, runtime_request_id: str) -> Mapping[str, Any]: ...
 
-    def reconcile(self, runtime_request_id: str) -> Mapping[str, Any]: ...
+    def reconcile(
+        self, runtime_request_id: str, resume_intent_token: str | None = None
+    ) -> Mapping[str, Any]: ...
 
 
 RUNTIME_SCHEMA_SQL = """
@@ -90,6 +92,19 @@ CREATE TABLE IF NOT EXISTS template_runtime_receipts_v1 (
     receipt_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
     UNIQUE(runtime_request_id, revision),
+    FOREIGN KEY(runtime_request_id) REFERENCES template_runtime_requests_v1(runtime_request_id)
+);
+
+CREATE TABLE IF NOT EXISTS template_runtime_resume_intents_v1 (
+    resume_intent_token TEXT PRIMARY KEY,
+    runtime_request_id TEXT NOT NULL UNIQUE,
+    request_hash TEXT NOT NULL,
+    checkpoint_ref TEXT NOT NULL,
+    action_hash TEXT NOT NULL,
+    approval_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
     FOREIGN KEY(runtime_request_id) REFERENCES template_runtime_requests_v1(runtime_request_id)
 );
 
@@ -364,23 +379,20 @@ class OpenJiuwenRuntimeService:
     ) -> RuntimeReceipt:
         self._require_ready()
         row = self._request_row(runtime_request_id)
-        if row["action_hash_consumed_at"]:
-            if (
-                row["checkpoint_ref"] != checkpoint_ref
-                or row["pending_action_hash"] != action_hash
-                or not approval_id
-            ):
-                raise TemplatePlatformError(
-                    TemplateErrorCode.IDEMPOTENCY_CONFLICT,
-                    "Runtime resume replay differs from the consumed action.",
-                )
-            receipt = self.latest_receipt(runtime_request_id)
-            if approval_id not in receipt.approval_ids:
-                raise TemplatePlatformError(
-                    TemplateErrorCode.IDEMPOTENCY_CONFLICT,
-                    "Runtime resume replay uses another Approval.",
-                )
-            return receipt
+        intent = self._resume_intent(runtime_request_id)
+        if row["action_hash_consumed_at"] or intent:
+            self._validate_resume_replay(
+                row, intent, checkpoint_ref, action_hash, approval_id
+            )
+            if intent["status"] == "finalized":
+                receipt = self.latest_receipt(runtime_request_id)
+                if approval_id not in receipt.approval_ids:
+                    raise TemplatePlatformError(
+                        TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                        "Runtime resume replay uses another Approval.",
+                    )
+                return receipt
+            return self._reconcile_resume_intent(row, intent)
         if row["state"] != RuntimeState.WAITING_APPROVAL.value:
             raise TemplatePlatformError(
                 TemplateErrorCode.INVALID_STATE, "Runtime is not resumable."
@@ -401,6 +413,17 @@ class OpenJiuwenRuntimeService:
                 "Runtime resume requires an MIS Approval reference.",
             )
         self._require_core_authority_argument(core_prepared_action)
+        resume_intent_token = canonical_json_sha256(
+            {
+                "operation": "resume",
+                "runtime_request_id": runtime_request_id,
+                "request_hash": row["request_hash"],
+                "checkpoint_ref": checkpoint_ref,
+                "action_hash": action_hash,
+                "approval_id": approval_id,
+            }
+        )
+        now = _utc_now()
         try:
             self.conn.execute("BEGIN IMMEDIATE")
             if core_prepared_action is not None:
@@ -414,41 +437,59 @@ class OpenJiuwenRuntimeService:
                    action_hash_consumed_at=?,updated_at=? WHERE runtime_request_id=?""",
                 (
                     RuntimeState.RESUMING.value,
-                    _utc_now(),
-                    _utc_now(),
+                    now,
+                    now,
                     runtime_request_id,
                 ),
             )
+            self.conn.execute(
+                """INSERT INTO template_runtime_resume_intents_v1(
+                    resume_intent_token,runtime_request_id,request_hash,checkpoint_ref,action_hash,
+                    approval_id,status,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,'dispatched',?,?)""",
+                (
+                    resume_intent_token,
+                    runtime_request_id,
+                    row["request_hash"],
+                    checkpoint_ref,
+                    action_hash,
+                    approval_id,
+                    now,
+                    now,
+                ),
+            )
+            self.conn.commit()
         except Exception:
             self.conn.rollback()
             raise
         try:
             result = self._safe_provider_result(
-                self.provider.resume(runtime_request_id, checkpoint_ref)
+                self.provider.resume(
+                    runtime_request_id, checkpoint_ref, resume_intent_token
+                )
             )
+            self._require_resume_intent_token(result, resume_intent_token)
             state = self._runtime_state(result, RuntimeState.RUNNING)
-            receipt = self._record_receipt(
-                runtime_request_id,
-                state=state,
-                result={**result, "approval_ids": [approval_id]},
-                commit=False,
-            )
-            self.conn.commit()
-            return receipt
-        except Exception:
-            try:
+            with self.conn:
                 receipt = self._record_receipt(
                     runtime_request_id,
-                    state=RuntimeState.FAILED,
+                    state=state,
+                    result={**result, "approval_ids": [approval_id]},
+                    commit=False,
+                )
+                self._finalize_resume_intent(resume_intent_token)
+                return receipt
+        except Exception:
+            # The provider may have accepted the exact-token request. Never send
+            # resume twice: leave the durable intent for reconcile-only recovery.
+            with self.conn:
+                return self._record_receipt(
+                    runtime_request_id,
+                    state=RuntimeState.UNCERTAIN,
                     result={"approval_ids": [approval_id]},
                     error_code=TemplateErrorCode.RUNTIME_DEGRADED,
                     commit=False,
                 )
-                self.conn.commit()
-                return receipt
-            except Exception:
-                self.conn.rollback()
-                raise
 
     def cancel(self, runtime_request_id: str, action_hash: str) -> RuntimeReceipt:
         self._require_ready()
@@ -475,9 +516,14 @@ class OpenJiuwenRuntimeService:
 
     def reconcile(self, runtime_request_id: str) -> RuntimeReceipt:
         self._require_ready()
-        self._request_row(runtime_request_id)
+        row = self._request_row(runtime_request_id)
+        intent = self._resume_intent(runtime_request_id)
+        if intent and intent["status"] != "finalized":
+            return self._reconcile_resume_intent(row, intent)
         try:
-            result = self._safe_provider_result(self.provider.reconcile(runtime_request_id))
+            result = self._safe_provider_result(
+                self.provider.reconcile(runtime_request_id, None)
+            )
             state = self._runtime_state(result, RuntimeState.DEGRADED)
             if state == RuntimeState.COMPLETED and not result.get("output_ref"):
                 return self._record_receipt(
@@ -492,6 +538,98 @@ class OpenJiuwenRuntimeService:
                 state=RuntimeState.DEGRADED,
                 error_code=TemplateErrorCode.RUNTIME_DEGRADED,
             )
+
+    def _resume_intent(self, runtime_request_id: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM template_runtime_resume_intents_v1 WHERE runtime_request_id=?",
+            (runtime_request_id,),
+        ).fetchone()
+
+    def _validate_resume_replay(
+        self,
+        row: sqlite3.Row,
+        intent: sqlite3.Row | None,
+        checkpoint_ref: str,
+        action_hash: str,
+        approval_id: str | None,
+    ) -> None:
+        if (
+            intent is None
+            or row["checkpoint_ref"] != checkpoint_ref
+            or row["pending_action_hash"] != action_hash
+            or not approval_id
+            or intent["request_hash"] != row["request_hash"]
+            or intent["checkpoint_ref"] != checkpoint_ref
+            or intent["action_hash"] != action_hash
+            or intent["approval_id"] != approval_id
+        ):
+            raise TemplatePlatformError(
+                TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                "Runtime resume replay differs from the durable intent.",
+            )
+
+    @staticmethod
+    def _require_resume_intent_token(
+        result: Mapping[str, Any], resume_intent_token: str
+    ) -> None:
+        if result.get("resume_intent_token") != resume_intent_token:
+            raise TemplatePlatformError(
+                TemplateErrorCode.RECEIPT_INVALID,
+                "Runtime provider receipt does not bind the durable resume intent.",
+            )
+
+    def _finalize_resume_intent(self, resume_intent_token: str) -> None:
+        changed = self.conn.execute(
+            """UPDATE template_runtime_resume_intents_v1
+               SET status='finalized',updated_at=?
+               WHERE resume_intent_token=? AND status IN ('dispatched','reconciling')""",
+            (_utc_now(), resume_intent_token),
+        ).rowcount
+        if changed != 1:
+            raise TemplatePlatformError(
+                TemplateErrorCode.IDEMPOTENCY_CONFLICT,
+                "Runtime resume intent changed before receipt persistence.",
+            )
+
+    def _reconcile_resume_intent(
+        self, row: sqlite3.Row, intent: sqlite3.Row
+    ) -> RuntimeReceipt:
+        token = intent["resume_intent_token"]
+        with self.conn:
+            self.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='reconciling',updated_at=?
+                   WHERE resume_intent_token=? AND status!='finalized'""",
+                (_utc_now(), token),
+            )
+            self.conn.execute(
+                "UPDATE template_runtime_requests_v1 SET state=?,updated_at=? WHERE runtime_request_id=?",
+                (RuntimeState.RECONCILING.value, _utc_now(), row["runtime_request_id"]),
+            )
+        try:
+            result = self._safe_provider_result(
+                self.provider.reconcile(row["runtime_request_id"], token)
+            )
+            self._require_resume_intent_token(result, token)
+            state = self._runtime_state(result, RuntimeState.RUNNING)
+            with self.conn:
+                receipt = self._record_receipt(
+                    row["runtime_request_id"],
+                    state=state,
+                    result={**result, "approval_ids": [intent["approval_id"]]},
+                    commit=False,
+                )
+                self._finalize_resume_intent(token)
+                return receipt
+        except Exception:
+            with self.conn:
+                return self._record_receipt(
+                    row["runtime_request_id"],
+                    state=RuntimeState.UNCERTAIN,
+                    result={"approval_ids": [intent["approval_id"]]},
+                    error_code=TemplateErrorCode.RUNTIME_DEGRADED,
+                    commit=False,
+                )
 
     def latest_receipt(self, runtime_request_id: str) -> RuntimeReceipt:
         self._verify_receipt_chain(runtime_request_id)

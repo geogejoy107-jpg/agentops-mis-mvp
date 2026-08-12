@@ -772,6 +772,11 @@ def _require_runtime_resume_approval(
             (runtime_request_id,),
         ).fetchall()
     )
+    intent_exists = conn.execute(
+        """SELECT 1 FROM template_runtime_resume_intents_v1
+           WHERE runtime_request_id=? AND approval_id=? AND action_hash=?""",
+        (runtime_request_id, approval_id, action_hash),
+    ).fetchone()
     return _require_prepared_action(
         conn,
         approval_id=approval_id,
@@ -781,7 +786,7 @@ def _require_runtime_resume_approval(
         action_type="template_runtime.resume",
         target_resource=runtime_request_id,
         action_hash=action_hash,
-        expected_status="consumed" if receipt_exists else "approved",
+        expected_status="consumed" if receipt_exists or intent_exists else "approved",
     )
 
 
@@ -918,6 +923,12 @@ def _runtime_receipt(receipt: Any) -> dict[str, Any]:
     payload["event_ids"] = list(receipt.event_ids)
     payload["tool_call_ids"] = list(receipt.tool_call_ids)
     payload["approval_ids"] = list(receipt.approval_ids)
+    payload["cancel_action_hash"] = canonical_json_sha256(
+        {
+            "runtime_request_id": receipt.runtime_request_id,
+            "operation": "cancel",
+        }
+    )
     return payload
 
 

@@ -31,6 +31,8 @@ class TemplateUIContractTests(unittest.TestCase):
         self.assertIn("prepareTemplateGovernance", console)
         self.assertIn("restoreTemplateLifecycle", console)
         self.assertIn("startTemplateRuntime", console)
+        self.assertIn('action_hash: String(runtimeResult?.cancel_action_hash || "")', console)
+        self.assertIn("cancel_action_hash: string", api)
         self.assertIn("artifact_ids", console)
         self.assertIn("TemplateLifecycleConsole", page)
         self.assertIn('key={`${item.publisher}:${item.template_id}:${item.version}:${installation?.revision ?? "uninstalled"}`}', page)
