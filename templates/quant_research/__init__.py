@@ -24,6 +24,7 @@ from .models import (
     TradeRecord,
 )
 from .service import QuantResearchRequest, QuantResearchService
+from .integration import mount_quant_template
 
 __all__ = [
     "BacktestProtocol",
@@ -45,4 +46,5 @@ __all__ = [
     "RiskLimit",
     "SignalDefinition",
     "TradeRecord",
+    "mount_quant_template",
 ]
