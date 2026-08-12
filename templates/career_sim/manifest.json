@@ -1,0 +1,103 @@
+{
+  "schema_version": "template-manifest/v1",
+  "id": "career_sim",
+  "name": "Career Sim",
+  "version": "1.0.0",
+  "category": "decision_simulation",
+  "description": "Persistent, recoverable and replayable 48-month career decision simulation template.",
+  "publisher": "agentops-mis",
+  "license": "Apache-2.0",
+  "min_mis_version": "1.6.0",
+  "runtime_dependencies": [
+    {"id": "agentops-template-runtime", "kind": "runtime", "version": ">=1.0.0,<2.0.0"},
+    {"id": "openjiuwen", "kind": "runtime", "version": "==0.1.0", "optional": true},
+    {"id": "bdci-career-simulator", "kind": "python", "version": "==1.0.0", "optional": true}
+  ],
+  "capabilities": [
+    "career.agent_team", "career.benchmark", "career.cost_budget", "career.future_isolation",
+    "career.monthly_workflow", "career.persistence", "career.replay", "career.restart_restore",
+    "career.risk_register", "career.scoring"
+  ],
+  "domain_objects": [
+    {"id": "career_sim.domain.career_profile", "name": "CareerProfile", "authority": "template_domain"},
+    {"id": "career_sim.domain.career_goal", "name": "CareerGoal", "authority": "template_domain"},
+    {"id": "career_sim.domain.career_state_snapshot", "name": "CareerStateSnapshot", "authority": "template_domain"},
+    {"id": "career_sim.domain.organization_state", "name": "OrganizationState", "authority": "template_domain"},
+    {"id": "career_sim.domain.simulation_episode", "name": "SimulationEpisode", "authority": "template_domain"},
+    {"id": "career_sim.domain.simulation_month", "name": "SimulationMonth", "authority": "template_domain"},
+    {"id": "career_sim.domain.simulation_quarter", "name": "SimulationQuarter", "authority": "template_domain"},
+    {"id": "career_sim.domain.career_event", "name": "CareerEvent", "authority": "template_domain"},
+    {"id": "career_sim.domain.decision_option", "name": "DecisionOption", "authority": "template_domain"},
+    {"id": "career_sim.domain.chosen_action", "name": "ChosenAction", "authority": "template_domain"},
+    {"id": "career_sim.domain.energy_allocation", "name": "EnergyAllocation", "authority": "template_domain"},
+    {"id": "career_sim.domain.relationship_state", "name": "RelationshipState", "authority": "template_domain"},
+    {"id": "career_sim.domain.skill_state", "name": "SkillState", "authority": "template_domain"},
+    {"id": "career_sim.domain.health_state", "name": "HealthState", "authority": "template_domain"},
+    {"id": "career_sim.domain.wealth_state", "name": "WealthState", "authority": "template_domain"},
+    {"id": "career_sim.domain.risk_register", "name": "RiskRegister", "authority": "template_domain"},
+    {"id": "career_sim.domain.performance_review", "name": "PerformanceReview", "authority": "template_domain"},
+    {"id": "career_sim.domain.promotion_decision", "name": "PromotionDecision", "authority": "template_domain"},
+    {"id": "career_sim.domain.career_outcome", "name": "CareerOutcome", "authority": "template_domain"},
+    {"id": "career_sim.domain.career_receipt", "name": "CareerReceipt", "authority": "template_domain"},
+    {"name": "Run", "authority": "mis_core_reference", "core_authority_id": "mis_core.run"},
+    {"name": "Approval", "authority": "mis_core_reference", "core_authority_id": "mis_core.approval"},
+    {"name": "Artifact", "authority": "mis_core_reference", "core_authority_id": "mis_core.artifact"},
+    {"name": "Evaluation", "authority": "mis_core_reference", "core_authority_id": "mis_core.evaluation"},
+    {"name": "MemoryReview", "authority": "mis_core_reference", "core_authority_id": "mis_core.memory_review"},
+    {"name": "Audit", "authority": "mis_core_reference", "core_authority_id": "mis_core.audit"}
+  ],
+  "workflows": [
+    {"id": "career_sim.monthly_workflow", "version": "1.0.0", "contract_version": "career-workflow/v1", "entrypoint": "templates.career_sim.service:create_workflow"}
+  ],
+  "agents": [
+    {"id": "career_sim.agent_team", "version": "1.0.0", "contract_version": "openjiuwen-runtime/v1", "entrypoint": "templates.career_sim.policy:register_agent_team"}
+  ],
+  "skills": [
+    {"id": "career_sim.skills", "version": "1.0.0", "contract_version": "career-skills/v1", "entrypoint": "templates.career_sim.policy:register_skills"}
+  ],
+  "tools": [
+    {"id": "career_sim.simulator_step", "version": "1.0.0", "contract_version": "career-simulator/v1", "entrypoint": "templates.career_sim.simulator:create_reference_simulator", "risk": "medium", "side_effect": "internal_write", "approval": "policy"},
+    {"id": "career_sim.official_simulator", "version": "1.0.0", "contract_version": "career-simulator/v1", "entrypoint": "templates.career_sim.simulator:create_official_simulator", "risk": "high", "side_effect": "external_write", "approval": "always"}
+  ],
+  "policies": [
+    {"id": "career_sim.explainable_policy", "version": "1.0.0", "contract_version": "career-policy/v1", "entrypoint": "templates.career_sim.policy:create_policy"}
+  ],
+  "evaluators": [
+    {"id": "career_sim.score_evaluator", "version": "1.0.0", "contract_version": "career-evaluator/v1", "entrypoint": "templates.career_sim.evaluators:create_score_evaluator"},
+    {"id": "career_sim.leakage_evaluator", "version": "1.0.0", "contract_version": "career-evaluator/v1", "entrypoint": "templates.career_sim.evaluators:create_leakage_evaluator"}
+  ],
+  "memory": {"candidate_only": true, "source_refs_required": true, "shared_memory": "deny_by_default", "conflict_policy": "stale_or_superseded"},
+  "ui_extensions": [
+    {"id": "career_sim.ui", "version": "1.0.0", "contract_version": "career-ui/v1", "entrypoint": "templates.career_sim.ui:register_ui_extensions", "route": "/solutions/career_sim/home", "nav_label": "Career Sim", "permission": "career_sim.permission.read", "metadata": {"frontend_module": "templates/career_sim/ui/index.ts", "surface_count": 20}}
+  ],
+  "reports": [
+    {"id": "career_sim.episode_report", "version": "1.0.0", "contract_version": "career-report/v1", "entrypoint": "templates.career_sim.reports:create_report_exporter"}
+  ],
+  "fixtures": [
+    {"id": "career_sim.reference_fixture", "version": "1.0.0", "contract_version": "career-fixture/v1", "entrypoint": "templates.career_sim.fixtures:create_reference_fixture", "metadata": {"official_acceptance": false}}
+  ],
+  "migrations": [
+    {"id": "career_sim.migration_initial_v1", "version": "1.0.0", "contract_version": "template-migration/v1", "entrypoint": "templates.career_sim.store:register_domain_repository", "from_version": "0.0.0", "to_version": "1.0.0", "checksum": "50671e7be5acb4d9975d404666171b60ae78a0d254cd13cc214e6d2f7df66e8b", "reversible": true}
+  ],
+  "permissions": [
+    {"id": "career_sim.permission_read", "version": "1.0.0", "contract_version": "career-permission/v1", "entrypoint": "templates.career_sim.service:create_permission_context", "action": "career_sim.permission.read", "scope": "workspace", "risk": "low", "default": "allow"},
+    {"id": "career_sim.permission_run", "version": "1.0.0", "contract_version": "career-permission/v1", "entrypoint": "templates.career_sim.service:create_permission_context", "action": "career_sim.permission.run", "scope": "run", "risk": "medium", "default": "ask"},
+    {"id": "career_sim.permission_admin", "version": "1.0.0", "contract_version": "career-permission/v1", "entrypoint": "templates.career_sim.service:create_permission_context", "action": "career_sim.permission.admin", "scope": "workspace", "risk": "high", "default": "deny"}
+  ],
+  "api_routes": [
+    {"id": "career_sim.api", "version": "1.0.0", "contract_version": "career-api/v1", "entrypoint": "templates.career_sim.api:register_api_routes"}
+  ],
+  "cli_commands": [
+    {"id": "career_sim.cli", "version": "1.0.0", "contract_version": "career-cli/v1", "entrypoint": "templates.career_sim.cli:register_cli"}
+  ],
+  "testing_hooks": [
+    {"id": "career_sim.testing", "version": "1.0.0", "contract_version": "career-testing/v1", "entrypoint": "templates.career_sim.fixtures:create_reference_fixture"}
+  ],
+  "exports": [
+    {"id": "career_sim.export", "version": "1.0.0", "contract_version": "career-report/v1", "entrypoint": "templates.career_sim.reports:export_submission"}
+  ],
+  "upgrade_policy": {"preview_required": true, "approval_required": true, "backup_required": true, "rollback_required": true, "readback_required": true, "receipt_required": true, "compatibility": "semver"},
+  "uninstall_policy": {"preview_required": true, "approval_required": true, "readback_required": true, "receipt_required": true, "archive_history": true, "data_policy": "archive"},
+  "provenance": {"source_repository": "geogejoy107-jpg/agentops-mis-mvp", "source_commit": "1bce8f9e0312df9a29635a6988b62cd297b1ab14", "built_at": "2026-08-12T00:00:00Z"},
+  "integrity": {"algorithm": "sha256", "content_sha256": "67074f67e32d22b338938755f5477fe7212e77cf8016818caa386597d5aba699", "signature": {"status": "unsigned_candidate"}}
+}

@@ -1,0 +1,88 @@
+line: career
+LINE_COMPLETE: false
+line_status: BLOCKED_EXTERNALLY
+repository: geogejoy107-jpg/agentops-mis-mvp
+branch: feature/template-career-sim-v1
+base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
+head_commit: resolve with git rev-parse HEAD after commit
+pr: null
+target_branch: integration/template-platform-v1
+manifest_version: template-manifest/v1
+profile_versions:
+  - bdci_2026_career@1.0.0
+shared_contract_versions:
+  manifest: template-manifest/v1
+  api: template-platform-api/v1
+  event: template-event/v1
+  runtime: openjiuwen-runtime/v1
+  migration: template-migration/v1
+  profile: product-profile/v1
+files_changed:
+  - templates/career_sim/**
+  - profiles/bdci_2026_career/**
+  - tests/templates/career_sim/**
+  - docs/templates/career_sim/**
+migrations:
+  - career_sim.migration.initial_v1
+api_changes:
+  - career-api/v1 SDK handler registrations
+ui_routes:
+  - /solutions/career_sim/* (20 registered page descriptors)
+real_integrations:
+  - name: local SQLite persistence and recovery
+    status: PASS
+    receipt: unit and restart/replay test evidence on exact commit
+  - name: deterministic offline/reference Career simulator
+    status: PASS_OFFLINE_REFERENCE_ONLY
+    receipt: 48-month, restart, replay and multiseed test evidence on exact commit
+  - name: official Career simulator
+    status: NOT_AVAILABLE
+    receipt: null
+  - name: shared openJiuwen runtime
+    status: NOT_INSTALLED_SHARED_BLOCKER
+    receipt: null
+tests:
+  passed:
+    - Python 3.11 Career domain suite (44 tests)
+    - Python 3.14 Career domain suite (44 tests)
+    - JSON Schema Draft 2020-12 manifest/profile validation
+    - frozen dependency-free manifest/profile semantic validation
+    - Python 3.11 and 3.14 compile
+    - git diff/check, exact path-scope and secret-pattern gates
+  failed: []
+  skipped: []
+security_review: PASS_INTERNAL (official/shared-runtime integration pending)
+concurrency_recovery_review: PASS_INTERNAL
+domain_review: PASS_INTERNAL_OFFLINE_REFERENCE_ONLY
+open_defects:
+  p0: []
+  p1: []
+  p2: []
+  p3: []
+docs:
+  - ACCEPTANCE_MATRIX.md
+  - README.md
+  - ARCHITECTURE.md
+  - API_CLI.md
+  - OPERATIONS.md
+  - SECURITY.md
+  - OFFICIAL_SIMULATOR_INTEGRATION.md
+  - RELEASE_NOTES_1.0.0.md
+operations:
+  - migration dry-run/readback
+  - restart/reconcile
+  - backup/restore/rollback
+  - degraded official integration health
+artifacts: []
+memory_candidates: []
+change_requests: []
+known_product_boundaries:
+  - not for real hiring, firing, promotion or sensitive employee decisions
+  - simulated outcomes do not predict real life
+remaining_work:
+  - provide and authorize exact official/target Career simulator
+  - pass real official 48-month/restart/replay/multiseed/independent-score acceptance
+  - integrate and run through C0 shared openJiuwen runtime
+  - integrate real AppShell/API/CLI routes and run UI E2E at integration head
+  - create Draft PR and complete cross-template/release gates in C0
+canonical: false
