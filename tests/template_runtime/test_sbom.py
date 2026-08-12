@@ -4,6 +4,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -11,27 +12,78 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TemplateSBOMTests(unittest.TestCase):
+    @contextmanager
+    def exact_generator_tree(self):
+        with tempfile.TemporaryDirectory(prefix="template-sbom-exact-") as directory:
+            tree = Path(directory) / "tree"
+            subprocess.run(
+                ["git", "worktree", "add", "--detach", str(tree), "HEAD"],
+                cwd=ROOT, check=True, capture_output=True, text=True,
+            )
+            try:
+                generator = Path("scripts/generate_template_sbom.py")
+                (tree / generator).write_bytes((ROOT / generator).read_bytes())
+                dirty = subprocess.run(
+                    ["git", "diff", "--quiet", "--", str(generator)], cwd=tree,
+                ).returncode
+                if dirty:
+                    subprocess.run(
+                        ["git", "add", str(generator)], cwd=tree, check=True,
+                    )
+                    subprocess.run(
+                        [
+                            "git", "-c", "user.name=Template SBOM Test",
+                            "-c", "user.email=template-sbom@example.invalid",
+                            "commit", "-m", "test: exact SBOM generator",
+                        ],
+                        cwd=tree, check=True, capture_output=True, text=True,
+                    )
+                commit = subprocess.run(
+                    ["git", "rev-parse", "HEAD"], cwd=tree, check=True,
+                    capture_output=True, text=True,
+                ).stdout.strip()
+                yield tree, commit
+            finally:
+                subprocess.run(
+                    ["git", "worktree", "remove", "--force", str(tree)],
+                    cwd=ROOT, check=True, capture_output=True, text=True,
+                )
+
     def test_sbom_is_complete_deterministic_and_lock_bound(self) -> None:
         output = ROOT / "docs/templates/platform/SBOM_CANDIDATE_V1.json"
         before = output.read_bytes()
-        subprocess.run(
-            ["python3", "scripts/generate_template_sbom.py"],
-            cwd=ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(output.read_bytes(), before)
+        with tempfile.TemporaryDirectory(prefix="template-sbom-candidate-") as directory:
+            generated = Path(directory) / "candidate.json"
+            subprocess.run(
+                [
+                    "python3", "scripts/generate_template_sbom.py",
+                    "--output", str(generated),
+                ],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(generated.read_bytes(), before)
         data = json.loads(before)
         lock = json.loads(
             (ROOT / "ui/start-building-app/package-lock.json").read_text()
         )
-        expected = len([path for path in lock["packages"] if path]) + 2
+        resolution = json.loads(
+            (ROOT / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json").read_text()
+        )
+        expected = (
+            len([path for path in lock["packages"] if path])
+            + 1
+            + resolution["package_count"]
+        )
         self.assertEqual(len(data["components"]), expected)
         self.assertEqual(data["bomFormat"], "CycloneDX")
         refs = [item["bom-ref"] for item in data["components"]]
         self.assertEqual(len(refs), len(set(refs)))
         self.assertIn("pkg:pypi/openjiuwen@0.1.16", refs)
+        python_refs = [ref for ref in refs if ref.startswith("pkg:pypi/")]
+        self.assertEqual(len(python_refs), resolution["package_count"] + 1)
         upstream = next(
             item for item in data["components"]
             if item["bom-ref"] == "pkg:pypi/openjiuwen@0.1.16"
@@ -47,22 +99,18 @@ class TemplateSBOMTests(unittest.TestCase):
         )
 
     def test_external_rc_sbom_binds_exact_commit_and_is_repeatable(self) -> None:
-        commit = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
-            capture_output=True, text=True,
-        ).stdout.strip()
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "sbom.json"
+        with self.exact_generator_tree() as (tree, commit):
+            output = tree.parent / "sbom.json"
             command = [
                 "python3", "scripts/generate_template_sbom.py",
                 "--source-commit", commit, "--output", str(output),
             ]
             first = subprocess.run(
-                command, cwd=ROOT, check=True, capture_output=True, text=True,
+                command, cwd=tree, check=True, capture_output=True, text=True,
             )
             before = output.read_bytes()
             second = subprocess.run(
-                command, cwd=ROOT, check=True, capture_output=True, text=True,
+                command, cwd=tree, check=True, capture_output=True, text=True,
             )
             self.assertEqual(output.read_bytes(), before)
             first_result = json.loads(first.stdout)
@@ -75,17 +123,63 @@ class TemplateSBOMTests(unittest.TestCase):
                 for item in data["metadata"]["component"]["properties"]
             }
             self.assertEqual(metadata_properties["agentops.source_commit"], commit)
+            properties = {
+                item["name"]: item["value"] for item in data["properties"]
+            }
+            self.assertIn("darwin_arm64_python_311_only", properties[
+                "agentops.python_resolution_limitations"
+            ])
 
     def test_external_rc_sbom_rejects_non_exact_commit(self) -> None:
-        completed = subprocess.run(
-            [
-                "python3", "scripts/generate_template_sbom.py",
-                "--source-commit", "not-a-commit", "--output", "/tmp/invalid.json",
-            ],
-            cwd=ROOT, capture_output=True, text=True,
-        )
-        self.assertNotEqual(completed.returncode, 0)
-        self.assertIn("exact lowercase 40-hex commit", completed.stderr)
+        with self.exact_generator_tree() as (tree, _commit):
+            historical = subprocess.run(
+                ["git", "rev-parse", "HEAD^"], cwd=tree, check=True,
+                capture_output=True, text=True,
+            ).stdout.strip()
+            for invalid in ("not-a-commit", "0" * 40, historical):
+                with self.subTest(invalid=invalid):
+                    completed = subprocess.run(
+                        [
+                            "python3", "scripts/generate_template_sbom.py",
+                            "--source-commit", invalid,
+                            "--output", str(tree.parent / "invalid.json"),
+                        ],
+                        cwd=tree, capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(completed.returncode, 0)
+
+    def test_external_rc_sbom_rejects_tracked_dependency_drift(self) -> None:
+        with self.exact_generator_tree() as (tree, commit):
+            resolution = (
+                tree
+                / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json"
+            )
+            resolution.write_bytes(resolution.read_bytes() + b"\n")
+            completed = subprocess.run(
+                [
+                    "python3", "scripts/generate_template_sbom.py",
+                    "--source-commit", commit,
+                    "--output", str(tree.parent / "drifted-sbom.json"),
+                ],
+                cwd=tree, capture_output=True, text=True,
+            )
+            self.assertNotEqual(completed.returncode, 0)
+            self.assertIn("tracked SBOM input drifted", completed.stderr)
+
+    def test_external_rc_sbom_rejects_dirty_generator(self) -> None:
+        with self.exact_generator_tree() as (tree, commit):
+            generator = tree / "scripts/generate_template_sbom.py"
+            generator.write_bytes(generator.read_bytes() + b"\n")
+            completed = subprocess.run(
+                [
+                    "python3", "scripts/generate_template_sbom.py",
+                    "--source-commit", commit,
+                    "--output", str(tree.parent / "dirty-generator-sbom.json"),
+                ],
+                cwd=tree, capture_output=True, text=True,
+            )
+            self.assertNotEqual(completed.returncode, 0)
+            self.assertIn("generator drifted", completed.stderr)
 
 
 if __name__ == "__main__":

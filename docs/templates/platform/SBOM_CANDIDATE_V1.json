@@ -15,6 +15,2932 @@
       "version": "0.1.0"
     },
     {
+      "bom-ref": "pkg:pypi/aiofiles@25.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/bc/8a/340a1555ae33d7354dbca4faa54948d76d89a27ceef032c8c3bc661d003e/aiofiles-25.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "abe311e527c862958650f9438e859c1fa7568a141b22abcd015e120e86a85695"
+        }
+      ],
+      "name": "aiofiles",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/aiofiles@25.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "25.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/aiohappyeyeballs@2.7.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/71/43/1947f06babed6b3f1d7f38b0c767f52df66bfb2bc10b468c4a7de9eceff2/aiohappyeyeballs-2.7.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472"
+        }
+      ],
+      "name": "aiohappyeyeballs",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/aiohappyeyeballs@2.7.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.7.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/aiohttp@3.14.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b9/3f/01264f820ee2e3712a827892b1cd6ff80f3300c1fcbffbb45714a915d47a/aiohttp-3.14.3-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "21c016079415ed3fd676963e9793700a566d85dbbd6bfc564b9b2d209147dcc8"
+        }
+      ],
+      "name": "aiohttp",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/aiohttp@3.14.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.14.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/aiosignal@1.4.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e"
+        }
+      ],
+      "name": "aiosignal",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/aiosignal@1.4.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.4.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/alembic@1.19.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/20/89/e62cc37b69ad357cc8ecd6e7367f5245f523d3cbb338a66197212bdf6749/alembic-1.19.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b39018cb3d9413a19cbd54cf3c02ad33998641f0538eb77413a488a21c3e14be"
+        }
+      ],
+      "name": "alembic",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/alembic@1.19.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.19.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/annotated-doc@0.0.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/3e/30/e900b21425a860e195f32e37657aa1f7c7f2b1bfb26f03ca209b90933c06/annotated_doc-0.0.5-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101"
+        }
+      ],
+      "name": "annotated-doc",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/annotated-doc@0.0.5",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.0.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/annotated-types@0.8.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+        }
+      ],
+      "name": "annotated-types",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/annotated-types@0.8.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/anyio@4.14.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/da/35/f2287558c17e29fafc8ef3daf819bb9834061cfa43bff8014f7df7f63bdc/anyio-4.14.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494"
+        }
+      ],
+      "name": "anyio",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/anyio@4.14.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.14.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/attrs@26.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+        }
+      ],
+      "name": "attrs",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/attrs@26.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "26.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/authlib@1.7.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/fb/95/adcb68e20c34162e9135f370d6e31737719c2b6f94bc953fe7ed1f10fe21/authlib-1.7.2-py2.py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3e1faedc9d87e7d56a164eca3ccb6ace0d61b94abe83e92242f8dc8bba9b4a9f"
+        }
+      ],
+      "name": "Authlib",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/authlib@1.7.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.7.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/backports.tarfile@1.2.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b9/fa/123043af240e49752f1c4bd24da5053b6bd00cad78c2be53c0d1e8b975bc/backports.tarfile-1.2.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "77e284d754527b01fb1e6fa8a1afe577858ebe4e9dad8919e34c862cb399bc34"
+        }
+      ],
+      "name": "backports.tarfile",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/backports.tarfile@1.2.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.2.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/beartype@0.22.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/71/cc/18245721fa7747065ab478316c7fea7c74777d07f37ae60db2e84f8172e8/beartype-0.22.9-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d16c9bbc61ea14637596c5f6fbff2ee99cbe3573e46a716401734ef50c3060c2"
+        }
+      ],
+      "name": "beartype",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/beartype@0.22.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.22.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/beautifulsoup4@4.15.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/88/c6/92fcd42f1ba33e1184263f25bfabf3d27c383410470f169e4b8163bf9c17/beautifulsoup4-4.15.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9"
+        }
+      ],
+      "name": "beautifulsoup4",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/beautifulsoup4@4.15.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.15.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/burner-redis@0.1.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/2f/4e/ce5c91b884ac37fcd380756402536f8810964014097950900517ce8bd30c/burner_redis-0.1.7-cp310-abi3-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a3d9569a376b690fb5876d454e4904443332dc3ad5c0057e149fc2ad220bf599"
+        }
+      ],
+      "name": "burner-redis",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/burner-redis@0.1.7",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.1.7"
+    },
+    {
+      "bom-ref": "pkg:pypi/cacheout@0.16.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/72/14/a89bb55107b8a9b586c8878f47d0b7750c3688c209f05f915e70de74880d/cacheout-0.16.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1a52d9aa8b1e9720d8453b061348f15795578231f9ec4ad376fec49e717d0ed8"
+        }
+      ],
+      "name": "cacheout",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cacheout@0.16.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/cachetools@7.1.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e4/d8/767faeda872075724b95dd675466a645f1b92aadcdcf2d1429dcfd76c176/cachetools-7.1.7-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ef98ef375ad188819ef2f9b3645e3987f4b8c5b7550e436ad998c2de78296df0"
+        }
+      ],
+      "name": "cachetools",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cachetools@7.1.7",
+      "scope": "optional",
+      "type": "library",
+      "version": "7.1.7"
+    },
+    {
+      "bom-ref": "pkg:pypi/certifi@2026.7.22",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775"
+        }
+      ],
+      "name": "certifi",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/certifi@2026.7.22",
+      "scope": "optional",
+      "type": "library",
+      "version": "2026.7.22"
+    },
+    {
+      "bom-ref": "pkg:pypi/cffi@2.1.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/cd/95/31b535a9f0220ae9f357de4a08d57ce89cb417653c2fd9f075f50822a388/cffi-2.1.1-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "398aff33cee2767e3e781d2554c54bd0dff386bb437581e0d8011fde1a942ec1"
+        }
+      ],
+      "name": "cffi",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.1.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/charset-normalizer@3.4.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/0b/e3/85ec501f206fb049259288c1f3506e53876937fb00edb47009348e66756b/charset_normalizer-3.4.9-cp311-cp311-macosx_10_9_universal2.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0e94703ec9684807f20cfb5eed95c70f67f2a8f21ad620146d7b5a13677b93e5"
+        }
+      ],
+      "name": "charset-normalizer",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/charset-normalizer@3.4.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.4.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/click@8.4.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/fb/e2/79c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5/click-8.4.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76"
+        }
+      ],
+      "name": "click",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/click@8.4.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "8.4.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/cloudpickle@3.1.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9acb47f6afd73f60dc1df93bb801b472f05ff42fa6c84167d25cb206be1fbf4a"
+        }
+      ],
+      "name": "cloudpickle",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cloudpickle@3.1.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.1.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/cronsim@2.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/fb/1a/02f105147f7f2e06ed4f734ff5a6439590bb275a53dd91fc73df6312298a/cronsim-2.7-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1e1431fa08c51dc7f72e67e571c7c7a09af26420169b607badd4ca9677ffad1e"
+        }
+      ],
+      "name": "cronsim",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cronsim@2.7",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.7"
+    },
+    {
+      "bom-ref": "pkg:pypi/cryptography@50.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c5/5c/59086b4aac5e879d38ddbcf74e4be7ade89cebc3eb199a55da998c3bb46a/cryptography-50.0.0-cp311-abi3-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "031e2d5dd4bb9caa3ca9c82e5a197fd8ae680232cee62603d1a813f3f07e3d03"
+        }
+      ],
+      "name": "cryptography",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cryptography@50.0.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "50.0.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/cyclopts@4.22.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/83/58/bcab9c33fb7a25a1f5970f357c5b19729bc81d50615d2f737b20c4255909/cyclopts-4.22.5-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cf9ce285836053d156730ea4ea0ad0c75cf63beb3f3d8edf222a795bc57666ab"
+        }
+      ],
+      "name": "cyclopts",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/cyclopts@4.22.5",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.22.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/dashscope@1.26.6",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/2f/9d/d46e56fd96253d34a3bf7140b7abf3cc4e34cf9042f7dcbd57d729fd9f5d/dashscope-1.26.6-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "55a333c7b7465831b43b700d41a1209d38f2d952dfe24ca5ff44a3efe8271a87"
+        }
+      ],
+      "name": "dashscope",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/dashscope@1.26.6",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.26.6"
+    },
+    {
+      "bom-ref": "pkg:pypi/diskcache@5.6.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/3f/27/4570e78fc0bf5ea0ca45eb1de3818a23787af9b390c0b0a0033a1b8236f9/diskcache-5.6.3-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5e31b2d5fbad117cc363ebaf6b689474db18a1f6438bc82358b024abd4c2ca19"
+        }
+      ],
+      "name": "diskcache",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/diskcache@5.6.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "5.6.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/distro@1.9.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/12/b3/231ffd4ab1fc9d679809f356cebee130ac7daa00d6d6f3206dd4fd137e9e/distro-1.9.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2"
+        }
+      ],
+      "name": "distro",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/distro@1.9.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.9.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/dnspython@2.8.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ba/5a/18ad964b0086c6e62e2e7500f7edc89e3faa45033c71c1893d34eed2b2de/dnspython-2.8.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "01d9bbc4a2d76bf0db7c1f729812ded6d912bd318d3b1cf81d30c0f845dbf3af"
+        }
+      ],
+      "name": "dnspython",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/dnspython@2.8.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/docstring-parser@0.18.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a7/5f/ed01f9a3cdffbd5a008556fc7b2a08ddb1cc6ace7effa7340604b1d16699/docstring_parser-0.18.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b3fcbed555c47d8479be0796ef7e19c2670d428d72e96da63f3a40122860374b"
+        }
+      ],
+      "name": "docstring_parser",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/docstring-parser@0.18.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.18.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/docx2txt@0.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d6/51/756e71bec48ece0ecc2a10e921ef2756e197dcb7e478f2b43673b6683902/docx2txt-0.9-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e3718c0653fd6f2fcf4b51b02a61452ad1c38a4c163bcf0a6fd9486cd38f529a"
+        }
+      ],
+      "name": "docx2txt",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/docx2txt@0.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/email-validator@2.3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/de/15/545e2b6cf2e3be84bc1ed85613edd75b8aea69807a71c26f4ca6a9258e82/email_validator-2.3.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "80f13f623413e6b197ae73bb10bf4eb0908faf509ad8362c5edeb0be7fd450b4"
+        }
+      ],
+      "name": "email-validator",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/email-validator@2.3.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.3.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/et-xmlfile@2.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
+        }
+      ],
+      "name": "et_xmlfile",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/et-xmlfile@2.0.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.0.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/exceptiongroup@1.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/8a/0e/97c33bf5009bdbac74fd2beace167cab3f978feb69cc36f1ef79360d6c4e/exceptiongroup-1.3.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a7a39a3bd276781e98394987d3a5701d0c4edffb633bb7a5144577f82c773598"
+        }
+      ],
+      "name": "exceptiongroup",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/exceptiongroup@1.3.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.3.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/fakeredis@2.34.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/49/b5/82f89307d0d769cd9bf46a54fb9136be08e4e57c5570ae421db4c9a2ba62/fakeredis-2.34.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0107ec99d48913e7eec2a5e3e2403d1bd5f8aa6489d1a634571b975289c48f12"
+        }
+      ],
+      "name": "fakeredis",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/fakeredis@2.34.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.34.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/fastmcp@2.14.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a6/f1/56310847b0bdd5b14c2af8f0a39082af078deff60d0dc43efef4e366a83e/fastmcp-2.14.7-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e081a5222a6d302a148871d89fd714b13130cee6594f53a3e1afd7518f0096c0"
+        }
+      ],
+      "name": "fastmcp",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/fastmcp@2.14.7",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.14.7"
+    },
+    {
+      "bom-ref": "pkg:pypi/filelock@3.32.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c1/e8/72f8cef9fdfeffe06213fe8508039396ee48daa0e3259457ed766173bfd6/filelock-3.32.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "87dd94cf281e586d135fa51132b8e3d9a598b316e90377a288663c9321036c82"
+        }
+      ],
+      "name": "filelock",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/filelock@3.32.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.32.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/frozenlist@1.8.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/6e/ef/0e8f1fe32f8a53dd26bdd1f9347efe0778b0fddf62789ea683f4cc7d787d/frozenlist-1.8.0-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fa47e444b8ba08fffd1c18e8cdb9a75db1b6a27f17507522834ad13ed5922b93"
+        }
+      ],
+      "name": "frozenlist",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/frozenlist@1.8.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/fsspec@2026.7.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/fd/3c/6a2bf344106328fd04963664a60b9bb6496fc25df8e962fcdc1367285fb9/fsspec-2026.7.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b57ddbafedfaef7018c1ecab32aa200a9d7ca26b77965f64e48b70061249d279"
+        }
+      ],
+      "name": "fsspec",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/fsspec@2026.7.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2026.7.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/gitcode-api@1.3.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/70/85/0d33c666416fceb68938032dc186cec037dd5c7f6f542ecb250c854e0ef1/gitcode_api-1.3.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b3058bd8a30c881484a75209590709af80642b58b199a525e88c58cd5103d77a"
+        }
+      ],
+      "name": "gitcode-api",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/gitcode-api@1.3.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.3.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/greenlet@3.5.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/4e/a3/07297917485ee2ca85bc3c8dc6ed85ad3fffcf424047fba62671dba68e97/greenlet-3.5.5-cp311-cp311-macosx_11_0_universal2.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "be63afcbbccfad3dd95a1ba12ada84dab2ef32031973d80b5b92df67fa763a61"
+        }
+      ],
+      "name": "greenlet",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/greenlet@3.5.5",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.5.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/grpcio@1.83.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/21/cc/d14833d15d5984e366f1b027fa78bd038c9b028c66880bffb0f5a4d25ee2/grpcio-1.83.0-cp311-cp311-macosx_11_0_universal2.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4772402f43517b4824980be4b3b2274a81eec0004a70009473c31b340d43e223"
+        }
+      ],
+      "name": "grpcio",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/grpcio@1.83.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.83.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/h11@0.16.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+        }
+      ],
+      "name": "h11",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/h11@0.16.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/hf-xet@1.6.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/4b/69/55b8dcf636142ae660fec1869fcac14c4da2e8412e14d6eee1523be77e9f/hf_xet-1.6.0-cp38-abi3-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f0906082d9932ae0c0057fa194041c22b4e2cdb46b2592ef3b91f020d62a081a"
+        }
+      ],
+      "name": "hf-xet",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/hf-xet@1.6.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.6.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpcore2@2.10.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e5/4f/d149104195a35e2853a2fc203a8e3477747e58c80e17dda686dace174383/httpcore2-2.10.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7df06cfb34070cae4f7c89be69dc1095eca138e9704ceffb98d25c1912ab6f01"
+        }
+      ],
+      "name": "httpcore2",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/httpcore2@2.10.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.10.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpcore@1.0.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55"
+        }
+      ],
+      "name": "httpcore",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/httpcore@1.0.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.0.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpx-sse@0.4.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d2/fd/6668e5aec43ab844de6fc74927e155a3b37bf40d7c3790e49fc0406b6578/httpx_sse-0.4.3-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0ac1c9fe3c0afad2e0ebb25a934a59f4c7823b60792691f779fad2c5568830fc"
+        }
+      ],
+      "name": "httpx-sse",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/httpx-sse@0.4.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.4.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpx2@2.10.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b9/6d/a637d52449d98a6892d9a4dc0262587afdb6a66f201871842dce5a97b1c1/httpx2-2.10.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5e3194a432701e1cc6f69a8b1b2fa199ef907013fede8d9a09a2c5b7b8141a18"
+        }
+      ],
+      "name": "httpx2",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/httpx2@2.10.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.10.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpx@0.28.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad"
+        }
+      ],
+      "name": "httpx",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/httpx@0.28.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.28.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/huggingface-hub@1.27.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/de/d8/95b735e183957c1f26d94c52977f09d466d55119cbbc1558ea4975e4c216/huggingface_hub-1.27.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7df6827c2f956c60fbaa64646e979e566db76f619dd0a9729dfb8c5a3eb4f68d"
+        }
+      ],
+      "name": "huggingface_hub",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/huggingface-hub@1.27.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.27.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/idna@3.18",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/1e/5e/d4e9f1a599fb8e573b7b87160658329fbf28d19eac2718f51fc3def3aa5a/idna-3.18-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7f952cbe720b688055e3f87de14f5c3e5fdaa8bc3928985c4077ca689de849a2"
+        }
+      ],
+      "name": "idna",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/idna@3.18",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.18"
+    },
+    {
+      "bom-ref": "pkg:pypi/importlib-metadata@9.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/38/3d/2d244233ac4f76e38533cfcb2991c9eb4c7bf688ae0a036d30725b8faafe/importlib_metadata-9.0.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2d21d1cc5a017bd0559e36150c21c830ab1dc304dedd1b7ea85d20f45ef3edd7"
+        }
+      ],
+      "name": "importlib_metadata",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/importlib-metadata@9.0.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "9.0.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jaraco.classes@3.4.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7f/66/b15ce62552d84bbfcec9a4873ab79d993a1dd4edb922cbfccae192bd5b5f/jaraco.classes-3.4.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f662826b6bed8cace05e7ff873ce0f9283b5c924470fe664fff1c2f00f581790"
+        }
+      ],
+      "name": "jaraco.classes",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jaraco.classes@3.4.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.4.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jaraco.context@6.1.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/f2/58/bc8954bda5fcda97bd7c19be11b85f91973d67a706ed4a3aec33e7de22db/jaraco_context-6.1.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bf8150b79a2d5d91ae48629d8b427a8f7ba0e1097dd6202a9059f29a36379535"
+        }
+      ],
+      "name": "jaraco.context",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jaraco.context@6.1.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "6.1.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/jaraco.functools@4.6.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/02/36/ecc85bc96c273dc8a11273ed4782272975e6338d4a3e9228621175edf0e3/jaraco_functools-4.6.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "99e3dc0060c5cbe8fcd1cdb36258e2a65ca40f1566b2033b12abb1bb44dd3c30"
+        }
+      ],
+      "name": "jaraco.functools",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jaraco.functools@4.6.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.6.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jiter@0.16.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c8/e3/97c6c3562c077f6247d6e6ce5c82562500b6316c0d928e97e106b7a1321a/jiter-0.16.0-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c90c0f63df322be920eda6ce622e3083d8906ba267f8220fe7873213b8b4430e"
+        }
+      ],
+      "name": "jiter",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jiter@0.16.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/joserfc@1.7.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/f9/bf/249dcd99b3376375910b7fa922383b57792975c8758f50d44612e749226c/joserfc-1.7.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "32d46c2cd5e3203c13e87a6c61333cab310b1ba80cd54b4c4f386a848a122463"
+        }
+      ],
+      "name": "joserfc",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/joserfc@1.7.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.7.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/json-repair@0.63.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ed/84/1f5ee13057a3f6eec537664e95dfd71b94ac9e1bbf0a3ba8fc7f0c13b6f1/json_repair-0.63.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e086519c8aba422a08f3b1c0882dcf5a0d2a47e65b450e3f23b224cdc12c545d"
+        }
+      ],
+      "name": "json_repair",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/json-repair@0.63.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.63.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jsonref@1.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/0c/ec/e1db9922bceb168197a558a2b8c03a7963f1afe93517ddd3cf99f202f996/jsonref-1.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "590dc7773df6c21cbf948b5dac07a72a251db28b0238ceecce0a2abfa8ec30a9"
+        }
+      ],
+      "name": "jsonref",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jsonref@1.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jsonschema-path@0.5.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/04/2c/9e69d73c4297508be9e3b64a970ea3971b3eb8db64ffc5802d40bd25981f/jsonschema_path-0.5.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2790a070bc7abb08ea3dbe4d340ece4efadf639223001f020c7503229ba068e2"
+        }
+      ],
+      "name": "jsonschema-path",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jsonschema-path@0.5.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.5.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jsonschema-specifications@2025.9.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+        }
+      ],
+      "name": "jsonschema-specifications",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jsonschema-specifications@2025.9.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "2025.9.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/jsonschema@4.26.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/69/90/f63fb5873511e014207a475e2bb4e8b2e570d655b00ac19a9a0ca0a385ee/jsonschema-4.26.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+        }
+      ],
+      "name": "jsonschema",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/jsonschema@4.26.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.26.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/keyring@25.7.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/81/db/e655086b7f3a705df045bf0933bdd9c2f79bb3c97bfef1384598bb79a217/keyring-25.7.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f"
+        }
+      ],
+      "name": "keyring",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/keyring@25.7.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "25.7.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/loguru@0.7.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/0c/29/0348de65b8cc732daa3e33e67806420b2ae89bdce2b04af740289c5c6c8c/loguru-0.7.3-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "31a33c10c8e1e10422bfd431aeb5d351c7cf7fa671e3c4df004162264b28220c"
+        }
+      ],
+      "name": "loguru",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/loguru@0.7.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.7.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/lupa@2.8",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b7/0a/5a740717f27aa77481e6a61b97cf79d1e0c1ede729b1268caacded915326/lupa-2.8-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b12e43c1fb787189dfc28cd604aef0baa2cb95e27da19498d520361d0ace070a"
+        }
+      ],
+      "name": "lupa",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/lupa@2.8",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.8"
+    },
+    {
+      "bom-ref": "pkg:pypi/lxml@6.1.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/62/b0/83f481780d1548750b8ce2ec824073deef2f452d9cd1a6faff8507e3d16d/lxml-6.1.1-cp311-cp311-macosx_10_9_universal2.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "53b7d2b7a10b1c35c0a5e21e9224accf60c1bbfba523990732e521b2b73adef2"
+        }
+      ],
+      "name": "lxml",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/lxml@6.1.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "6.1.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/mako@1.4.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a5/54/12ed58d458474aaab5c3d180173e745a4fe131bb330370596876d19ff60f/mako-1.4.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a359d9a94a541213958742b2698d0a7757bb83551767bc468a74b9905aba9617"
+        }
+      ],
+      "name": "Mako",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/mako@1.4.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.4.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/markdown-it-py@4.2.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b3/81/4da04ced5a082363ecfa159c010d200ecbd959ae410c10c0264a38cac0f5/markdown_it_py-4.2.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a"
+        }
+      ],
+      "name": "markdown-it-py",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/markdown-it-py@4.2.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.2.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/markupsafe@3.0.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e1/2e/5898933336b61975ce9dc04decbc0a7f2fee78c30353c5efba7f2d6ff27a/markupsafe-3.0.3-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4bd4cd07944443f5a265608cc6aab442e4f74dff8088b0dfc8238647b8f6ae9a"
+        }
+      ],
+      "name": "MarkupSafe",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/markupsafe@3.0.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.0.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/mcp@1.29.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/01/c8/248b201f6d753d69fd5d6506011abbb35a946d9142b2ae311a948fd0be3d/mcp-1.29.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f5a075bb611f23d6f4d080c6a1699fa62772eebc562ba9e66b306ddde1c755f7"
+        }
+      ],
+      "name": "mcp",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/mcp@1.29.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.29.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/mdurl@0.1.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"
+        }
+      ],
+      "name": "mdurl",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/mdurl@0.1.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.1.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/mermaid-py@0.8.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/86/5f/acdf24a2f830e8f5f539623473c609f5472e2f687b1cbf6fd62e2964af91/mermaid_py-0.8.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6e025c93c1ea7ce333aa60711e79ed166884376122516e3c52cf072e48d70791"
+        }
+      ],
+      "name": "mermaid-py",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/mermaid-py@0.8.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.8.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/more-itertools@11.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e8/3d/1087453384dbde46a8c7f9356eead2c58be8a7bf156bca40243377c85715/more_itertools-11.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4b65538ae22f6fed0ce4874efd317463a7489796a0939fa66824dd542125a192"
+        }
+      ],
+      "name": "more-itertools",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/more-itertools@11.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "11.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/multidict@6.7.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/dd/a4/d45caf2b97b035c57267791ecfaafbd59c68212004b3842830954bb4b02e/multidict-6.7.1-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f2a0a924d4c2e9afcd7ec64f9de35fcd96915149b2216e1cb2c10a56df483855"
+        }
+      ],
+      "name": "multidict",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/multidict@6.7.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "6.7.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/numpy@2.4.6",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ad/40/40a40ee0ddf7ceb782c49af278894b686e586d65d8c1889c8b5da01a3d7d/numpy-2.4.6-cp311-cp311-macosx_14_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4cfe66903cc32a9921a6733d96b19bb6abf310397581bbad89c228f5abaf0ee8"
+        }
+      ],
+      "name": "numpy",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/numpy@2.4.6",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.4.6"
+    },
+    {
+      "bom-ref": "pkg:pypi/oauthlib@3.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/be/9c/92789c596b8df838baa98fa71844d84283302f7604ed565dafe5a6b5041a/oauthlib-3.3.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "88119c938d2b8fb88561af5f6ee0eec8cc8d552b7bb1f712743136eb7523b7a1"
+        }
+      ],
+      "name": "oauthlib",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/oauthlib@3.3.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.3.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/openai@3.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7b/0d/9850e7eddb5e66da4439ed503e78e09ad1fd0195e6df51e4236c75763581/openai-3.0.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8d32ac3a6647a66910d6cb8a64f0fa5a6c823604b6e82db83d9d055c6709bd51"
+        }
+      ],
+      "name": "openai",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/openai@3.0.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.0.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/openapi-pydantic@0.5.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/12/cf/03675d8bd8ecbf4445504d8071adab19f5f993676795708e36402ab38263/openapi_pydantic-0.5.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a3a09ef4586f5bd760a8df7f43028b60cafb6d9f61de2acba9574766255ab146"
+        }
+      ],
+      "name": "openapi-pydantic",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/openapi-pydantic@0.5.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.5.1"
+    },
+    {
       "bom-ref": "pkg:pypi/openjiuwen@0.1.16",
       "externalReferences": [
         {
@@ -23,7 +2949,7 @@
         },
         {
           "type": "distribution",
-          "url": "https://pypi.org/project/openjiuwen/0.1.16/"
+          "url": "https://files.pythonhosted.org/packages/15/dc/d8af70176d6b3f80fa3d167561f12fe32dd3dc438e00e9a101207d046c0c/openjiuwen-0.1.16-py3-none-any.whl"
         }
       ],
       "hashes": [
@@ -34,6 +2960,22 @@
       ],
       "name": "openjiuwen",
       "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "true"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        },
         {
           "name": "agentops.source_tag",
           "value": "v0.1.16"
@@ -55,6 +2997,2666 @@
       "scope": "optional",
       "type": "library",
       "version": "0.1.16"
+    },
+    {
+      "bom-ref": "pkg:pypi/openpyxl@3.1.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
+        }
+      ],
+      "name": "openpyxl",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/openpyxl@3.1.5",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.1.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/opentelemetry-api@1.44.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ca/6f/a04e900f465ff3221ccc395522503e2d10e79fa21f2723c8e177aae1e0d1/opentelemetry_api-1.44.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "94b98c893a91b88657eaac1e3ba89618cdb85be6918196705354f34728b2cdef"
+        }
+      ],
+      "name": "opentelemetry-api",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/opentelemetry-api@1.44.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.44.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/orjson@3.11.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/16/fa/9d54b07cb3f3b0bfd57841478e42d7a0ece4a9f49f9907eecf5a45461687/orjson-3.11.9-cp311-cp311-macosx_15_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3ebca4179031ee716ed076ffadc29428e900512f6fccee8614c9983157fcf19c"
+        }
+      ],
+      "name": "orjson",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/orjson@3.11.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.11.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/packaging@26.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+        }
+      ],
+      "name": "packaging",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/packaging@26.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "26.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/pandas@3.0.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/31/b4/0eafac990a431561187694126de01f9b12559549b4d86360c0c4bd870fde/pandas-3.0.5-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "71ecc8fb7ed1a7aa4392316b5309a6347e8e7f832f38fd897846b3a1457a9298"
+        }
+      ],
+      "name": "pandas",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pandas@3.0.5",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.0.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/pathable@0.6.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a2/e8/6d75ffd9784bce2e93d1ae4415649427e39a53bb172d4672b2b59c6f0a7b/pathable-0.6.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "82c4ca6c98c502ad12e0d4e9779b6210afee93c38990988c8c5d1b49bdcdf566"
+        }
+      ],
+      "name": "pathable",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pathable@0.6.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.6.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pathvalidate@3.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/9a/70/875f4a23bfc4731703a5835487d0d2fb999031bd415e7d17c0ae615c18b7/pathvalidate-3.3.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f"
+        }
+      ],
+      "name": "pathvalidate",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pathvalidate@3.3.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.3.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/pdfminer.six@20260107",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/20/8b/28c4eaec9d6b036a52cb44720408f26b1a143ca9bce76cc19e8f5de00ab4/pdfminer_six-20260107-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "366585ba97e80dffa8f00cebe303d2f381884d8637af4ce422f1df3ef38111a9"
+        }
+      ],
+      "name": "pdfminer.six",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pdfminer.six@20260107",
+      "scope": "optional",
+      "type": "library",
+      "version": "20260107"
+    },
+    {
+      "bom-ref": "pkg:pypi/pdfplumber@0.11.10",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a2/9a/07d658e1e7fad860f1c541ab941348125dbdab773be3a0afaf32361866c7/pdfplumber-0.11.10-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7741ea81bf165b474b153e6789d10d18e06b6ddcf3ec84289c3ef2fed6802580"
+        }
+      ],
+      "name": "pdfplumber",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pdfplumber@0.11.10",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.11.10"
+    },
+    {
+      "bom-ref": "pkg:pypi/pillow@12.3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b2/5b/a02d30018abd97ced9f5a6c63d28597694a00d066516b9c1c6de45859fc9/pillow-12.3.0-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "37d6d0a00072fd2948eb22bce7e1475f34569d90c87c59f7a2ec59541b77f7a6"
+        }
+      ],
+      "name": "pillow",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pillow@12.3.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "12.3.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/platformdirs@4.11.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/49/e2/4e6eee633809c376c024821b91ade709cbfd040ec53939ffbcc292aa7eee/platformdirs-4.11.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7f89089b6ea71bda7962953edcf784b2e2d9d285b40ad88be2bb75c6e9d82ab4"
+        }
+      ],
+      "name": "platformdirs",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/platformdirs@4.11.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.11.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/portalocker@4.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/61/91/288c883303be067c1648f1e63ea38e5f8eb5ab7123fd3a9a7366148e58b7/portalocker-4.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d985a430d265adf31adf12bc0bf3501aea59efc495e9104c057e5dfb7394c226"
+        }
+      ],
+      "name": "portalocker",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/portalocker@4.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/prometheus-client@0.26.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/eb/a3/b69efbf4143b5b9859b977770bbbabcc2796b702fa69dc40271e45cd5a56/prometheus_client-0.26.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fa93d06737aa02bacd05794768508bb97d2fbee28cb3bca04eaae92f0ca953d6"
+        }
+      ],
+      "name": "prometheus_client",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/prometheus-client@0.26.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.26.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/propcache@0.5.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/15/a8/8ede85d6aa1f79fc7dc2f8fd2c8d65920b8272c3892903c8a1affde48cfb/propcache-0.5.2-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c6844ba6364fb12f403928a82cfd295ab103a2b315c77c747b2dbe4a41894ea7"
+        }
+      ],
+      "name": "propcache",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/propcache@0.5.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.5.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/protobuf@7.35.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/10/03/8aeeb7458d22546bf64b5250ca1daeb5ff757d900e8e4a7476c6f0db843e/protobuf-7.35.1-cp310-abi3-macosx_10_9_universal2.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "24f857477359a85c0c235261b8ba905fd51b2562f4a64ca1df5473f29850cbf6"
+        }
+      ],
+      "name": "protobuf",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/protobuf@7.35.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "7.35.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/py-key-value-aio@0.3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/99/10/72f6f213b8f0bce36eff21fda0a13271834e9eeff7f9609b01afdc253c79/py_key_value_aio-0.3.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1c781915766078bfd608daa769fefb97e65d1d73746a3dfb640460e322071b64"
+        }
+      ],
+      "name": "py-key-value-aio",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/py-key-value-aio@0.3.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.3.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/py-key-value-shared@0.3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/51/e4/b8b0a03ece72f47dce2307d36e1c34725b7223d209fc679315ffe6a4e2c3/py_key_value_shared-0.3.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5b0efba7ebca08bb158b1e93afc2f07d30b8f40c2fc12ce24a4c0d84f42f9298"
+        }
+      ],
+      "name": "py-key-value-shared",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/py-key-value-shared@0.3.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.3.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pycparser@3.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992"
+        }
+      ],
+      "name": "pycparser",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pycparser@3.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pycryptodome@3.23.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/db/6c/a1f71542c969912bb0e106f64f60a56cc1f0fabecf9396f45accbe63fa68/pycryptodome-3.23.0-cp37-abi3-macosx_10_9_universal2.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "187058ab80b3281b1de11c2e6842a357a1f71b42cb1e15bce373f3d238135c27"
+        }
+      ],
+      "name": "pycryptodome",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pycryptodome@3.23.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.23.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic-core@2.46.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ae/6f/aa064a3e74b5745afbdf250594f38e7ead05e2d651bcb35994b9417a0d4d/pydantic_core-2.46.4-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e0d65b8c354be7fb5f720c3caa8bc940bc2d20ce749c8e06135f07f8ed95dd7c"
+        }
+      ],
+      "name": "pydantic_core",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic-core@2.46.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.46.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic-settings@2.15.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/30/a4/2bffa9f8e804325a09867f0e9d30795c80ea9f8d62560bd1b6ad6220eb2f/pydantic_settings-2.15.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0ba092c291c94baceb5eff768aa0d56400a457585bc0175925a5a5510303da42"
+        }
+      ],
+      "name": "pydantic-settings",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic-settings@2.15.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.15.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic@2.13.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/fd/7b/122376b1fd3c62c1ed9dc80c931ace4844b3c55407b6fb2d199377c9736f/pydantic-2.13.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "45a282cde31d808236fd7ea9d919b128653c8b38b393d1c4ab335c62924d9aba"
+        }
+      ],
+      "name": "pydantic",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic@2.13.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.13.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydocket@0.24.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a7/05/4e3b902bc0ca407188aa5fe38af49be634487aec242a77287103242e11b2/pydocket-0.24.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1faa6c3d566f1f0431e35dfa12db4ccee515d945b913b516ee3e6279afb9e789"
+        }
+      ],
+      "name": "pydocket",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pydocket@0.24.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.24.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/pygments@2.20.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/f4/7e/a72dd26f3b0f4f2bf1dd8923c85f7ceb43172af56d63c7383eb62b332364/pygments-2.20.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176"
+        }
+      ],
+      "name": "Pygments",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pygments@2.20.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.20.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyjwt@2.13.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a3/5e/ecf12fdb62546d64385c158514e9b2b671f7832108ef2ecd2020ce0af2d1/pyjwt-2.13.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "66adcc2aff09b3f1bbd95fc1e1577df8ac8723c978552fd43304c8a290ac5728"
+        }
+      ],
+      "name": "PyJWT",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pyjwt@2.13.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.13.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pymilvus@2.6.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/6a/56/ab7f0a5aba6fc06dc210a059d6f6d2ee1f3371d40e2b4366a409576554b8/pymilvus-2.6.9-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3e14e8072f6429dcd79d52a24dc021c594cb80841ddd76cb974bc539d1f4cdda"
+        }
+      ],
+      "name": "pymilvus",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pymilvus@2.6.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.6.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyoxigraph@0.5.9",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7e/28/080334bc7a4540a2102460f55557c04aadf9f2282c15896f4e9d998982d8/pyoxigraph-0.5.9-cp38-abi3-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5c9f93db5e14a03ac1e3934cece3fb6f7c0a9f4bde33082c72c788c12bf65ba4"
+        }
+      ],
+      "name": "pyoxigraph",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pyoxigraph@0.5.9",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.5.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/pypdfium2@5.12.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e2/a8/d7a61700db3022792b28bce5264be90a7d2e7104998362af6b93766f50b2/pypdfium2-5.12.1-py3-none-macosx_13_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "66a9ed40d70a5d728cd42148fecb9d7a0917c6161d6bb67c844093a4ed1df089"
+        }
+      ],
+      "name": "pypdfium2",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pypdfium2@5.12.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "5.12.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyperclip@1.11.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/df/80/fc9d01d5ed37ba4c42ca2b55b4339ae6e200b456be3a1aaddf4a9fa99b8c/pyperclip-1.11.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "299403e9ff44581cb9ba2ffeed69c7aa96a008622ad0c46cb575ca75b5b84273"
+        }
+      ],
+      "name": "pyperclip",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pyperclip@1.11.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.11.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pysbd@0.3.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/48/0a/c99fb7d7e176f8b176ef19704a32e6a9c6aafdf19ef75a187f701fc15801/pysbd-0.3.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cd838939b7b0b185fcf86b0baf6636667dfb6e474743beeff878e9f42e022953"
+        }
+      ],
+      "name": "pysbd",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pysbd@0.3.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.3.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/python-dateutil@2.9.0.post0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427"
+        }
+      ],
+      "name": "python-dateutil",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/python-dateutil@2.9.0.post0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.9.0.post0"
+    },
+    {
+      "bom-ref": "pkg:pypi/python-docx@1.2.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7"
+        }
+      ],
+      "name": "python-docx",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/python-docx@1.2.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.2.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/python-dotenv@1.2.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/0b/d7/1959b9648791274998a9c3526f6d0ec8fd2233e4d4acce81bbae76b44b2a/python_dotenv-1.2.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1d8214789a24de455a8b8bd8ae6fe3c6b69a5e3d64aa8a8e5d68e694bbcb285a"
+        }
+      ],
+      "name": "python-dotenv",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/python-dotenv@1.2.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.2.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/python-json-logger@4.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/27/be/0631a861af4d1c875f096c07d34e9a63639560a717130e7a87cbc82b7e3f/python_json_logger-4.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "132994765cf75bf44554be9aa49b06ef2345d23661a96720262716438141b6b2"
+        }
+      ],
+      "name": "python-json-logger",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/python-json-logger@4.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/python-multipart@0.0.32",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e1/04/e8135ebd1ad02c56ec633277529b2602ff99ff634be76cdba5744cf554fd/python_multipart-0.0.32-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ff6d3f776f16878c894e52e107296ffc890e913c611b1a4ec6c44e2821fe2e23"
+        }
+      ],
+      "name": "python-multipart",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/python-multipart@0.0.32",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.0.32"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyyaml@6.0.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/16/19/13de8e4377ed53079ee996e1ab0a9c33ec2faf808a4647b7b4c0d46dd239/pyyaml-6.0.3-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "652cb6edd41e718550aad172851962662ff2681490a8a711af6a4d288dd96824"
+        }
+      ],
+      "name": "PyYAML",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/pyyaml@6.0.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "6.0.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/redis@8.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/66/9d/c5731f6e3608663d4d3656fd8d3aecee8b509c3082818f5a13eae925baea/redis-8.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a4fe1aac3d3b3cc791d4b3d5931c5a956045dc951ee74d1c913ee3ac4d2ee9fb"
+        }
+      ],
+      "name": "redis",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/redis@8.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "8.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/referencing@0.37.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+        }
+      ],
+      "name": "referencing",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/referencing@0.37.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.37.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/regex@2026.7.19",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/41/2e/2360c41d8080a3d9ec7e5c90fad6eab3b50192869d10e9a5609e48c8177b/regex-2026.7.19-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "90c633e7e8d6bf4e992b8b36ce69e018f834b641dd6de8cea6d78c06ffa119c5"
+        }
+      ],
+      "name": "regex",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/regex@2026.7.19",
+      "scope": "optional",
+      "type": "library",
+      "version": "2026.7.19"
+    },
+    {
+      "bom-ref": "pkg:pypi/requests@2.34.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+        }
+      ],
+      "name": "requests",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/requests@2.34.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.34.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/rich-rst@2.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/2a/68/1fc93dd759605b5d00fc98b50200739e41ed32bd22d6ba35ca6c3932371b/rich_rst-2.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7ecd1343ee12c879d0e7ae74c3eb6d263b023d2929c6d114212eb1fd91057255"
+        }
+      ],
+      "name": "rich-rst",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/rich-rst@2.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/rich@15.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"
+        }
+      ],
+      "name": "rich",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/rich@15.0.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "15.0.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/rpds-py@2026.6.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/4d/dc/323d08583c0832911768663d1944f0107fcd4088704858d84b5e06d105a0/rpds_py-2026.6.3-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "db08f45aecde626498fb3df07bcf6d2ec040af42e859a4f5040d79c200342911"
+        }
+      ],
+      "name": "rpds-py",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/rpds-py@2026.6.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "2026.6.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/safetensors@0.8.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/f5/b1/fa7c600e7dceae12e9606c7578cbc9ff1e1ed55844883ee5c92205e86226/safetensors-0.8.0-cp310-abi3-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c80201d22cbf405b80647a60ada77bba06c8fba2da2743ba1e89cdcc39a81f25"
+        }
+      ],
+      "name": "safetensors",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/safetensors@0.8.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/setuptools@84.0.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670"
+        }
+      ],
+      "name": "setuptools",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/setuptools@84.0.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "84.0.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/shellingham@1.5.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686"
+        }
+      ],
+      "name": "shellingham",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/shellingham@1.5.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.5.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/six@1.17.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274"
+        }
+      ],
+      "name": "six",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/six@1.17.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.17.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/sniffio@1.3.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2"
+        }
+      ],
+      "name": "sniffio",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/sniffio@1.3.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.3.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/sortedcontainers@2.4.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0"
+        }
+      ],
+      "name": "sortedcontainers",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/sortedcontainers@2.4.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.4.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/soupsieve@2.9.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/eb/dc/ad025c1ee131eba60c69f4dd5779b18fcf1e6b21a343e2162a84d5d133c7/soupsieve-2.9.2-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8089a26fd974ca7a1f30276d3d8492ab266ab15af581642dfe8aa162e0c1c823"
+        }
+      ],
+      "name": "soupsieve",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/soupsieve@2.9.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.9.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/sqlalchemy@2.0.52",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/6b/08/cc5f7627b92f1456bc0b5fb7e98af4600248abe422a44da0d17a3fe6a448/sqlalchemy-2.0.52-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e0c3ce43907374889f3352bdcc6195c970148a2cb71574cd0237a5071a37fb6c"
+        }
+      ],
+      "name": "SQLAlchemy",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/sqlalchemy@2.0.52",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.0.52"
+    },
+    {
+      "bom-ref": "pkg:pypi/sqlmodel@0.0.39",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/cf/7d/b9813a582d4eb310be35e1fc7dfaae71207d7b62e9e53be314ebd251b53b/sqlmodel-0.0.39-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "90ebe92ce5cc11d7fff8dc7cb594790a102333c8fe7c14865254f6fc5c939795"
+        }
+      ],
+      "name": "sqlmodel",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/sqlmodel@0.0.39",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.0.39"
+    },
+    {
+      "bom-ref": "pkg:pypi/sse-starlette@3.4.8",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/dd/3a/764912c58293d95b6dcdf4cc255f9d10de310580ced547b082eb9d72018c/sse_starlette-3.4.8-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6e82314c786709a3cd9520f2285cf9fff90e181e598e8a357b0cf80f66afba0d"
+        }
+      ],
+      "name": "sse-starlette",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/sse-starlette@3.4.8",
+      "scope": "optional",
+      "type": "library",
+      "version": "3.4.8"
+    },
+    {
+      "bom-ref": "pkg:pypi/starlette@1.6.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c8/cb/6a6a47d5b464bd08695d254f3da6e7986cc70c9fa5d778eda57538edfe56/starlette-1.6.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a86dd39d14bb45f85a3d18525215a9ef0cfd1f192ac793220e72598c90335f0c"
+        }
+      ],
+      "name": "starlette",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/starlette@1.6.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.6.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/tenacity@9.1.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d7/c1/eb8f9debc45d3b7918a32ab756658a0904732f75e555402972246b0b8e71/tenacity-9.1.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55"
+        }
+      ],
+      "name": "tenacity",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/tenacity@9.1.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "9.1.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/tiktoken@0.13.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/75/91/10b9c7076bc02c246c853201fdbbe300a4b8c5ed7b84c25f7403f4e32655/tiktoken-0.13.0-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "91c180fe255bd5a86d8316210d2833a1d4d33d026cd86a67812f4773743c8d26"
+        }
+      ],
+      "name": "tiktoken",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/tiktoken@0.13.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.13.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/tokenizers@0.22.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/2e/47/174dca0502ef88b28f1c9e06b73ce33500eedfac7a7692108aec220464e7/tokenizers-0.22.2-cp39-abi3-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1e418a55456beedca4621dbab65a318981467a2b188e982a23e117f115ce5001"
+        }
+      ],
+      "name": "tokenizers",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/tokenizers@0.22.2",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.22.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/tqdm@4.70.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/f9/1c/01bfd571a64e7f270e6bab5e33777debe0edc56759233ce84f27dec92d14/tqdm-4.70.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7f585706bfddbdebf89daac705b2dfcc16890130727d3197ca62c732b4310953"
+        }
+      ],
+      "name": "tqdm",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/tqdm@4.70.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.70.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/transformers@5.15.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/d8/43/81355710a4c84e9420e11a86d41a5364deb561f2ef36dfdf254a07371bbb/transformers-5.15.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d7f007736f67749ae9490c4f8cb5d30b452ae2d68c8675e50ba8d63ea7feb107"
+        }
+      ],
+      "name": "transformers",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/transformers@5.15.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "5.15.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/truststore@0.10.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/19/97/56608b2249fe206a67cd573bc93cd9896e1efb9e98bce9c163bcdc704b88/truststore-0.10.4-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "adaeaecf1cbb5f4de3b1959b42d41f6fab57b2b1666adb59e89cb0b53361d981"
+        }
+      ],
+      "name": "truststore",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/truststore@0.10.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.10.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/typer@0.27.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/43/89/9518bc0c3929bee36b3a4a8e3daddd6e03f92f9961c66d4983b837160543/typer-0.27.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "53150287edd11baeb4e4722c8e394fcdf8181c0ae89485cba8d25c778d5edd56"
+        }
+      ],
+      "name": "typer",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/typer@0.27.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.27.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/typing-extensions@4.16.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+        }
+      ],
+      "name": "typing_extensions",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/typing-inspection@0.4.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/42/f7/7a3935abdebd5cf18705a5f0335dd6a3a18bef3baa7cb9edc3b6b9922cc8/typing_inspection-0.4.3-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5f42b23858a91e0b4ef521f5418f03a0da3c9216fd2995ef5e73463100e676cd"
+        }
+      ],
+      "name": "typing-inspection",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/typing-inspection@0.4.3",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.4.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/uncalled-for@0.4.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/a2/40/97cec87c077eb3291fc7905e6633e08b7ca593c57d30238444bcb6bb3d53/uncalled_for-0.4.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "16c4bb3337532e4bd5569adc192285976f3ad5305402256d34c67a12b5c968bd"
+        }
+      ],
+      "name": "uncalled-for",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/uncalled-for@0.4.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.4.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/urllib3@2.7.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7f/3e/5db95bcf282c52709639744ca2a8b149baccf648e39c8cc87553df9eae0c/urllib3-2.7.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9fb4c81ebbb1ce9531cce37674bbc6f1360472bc18ca9a553ede278ef7276897"
+        }
+      ],
+      "name": "urllib3",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/urllib3@2.7.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.7.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/uvicorn@0.52.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c7/d5/68e6e9bca63c0badf67002890a46d3784c958de45b65e1275ec583ca1f06/uvicorn-0.52.1-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e4403f9d93188cf9d1088e9f40e3acd12630e2df8675316704379a7fc20fff6a"
+        }
+      ],
+      "name": "uvicorn",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/uvicorn@0.52.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "0.52.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/websocket-client@1.9.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/34/db/b10e48aa8fff7407e67470363eac595018441cf32d5e1001567a7aeba5d2/websocket_client-1.9.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "af248a825037ef591efbf6ed20cc5faa03d3b47b9e5a2230a529eeee1c1fc3ef"
+        }
+      ],
+      "name": "websocket-client",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/websocket-client@1.9.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.9.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/websockets@17.0.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/87/2d/68439a174c74969fb51619bbe9af9496826610883b828a2edd2f022c94fc/websockets-17.0.1-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0b52c76b8a870b141b7ca0705289452183ce7a523101954ccfe29a25986a673f"
+        }
+      ],
+      "name": "websockets",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/websockets@17.0.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "17.0.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/yarl@1.24.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ce/97/10b939c44d7b28d1dbc389cfc7012306d1ea8dba01eaef44b39fffaee52a/yarl-1.24.5-cp311-cp311-macosx_11_0_arm64.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "709f1efed56c4a145793c046cd4939f9959bcd818979a787b77d8e09c57a0840"
+        }
+      ],
+      "name": "yarl",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/yarl@1.24.5",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.24.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/zipp@4.1.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/3a/13/547360d81e6d88d58492968ffda9f9542854f11310ee556fef14260cc886/zipp-4.1.0-py3-none-any.whl"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "25ad4e16390cd314347dd8f1de67a2ac538ae658ed4ab9db16029c07c188e97f"
+        }
+      ],
+      "name": "zipp",
+      "properties": [
+        {
+          "name": "agentops.python_resolution_candidate",
+          "value": "openjiuwen-resolution-candidate/v1"
+        },
+        {
+          "name": "agentops.requested",
+          "value": "false"
+        },
+        {
+          "name": "agentops.installable_lock",
+          "value": "false"
+        },
+        {
+          "name": "agentops.platform_candidate",
+          "value": "darwin-arm64-cpython-3.11"
+        }
+      ],
+      "purl": "pkg:pypi/zipp@4.1.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "4.1.0"
     },
     {
       "bom-ref": "urn:agentops:npm:005b3cad111b59007cdd77eee10e2568d6989ad832e30dd0429b18fa3974b976",
@@ -13189,16 +18791,24 @@
       "value": "b790a47d6cd4d62337c2bee496b0e8327e7e6209ef5255c4bb091c9c442cc615"
     },
     {
+      "name": "openjiuwen_resolution_sha256",
+      "value": "80fbd9bf5762bb853b8a3b72d27897abb661eecbc8693fe1dbefa4fdd6ab7e66"
+    },
+    {
       "name": "package_lock_sha256",
       "value": "8bf477dcdfc9ea976ed8cfe2802ab6c3f6a7a7d4c643d302f9a527f58fd2eff5"
     },
     {
       "name": "agentops.component_count",
-      "value": "356"
+      "value": "503"
     },
     {
       "name": "agentops.candidate_note",
-      "value": "Regenerate commit and artifact checksums on the exact release candidate."
+      "value": "Exact source object; Python closure remains a non-installable Darwin arm64 CPython 3.11 platform candidate."
+    },
+    {
+      "name": "agentops.python_resolution_limitations",
+      "value": "[\"darwin_arm64_python_311_only\",\"not_a_linux_or_production_lock\",\"requires_clean_environment_install_and_import_acceptance\",\"requires_real_provider_agent_and_swarm_receipts\"]"
     }
   ],
   "serialNumber": "urn:uuid:00000000-0000-4000-8000-000000000001",

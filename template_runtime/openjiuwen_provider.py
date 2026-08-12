@@ -3,18 +3,31 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any, Mapping
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
+from .openjiuwen_runtime import OPENJIUWEN_GATEWAY_MAX_TIMEOUT_SECONDS
+
 
 class OpenJiuwenGatewayProvider:
-    def __init__(self, base_url: str, token: str, *, timeout_seconds: int = 30) -> None:
+    def __init__(self, base_url: str, token: str, *, timeout_seconds: float = 30) -> None:
         parsed = urlparse(base_url)
         if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
             raise ValueError("openJiuwen gateway must be an HTTPS origin without embedded credentials")
-        self.base_url, self.token, self.timeout_seconds = base_url.rstrip("/"), token, timeout_seconds
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(float(timeout_seconds))
+            or float(timeout_seconds) <= 0
+            or float(timeout_seconds) > OPENJIUWEN_GATEWAY_MAX_TIMEOUT_SECONDS
+        ):
+            raise ValueError("openJiuwen gateway timeout must be finite and in (0, 30]")
+        self.base_url = base_url.rstrip("/")
+        self.token = token
+        self.timeout_seconds = float(timeout_seconds)
 
     @classmethod
     def from_environment(cls) -> "OpenJiuwenGatewayProvider | None":

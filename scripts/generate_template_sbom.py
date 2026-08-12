@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
@@ -15,6 +16,9 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 LOCKFILE = ROOT / "ui/start-building-app/package-lock.json"
 OPENJIUWEN_LOCK = ROOT / "template_runtime/openjiuwen-lock-v1.json"
+OPENJIUWEN_RESOLUTION = (
+    ROOT / "template_runtime/openjiuwen-resolution-candidate-py311-darwin-arm64-v1.json"
+)
 DEFAULT_OUTPUT = ROOT / "docs/templates/platform/SBOM_CANDIDATE_V1.json"
 SOURCE_COMMIT_SENTINEL = "generated-at-exact-candidate-commit"
 
@@ -73,6 +77,81 @@ def npm_component(path: str, value: dict) -> dict:
     return component
 
 
+def _git(*args: str) -> bytes:
+    completed = subprocess.run(
+        ["git", *args], cwd=ROOT, check=False, capture_output=True,
+    )
+    if completed.returncode != 0:
+        raise ValueError("exact Git source object is unavailable")
+    return completed.stdout
+
+
+def exact_source_inputs(source_commit: str) -> tuple[dict, dict, dict]:
+    """Read release inputs from the current exact Git object, never caller text."""
+
+    head = _git("rev-parse", "HEAD^{commit}").decode().strip()
+    resolved = _git("rev-parse", f"{source_commit}^{{commit}}").decode().strip()
+    if source_commit != head or resolved != source_commit:
+        raise ValueError("--source-commit must equal the current exact existing Git commit")
+    script = Path(__file__).resolve()
+    script_relative = script.relative_to(ROOT).as_posix()
+    if script.read_bytes() != _git("show", f"{source_commit}:{script_relative}"):
+        raise ValueError("tracked SBOM generator drifted from exact commit")
+    paths = (LOCKFILE, OPENJIUWEN_LOCK, OPENJIUWEN_RESOLUTION)
+    values = []
+    for path in paths:
+        relative = path.relative_to(ROOT).as_posix()
+        content = _git("show", f"{source_commit}:{relative}")
+        if path.read_bytes() != content:
+            raise ValueError(f"tracked SBOM input drifted from exact commit: {relative}")
+        values.append(json.loads(content))
+    return tuple(values)  # type: ignore[return-value]
+
+
+def python_component(value: dict, *, upstream: dict, resolution: dict) -> dict:
+    name = str(value.get("name") or "")
+    version = str(value.get("version") or "")
+    digest = str(value.get("sha256") or "")
+    url = str(value.get("url") or "")
+    if (
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name)
+        or not version
+        or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        or not url.startswith("https://files.pythonhosted.org/")
+    ):
+        raise ValueError("openJiuwen resolution component is invalid")
+    normalized = name.lower().replace("_", "-")
+    component = {
+        "type": "library",
+        "bom-ref": f"pkg:pypi/{normalized}@{version}",
+        "name": name,
+        "version": version,
+        "purl": f"pkg:pypi/{quote(normalized, safe='-._~')}@{version}",
+        "hashes": [{"alg": "SHA-256", "content": digest}],
+        "scope": "optional",
+        "externalReferences": [{"type": "distribution", "url": url}],
+        "properties": [
+            {"name": "agentops.python_resolution_candidate", "value": resolution["contract_version"]},
+            {"name": "agentops.requested", "value": str(bool(value.get("requested"))).lower()},
+            {"name": "agentops.installable_lock", "value": "false"},
+            {"name": "agentops.platform_candidate", "value": "darwin-arm64-cpython-3.11"},
+        ],
+    }
+    if normalized == "openjiuwen":
+        if version != upstream["version"] or digest != upstream["wheel"]["sha256"]:
+            raise ValueError("openJiuwen resolution does not match the frozen direct wheel")
+        component["externalReferences"].insert(
+            0, {"type": "vcs", "url": upstream["source"]["repository"]}
+        )
+        component["properties"].extend([
+            {"name": "agentops.source_tag", "value": upstream["source"]["tag"]},
+            {"name": "agentops.source_tag_object", "value": upstream["source"]["tag_object"]},
+            {"name": "agentops.source_commit", "value": upstream["source"]["commit"]},
+            {"name": "agentops.python", "value": upstream["python"]},
+        ])
+    return component
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-commit")
@@ -84,8 +163,18 @@ def main() -> int:
         parser.error("--source-commit must be an exact lowercase 40-hex commit")
     source_commit = args.source_commit or SOURCE_COMMIT_SENTINEL
     output = args.output.resolve()
-    package_lock = json.loads(LOCKFILE.read_text(encoding="utf-8"))
-    upstream = json.loads(OPENJIUWEN_LOCK.read_text(encoding="utf-8"))
+    if args.source_commit:
+        package_lock, upstream, resolution = exact_source_inputs(source_commit)
+    else:
+        package_lock = json.loads(LOCKFILE.read_text(encoding="utf-8"))
+        upstream = json.loads(OPENJIUWEN_LOCK.read_text(encoding="utf-8"))
+        resolution = json.loads(OPENJIUWEN_RESOLUTION.read_text(encoding="utf-8"))
+    if (
+        resolution.get("canonical") is not False
+        or resolution.get("installable_lock") is not False
+        or int(resolution.get("package_count", -1)) != len(resolution.get("packages", ()))
+    ):
+        raise ValueError("openJiuwen platform resolution candidate boundary is invalid")
     components = [
         {
             "type": "application",
@@ -95,33 +184,15 @@ def main() -> int:
             "purl": "pkg:pypi/agentops-mis-cli@0.1.0",
             "properties": [{"name": "agentops.dependencies", "value": "stdlib-only"}],
         },
-        {
-            "type": "library",
-            "bom-ref": f"pkg:pypi/openjiuwen@{upstream['version']}",
-            "name": "openjiuwen",
-            "version": upstream["version"],
-            "purl": f"pkg:pypi/openjiuwen@{upstream['version']}",
-            "hashes": [
-                {"alg": "SHA-256", "content": upstream["wheel"]["sha256"]}
-            ],
-            "scope": "optional",
-            "externalReferences": [
-                {"type": "vcs", "url": upstream["source"]["repository"]},
-                {
-                    "type": "distribution",
-                    "url": "https://pypi.org/project/openjiuwen/"
-                    + upstream["version"]
-                    + "/",
-                },
-            ],
-            "properties": [
-                {"name": "agentops.source_tag", "value": upstream["source"]["tag"]},
-                {"name": "agentops.source_tag_object", "value": upstream["source"]["tag_object"]},
-                {"name": "agentops.source_commit", "value": upstream["source"]["commit"]},
-                {"name": "agentops.python", "value": upstream["python"]},
-            ],
-        },
     ]
+    python = [
+        python_component(item, upstream=upstream, resolution=resolution)
+        for item in resolution["packages"]
+    ]
+    python.sort(key=lambda item: item["bom-ref"])
+    if len({item["bom-ref"] for item in python}) != len(python):
+        raise ValueError("openJiuwen resolution contains duplicate Python components")
+    components.extend(python)
     npm = [
         npm_component(path, value)
         for path, value in package_lock.get("packages", {}).items()
@@ -132,6 +203,9 @@ def main() -> int:
     source_digests = {
         "package_lock_sha256": hashlib.sha256(LOCKFILE.read_bytes()).hexdigest(),
         "openjiuwen_lock_sha256": hashlib.sha256(OPENJIUWEN_LOCK.read_bytes()).hexdigest(),
+        "openjiuwen_resolution_sha256": hashlib.sha256(
+            OPENJIUWEN_RESOLUTION.read_bytes()
+        ).hexdigest(),
     }
     bom = {
         "bomFormat": "CycloneDX",
@@ -171,7 +245,11 @@ def main() -> int:
             {"name": "agentops.component_count", "value": str(len(components))},
             {
                 "name": "agentops.candidate_note",
-                "value": "Regenerate commit and artifact checksums on the exact release candidate.",
+                "value": "Exact source object; Python closure remains a non-installable Darwin arm64 CPython 3.11 platform candidate.",
+            },
+            {
+                "name": "agentops.python_resolution_limitations",
+                "value": json.dumps(resolution["limitations"], sort_keys=True, separators=(",", ":")),
             },
         ],
     }

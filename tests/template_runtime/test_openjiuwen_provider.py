@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import unittest
 from unittest.mock import MagicMock, patch
@@ -9,6 +10,22 @@ from template_runtime.openjiuwen_provider import OpenJiuwenGatewayProvider
 
 
 class OpenJiuwenGatewayProviderTests(unittest.TestCase):
+    def test_timeout_is_finite_positive_and_production_bounded(self) -> None:
+        for invalid in (
+            True, False, 0, -1, 30.0001, 31, math.inf, -math.inf, math.nan,
+            "30", None,
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                OpenJiuwenGatewayProvider(
+                    "https://gateway.example", "token", timeout_seconds=invalid
+                )
+        for valid in (0.001, 1, 29.999, 30):
+            with self.subTest(valid=valid):
+                provider = OpenJiuwenGatewayProvider(
+                    "https://gateway.example", "token", timeout_seconds=valid
+                )
+                self.assertEqual(provider.timeout_seconds, float(valid))
+
     def test_environment_is_fail_closed_without_https_and_credentials(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(OpenJiuwenGatewayProvider.from_environment())

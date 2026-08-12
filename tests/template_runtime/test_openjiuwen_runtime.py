@@ -314,6 +314,16 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
             service._record_receipt = original
             conn.close()
 
+            # The crashed owner remains authoritative until its bounded lease
+            # expires; process restart alone must not steal a live claim.
+            expiry = sqlite3.connect(database)
+            expiry.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET owner_lease_expires_at='1970-01-01T00:00:00Z'"""
+            )
+            expiry.commit()
+            expiry.close()
+
             restarted_conn = sqlite3.connect(database)
             restarted_conn.row_factory = sqlite3.Row
             restarted = OpenJiuwenRuntimeService(
@@ -448,14 +458,16 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 "runtime_request_1", "checkpoint_1", "b" * 64,
                 approval_id="approval_1",
             )
+            self.assertEqual(reconciled.state, RuntimeState.WAITING_APPROVAL)
+            self.assertEqual(provider.reconcile_calls, 0)
             provider.release_resume.set()
             thread.join(10)
             self.assertFalse(thread.is_alive())
             self.assertEqual(errors, [])
             latest = retry.latest_receipt("runtime_request_1")
-            self.assertEqual((reconciled.state, latest.state), (RuntimeState.RUNNING,) * 2)
+            self.assertEqual(latest.state, RuntimeState.RUNNING)
             self.assertEqual(results[0].receipt_hash, latest.receipt_hash)
-            self.assertEqual((provider.resume_calls, provider.reconcile_calls), (1, 1))
+            self.assertEqual((provider.resume_calls, provider.reconcile_calls), (1, 0))
             self.assertEqual(
                 retry.conn.execute(
                     "SELECT status FROM template_runtime_resume_intents_v1"
@@ -502,13 +514,24 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
                 {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
             )
             cancelled = canceller.cancel("runtime_request_1", cancel_hash)
+            self.assertEqual(cancelled.state, RuntimeState.WAITING_APPROVAL)
+            self.assertEqual((provider.cancel_calls, provider.reconcile_calls), (0, 0))
+            self.assertEqual(
+                canceller.conn.execute(
+                    "SELECT desired_operation FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "cancel",
+            )
             provider.release_resume.set()
             thread.join(10)
             self.assertFalse(thread.is_alive())
             latest = canceller.latest_receipt("runtime_request_1")
-            self.assertEqual((cancelled.state, latest.state), (RuntimeState.CANCELLED,) * 2)
+            self.assertEqual(latest.state, RuntimeState.CANCELLED)
+            self.assertEqual(results[0].state, RuntimeState.CANCELLED)
             self.assertEqual(results[0].receipt_hash, latest.receipt_hash)
             self.assertEqual(provider.resume_calls, 1)
+            self.assertEqual(provider.cancel_calls, 1)
+            self.assertEqual(provider.reconcile_calls, 0)
             self.assertEqual(
                 canceller.conn.execute(
                     "SELECT status FROM template_runtime_resume_intents_v1"
@@ -581,6 +604,136 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
             )
             follower.conn.close()
 
+    def test_cancel_queues_behind_active_reconcile_then_converges_once(self) -> None:
+        class BlockingProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.reconcile_entered = threading.Event()
+                self.release_reconcile = threading.Event()
+
+            def reconcile(self, runtime_request_id, resume_intent_token=None):
+                self.reconcile_entered.set()
+                self.release_reconcile.wait(10)
+                return super().reconcile(runtime_request_id, resume_intent_token)
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = BlockingProvider()
+            self.prepare_file_resume(database, provider)
+            initial = self.file_service(database, provider)
+            initial.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            initial.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='uncertain',owner_token=NULL,
+                       owner_lease_expires_at=NULL"""
+            )
+            initial.conn.commit()
+            initial.conn.close()
+            results: list = []
+
+            def reconcile_owner():
+                service = self.file_service(database, provider)
+                try:
+                    results.append(service.reconcile("runtime_request_1"))
+                finally:
+                    service.conn.close()
+
+            thread = threading.Thread(target=reconcile_owner)
+            thread.start()
+            self.assertTrue(provider.reconcile_entered.wait(10))
+            canceller = self.file_service(database, provider)
+            cancel_hash = canonical_json_sha256(
+                {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
+            )
+            queued = canceller.cancel("runtime_request_1", cancel_hash)
+            self.assertEqual(queued.state, RuntimeState.RUNNING)
+            self.assertEqual(provider.cancel_calls, 0)
+            provider.release_reconcile.set()
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+            latest = canceller.latest_receipt("runtime_request_1")
+            self.assertEqual((results[0].state, latest.state), (RuntimeState.CANCELLED,) * 2)
+            self.assertEqual(
+                (provider.resume_calls, provider.reconcile_calls, provider.cancel_calls),
+                (1, 1, 1),
+            )
+            self.assertEqual(
+                tuple(canceller.conn.execute(
+                    """SELECT status,desired_operation,owner_token
+                       FROM template_runtime_resume_intents_v1"""
+                ).fetchone()),
+                ("cancelled", "cancel", None),
+            )
+            canceller.conn.close()
+
+    def test_queued_cancel_accepts_reconciled_cancel_without_duplicate_dispatch(self) -> None:
+        class BlockingCancelledProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.reconcile_entered = threading.Event()
+                self.release_reconcile = threading.Event()
+
+            def reconcile(self, runtime_request_id, resume_intent_token=None):
+                self.reconcile_entered.set()
+                self.release_reconcile.wait(10)
+                self.reconcile_calls += 1
+                return {
+                    "state": "cancelled",
+                    "resume_intent_token": resume_intent_token,
+                }
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = BlockingCancelledProvider()
+            self.prepare_file_resume(database, provider)
+            initial = self.file_service(database, provider)
+            initial.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            initial.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='uncertain',owner_token=NULL,
+                       owner_lease_expires_at=NULL"""
+            )
+            initial.conn.commit()
+            initial.conn.close()
+            results: list = []
+
+            def reconcile_owner():
+                service = self.file_service(database, provider)
+                try:
+                    results.append(service.reconcile("runtime_request_1"))
+                finally:
+                    service.conn.close()
+
+            thread = threading.Thread(target=reconcile_owner)
+            thread.start()
+            self.assertTrue(provider.reconcile_entered.wait(10))
+            canceller = self.file_service(database, provider)
+            cancel_hash = canonical_json_sha256(
+                {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
+            )
+            queued = canceller.cancel("runtime_request_1", cancel_hash)
+            self.assertEqual(queued.state, RuntimeState.RUNNING)
+            provider.release_reconcile.set()
+            thread.join(10)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(results[0].state, RuntimeState.CANCELLED)
+            self.assertEqual(provider.cancel_calls, 0)
+            self.assertEqual(provider.reconcile_calls, 1)
+            self.assertEqual(
+                tuple(canceller.conn.execute(
+                    """SELECT status,desired_operation,owner_token
+                       FROM template_runtime_resume_intents_v1"""
+                ).fetchone()),
+                ("cancelled", "cancel", None),
+            )
+            canceller.conn.close()
+
     def test_expired_reconcile_claim_is_recovered_after_process_restart(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "runtime.db"
@@ -616,6 +769,42 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
             )
             restarted.conn.close()
 
+    def test_expired_dispatched_owner_recovers_queued_cancel_without_resume_replay(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = FakeProvider()
+            self.prepare_file_resume(database, provider)
+            crashed = self.file_service(database, provider)
+            crashed.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            crashed.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET status='dispatched',owner_token='dead-resume',
+                       owner_lease_expires_at='1970-01-01T00:00:00Z',
+                       desired_operation='cancel'"""
+            )
+            crashed.conn.commit()
+            crashed.conn.close()
+
+            restarted = self.file_service(database, provider)
+            receipt = restarted.reconcile("runtime_request_1")
+            self.assertEqual(receipt.state, RuntimeState.CANCELLED)
+            self.assertEqual(
+                (provider.resume_calls, provider.reconcile_calls, provider.cancel_calls),
+                (1, 1, 1),
+            )
+            self.assertEqual(
+                tuple(restarted.conn.execute(
+                    """SELECT status,desired_operation,owner_token,
+                              owner_lease_expires_at
+                       FROM template_runtime_resume_intents_v1"""
+                ).fetchone()),
+                ("cancelled", "cancel", None, None),
+            )
+            restarted.conn.close()
+
     def test_expired_cancel_claim_reconciles_without_relaunching_cancel(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "runtime.db"
@@ -636,20 +825,79 @@ class OpenJiuwenRuntimeTests(unittest.TestCase):
 
             restarted = self.file_service(database, provider)
             recovered = restarted.reconcile("runtime_request_1")
-            self.assertEqual(recovered.state, RuntimeState.RUNNING)
-            self.assertEqual(provider.cancel_calls, 0)
+            self.assertEqual(recovered.state, RuntimeState.CANCELLED)
+            self.assertEqual(provider.cancel_calls, 1)
             self.assertEqual(provider.reconcile_calls, 1)
             cancel_hash = canonical_json_sha256(
                 {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
             )
             replay = restarted.cancel("runtime_request_1", cancel_hash)
             self.assertEqual(replay.receipt_hash, recovered.receipt_hash)
-            self.assertEqual(provider.cancel_calls, 0)
+            self.assertEqual(provider.cancel_calls, 1)
             self.assertEqual(
                 restarted.conn.execute(
                     "SELECT status FROM template_runtime_resume_intents_v1"
                 ).fetchone()[0],
-                "cancel_reconciled",
+                "cancelled",
+            )
+            restarted.conn.close()
+
+    def test_crash_after_provider_cancel_reconciles_without_duplicate_cancel(self) -> None:
+        class StatefulProvider(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.state = "running"
+
+            def cancel(self, runtime_request_id):
+                result = super().cancel(runtime_request_id)
+                self.state = "cancelled"
+                return result
+
+            def reconcile(self, runtime_request_id, resume_intent_token=None):
+                self.reconcile_calls += 1
+                result = {"state": self.state}
+                if resume_intent_token:
+                    result["resume_intent_token"] = resume_intent_token
+                return result
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "runtime.db"
+            provider = StatefulProvider()
+            self.prepare_file_resume(database, provider)
+            service = self.file_service(database, provider)
+            service.resume(
+                "runtime_request_1", "checkpoint_1", "b" * 64,
+                approval_id="approval_1",
+            )
+            original = service._persist_owned_cancel_result
+
+            def crash_before_cancel_receipt(*args, **kwargs):
+                raise SystemExit("simulated process loss after provider cancel")
+
+            service._persist_owned_cancel_result = crash_before_cancel_receipt
+            cancel_hash = canonical_json_sha256(
+                {"runtime_request_id": "runtime_request_1", "operation": "cancel"}
+            )
+            with self.assertRaises(SystemExit):
+                service.cancel("runtime_request_1", cancel_hash)
+            self.assertEqual(provider.cancel_calls, 1)
+            service._persist_owned_cancel_result = original
+            service.conn.execute(
+                """UPDATE template_runtime_resume_intents_v1
+                   SET owner_lease_expires_at='1970-01-01T00:00:00Z'"""
+            )
+            service.conn.commit()
+            service.conn.close()
+
+            restarted = self.file_service(database, provider)
+            recovered = restarted.reconcile("runtime_request_1")
+            self.assertEqual(recovered.state, RuntimeState.CANCELLED)
+            self.assertEqual((provider.cancel_calls, provider.reconcile_calls), (1, 1))
+            self.assertEqual(
+                restarted.conn.execute(
+                    "SELECT status FROM template_runtime_resume_intents_v1"
+                ).fetchone()[0],
+                "cancelled",
             )
             restarted.conn.close()
 
