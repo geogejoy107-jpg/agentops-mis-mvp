@@ -25,10 +25,14 @@
   mappings, wrong-purpose
   receipts, unknown/revoked keys, altered payloads and forged signatures fail
   closed before they can promote a workflow phase or final `QuantReceipt`.
-- Production composition constructs one C0 verifier from the public trust store
-  and injects that instance into every authority consumer. Private signing keys
-  exist only in tests; production code cannot accept a template-owned verifier
-  implementation or a caller-provided structural truth adapter.
+- The ordinary `QuantResearchService` constructor freshly constructs one C0
+  verifier from operator configuration; neither it nor `SnapshotBuilder.build`
+  accepts a caller verifier. Before each run the service reconfirms the trust-store
+  path and unmodified exact C0 instance, then rebinds repository, memory and
+  official-data acceptance to that private root. Test injection uses only
+  underscored hooks invoked by explicit helpers under the test tree. Private
+  signing keys exist only in tests; exact-class arbitrary-path instances,
+  instance monkeypatches and caller-provided structural truth adapters fail closed.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
   credentials are denied. Secrets are opaque external references only.
 - Import row counts are bounded. CSV schema, numeric finiteness, duplicates,

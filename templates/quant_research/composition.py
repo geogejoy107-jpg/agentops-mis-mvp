@@ -28,18 +28,16 @@ def build_quant_production_service(
 ) -> QuantResearchService:
     """Build all Core-authority consumers around one operator verifier."""
 
-    verifier = build_production_core_receipt_verifier()
     repository = QuantRepository(
-        connection, core_outbox=core_outbox, core_receipt_verifier=verifier,
+        connection, core_outbox=core_outbox,
     )
-    memory = QuantMemoryPolicy(memory_core, core_receipt_verifier=verifier)
+    memory = QuantMemoryPolicy(memory_core)
     return QuantResearchService(
         repository=repository,
         evidence=evidence,
         runtime=runtime,
         governance=governance,
         memory=memory,
-        core_receipt_verifier=verifier,
         data_cache=data_cache,
     )
 

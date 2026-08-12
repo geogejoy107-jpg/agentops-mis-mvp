@@ -82,6 +82,14 @@ C0 commit `aa667fcc012a5eed4a6e823741d8867f750417a1`, exercise the real Ed25519
 positive chain and reject structural, caller-owned RSA, signature, payload,
 purpose and binding forgeries.
 
+The follow-up production-construction hardening removes verifier injection from
+the ordinary `QuantResearchService` and `SnapshotBuilder.build` APIs. Production
+creates the operator-configured exact C0 root internally, reconfirms its path and
+instance integrity before every run, and rebinds every service authority consumer
+to it. Explicit underscored helpers isolate test-only receipt injection; regression
+tests reject arbitrary-path exact C0 instances, instance monkeypatches, unsigned
+envelopes and direct-constructor verifier arguments.
+
 The handoff does not claim a self-referential embedded fix SHA. Its
 `fix_commit` remains null and the delivery packet must externally stamp an exact
 40-hex SHA equal to `git rev-parse HEAD`.

@@ -52,7 +52,13 @@ from .providers import (
 )
 from .repository import QuantRepository
 from .runtime import QuantRuntimeCoordinator
-from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
+from .trust import (
+    CoreReceiptVerifier,
+    build_production_core_receipt_verifier,
+    require_c0_verifier,
+    require_core_receipt,
+    require_operator_c0_verifier,
+)
 
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -235,30 +241,86 @@ class QuantResearchService:
         runtime: QuantRuntimeCoordinator | None = None,
         governance: MisGovernancePort,
         memory: QuantMemoryPolicy | None = None,
-        core_receipt_verifier: CoreReceiptVerifier | None = None,
         data_cache: ContentAddressedCache | None = None,
+    ) -> None:
+        """Construct production service from a fresh operator-configured root."""
+
+        self._initialize(
+            repository=repository,
+            evidence=evidence,
+            runtime=runtime,
+            governance=governance,
+            memory=memory,
+            core_receipt_verifier=build_production_core_receipt_verifier(),
+            data_cache=data_cache,
+            operator_configured=True,
+        )
+
+    @classmethod
+    def _for_tests(
+        cls,
+        *,
+        repository: QuantRepository,
+        evidence: MisEvidencePort,
+        governance: MisGovernancePort,
+        core_receipt_verifier: CoreReceiptVerifier,
+        runtime: QuantRuntimeCoordinator | None = None,
+        memory: QuantMemoryPolicy | None = None,
+        data_cache: ContentAddressedCache | None = None,
+    ) -> "QuantResearchService":
+        """Explicit test-only composition; never exported as a production entrypoint."""
+
+        instance = cls.__new__(cls)
+        instance._initialize(
+            repository=repository,
+            evidence=evidence,
+            runtime=runtime,
+            governance=governance,
+            memory=memory,
+            core_receipt_verifier=core_receipt_verifier,
+            data_cache=data_cache,
+            operator_configured=False,
+        )
+        return instance
+
+    def _initialize(
+        self,
+        *,
+        repository: QuantRepository,
+        evidence: MisEvidencePort,
+        runtime: QuantRuntimeCoordinator | None,
+        governance: MisGovernancePort,
+        memory: QuantMemoryPolicy | None,
+        core_receipt_verifier: CoreReceiptVerifier,
+        data_cache: ContentAddressedCache | None,
+        operator_configured: bool,
     ) -> None:
         self.repository = repository
         self.evidence = evidence
         self.runtime = runtime
         self.governance = governance
         self.memory = memory
-        self.core_receipt_verifier = require_c0_verifier(
-            core_receipt_verifier or repository.core_receipt_verifier
-        )
-        if (
-            repository.core_receipt_verifier is not None
-            and repository.core_receipt_verifier is not self.core_receipt_verifier
-        ):
-            raise QuantContractError("service and repository require one C0 verifier")
-        if (
-            memory is not None
-            and memory.core_receipt_verifier is not self.core_receipt_verifier
-        ):
-            raise QuantContractError("service and memory require one C0 verifier")
+        self.__core_receipt_verifier = require_c0_verifier(core_receipt_verifier)
+        self.__operator_configured = operator_configured
+        repository.core_receipt_verifier = self.__core_receipt_verifier
+        if memory is not None:
+            memory._bind_authority_root(self.__core_receipt_verifier)
         self.data_cache = data_cache
-        self.snapshot_builder = SnapshotBuilder()
+        self.snapshot_builder = SnapshotBuilder._for_authority_root(
+            self.__core_receipt_verifier
+        )
         self.backtester = DeterministicBacktester()
+
+    def _refresh_authority_consumers(self) -> None:
+        verifier = self.__core_receipt_verifier
+        if self.__operator_configured:
+            verifier = require_operator_c0_verifier(verifier)
+        else:
+            verifier = require_c0_verifier(verifier)
+        self.repository.core_receipt_verifier = verifier
+        if self.memory is not None:
+            self.memory._bind_authority_root(verifier)
+        self.snapshot_builder._bind_authority_root(verifier)
 
     def run(
         self,
@@ -267,6 +329,7 @@ class QuantResearchService:
         provider: MarketDataProvider,
         interrupt_after_phase: str | None = None,
     ) -> QuantResearchResult:
+        self._refresh_authority_consumers()
         started = time.monotonic()
         action_hash = canonical_sha256(request)
         authority_binding = _core_authority_binding(request, action_hash)
@@ -300,7 +363,7 @@ class QuantResearchService:
             "max_rows": request.max_rows, "max_bytes": request.max_bytes,
         }
         require_core_receipt(
-            budget_envelope, verifier=self.core_receipt_verifier,
+            budget_envelope, verifier=self.__core_receipt_verifier,
             purpose="quant.core.budget.reserve", bindings=expected_budget,
         )
         consume_action = checkpoint is None
@@ -337,7 +400,7 @@ class QuantResearchService:
             "consume_once" if consume_action else "consumed_by_run"
         ] = True
         require_core_receipt(
-            context_envelope, verifier=self.core_receipt_verifier,
+            context_envelope, verifier=self.__core_receipt_verifier,
             purpose="quant.core.execution.consume", bindings=required_context,
         )
         self.repository.migrate()
@@ -405,7 +468,7 @@ class QuantResearchService:
                             "output_hash": output_hash,
                             "structured_output": output}
                 item = require_core_receipt(
-                    envelope, verifier=self.core_receipt_verifier,
+                    envelope, verifier=self.__core_receipt_verifier,
                     purpose="quant.core.runtime.receipt", bindings=expected,
                 )
                 if not _runtime_output_matches(role, output) or canonical_sha256(output) != output_hash:
@@ -494,7 +557,7 @@ class QuantResearchService:
                     **binding,
                 }
                 require_core_receipt(
-                    envelope, verifier=self.core_receipt_verifier,
+                    envelope, verifier=self.__core_receipt_verifier,
                     purpose="quant.core.runtime.reference", bindings=expected,
                 )
                 verified_outputs.append(output_hash)
@@ -533,7 +596,6 @@ class QuantResearchService:
                 universe=request.universe,
                 artifact_id=placeholder_artifact,
                 official_authority=self.governance,
-                core_receipt_verifier=self.core_receipt_verifier,
                 run_id=request.core.run_id,
                 runtime_output_hashes={
                     role: role_outputs[role]
@@ -930,7 +992,7 @@ class QuantResearchService:
             proposal_hash=proposal.proposal_hash,
             risk_decision_hash=risk_decision.risk_decision_hash,
             evidence=self.evidence,
-            core_receipt_verifier=self.core_receipt_verifier,
+            core_receipt_verifier=self.__core_receipt_verifier,
             limitations=limitations,
             idempotency_prefix=prefix,
             report_writer_output_hash=role_outputs["report_writer"],
@@ -1150,7 +1212,7 @@ class QuantResearchService:
             "status": "created",
         }
         require_core_receipt(
-            created_envelope, verifier=self.core_receipt_verifier,
+            created_envelope, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.artifact.create", bindings=create_bindings,
         )
         readback = self.evidence.read_artifact(
@@ -1159,7 +1221,7 @@ class QuantResearchService:
         expected = {"artifact_id": artifact_id, "run_id": values["run_id"],
                     "content_hash": values["content_hash"], "kind": values["kind"]}
         require_core_receipt(
-            readback, verifier=self.core_receipt_verifier,
+            readback, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.artifact.read", bindings=expected,
         )
         return artifact_id
@@ -1171,7 +1233,7 @@ class QuantResearchService:
         if not evaluation_id:
             raise QuantContractError("evaluation creation receipt lacks an id")
         require_core_receipt(
-            created_envelope, verifier=self.core_receipt_verifier,
+            created_envelope, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.evaluation.create",
             bindings={
                 "evaluation_id": evaluation_id, "run_id": values["run_id"],
@@ -1188,7 +1250,7 @@ class QuantResearchService:
                     "artifact_ids": tuple(values["artifact_ids"]), "passed": values["passed"],
                     "evaluator": values["evaluator"]}
         require_core_receipt(
-            readback, verifier=self.core_receipt_verifier,
+            readback, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.evaluation.read", bindings=expected,
         )
         return evaluation_id
@@ -1200,7 +1262,7 @@ class QuantResearchService:
         if not audit_id:
             raise QuantContractError("audit creation receipt lacks an id")
         require_core_receipt(
-            created_envelope, verifier=self.core_receipt_verifier,
+            created_envelope, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.audit.create",
             bindings={
                 "audit_id": audit_id, "run_id": values["run_id"],
@@ -1215,7 +1277,7 @@ class QuantResearchService:
         expected = {"audit_id": audit_id, "run_id": values["run_id"],
                     "refs": tuple(values["refs"]), "event_type": values["event_type"]}
         require_core_receipt(
-            readback, verifier=self.core_receipt_verifier,
+            readback, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.audit.read", bindings=expected,
         )
         return audit_id
@@ -1442,7 +1504,7 @@ class QuantResearchService:
             "kind": "quant_portfolio_proposal",
         }
         require_core_receipt(
-            artifact, verifier=self.core_receipt_verifier,
+            artifact, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.artifact.read", bindings=artifact_expected,
         )
         evaluation = self.evidence.read_evaluation(
@@ -1458,7 +1520,7 @@ class QuantResearchService:
             "evaluator": "quant_research.risk_officer/v1",
         }
         require_core_receipt(
-            evaluation, verifier=self.core_receipt_verifier,
+            evaluation, verifier=self.__core_receipt_verifier,
             purpose="quant.core.evidence.evaluation.read", bindings=evaluation_expected,
         )
         return proposal, decision

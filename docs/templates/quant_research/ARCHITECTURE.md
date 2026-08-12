@@ -29,7 +29,10 @@ records carry opaque Core IDs; `MisEvidencePort` writes and reads back artifact
 bodies through C0. Declared content hashes are recomputed before each write.
 All Core authority paths accept only signed C0 receipt envelopes. Production
 entrypoints build `TrustedCoreReceiptVerifier` from the operator-owned public-key
-store; callers cannot replace it with a structural `Mapping` verifier. Each
+store; ordinary service and snapshot constructors accept no verifier argument.
+The private root is reconfirmed and rebound across all authority consumers at
+each run, so caller attribute replacement, exact-class arbitrary paths and
+instance monkeypatches fail closed. Each
 budget, execution, runtime, official-data acceptance, evidence, memory, outbox,
 permission, PreparedAction, migration and lifecycle operation has a distinct
 receipt purpose and exact binding set. Official-data acceptance cannot install

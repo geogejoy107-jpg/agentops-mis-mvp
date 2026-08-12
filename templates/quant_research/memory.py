@@ -20,9 +20,20 @@ class MisMemoryPort(Protocol):
 class QuantMemoryPolicy:
     """Never writes shared memory directly; only proposes evidence-bound candidates."""
 
-    def __init__(self, core: MisMemoryPort, *, core_receipt_verifier: CoreReceiptVerifier) -> None:
+    def __init__(
+        self, core: MisMemoryPort, *,
+        core_receipt_verifier: CoreReceiptVerifier | None = None,
+    ) -> None:
         self.core = core
-        self.core_receipt_verifier = require_c0_verifier(core_receipt_verifier)
+        self.core_receipt_verifier = (
+            require_c0_verifier(core_receipt_verifier)
+            if core_receipt_verifier is not None else None
+        )
+
+    def _bind_authority_root(self, verifier: CoreReceiptVerifier) -> None:
+        """Internal service-composition hook for the single authority root."""
+
+        self.core_receipt_verifier = require_c0_verifier(verifier)
 
     def propose(
         self,
@@ -36,6 +47,8 @@ class QuantMemoryPolicy:
         protocol_hash: str,
         idempotency_key: str,
     ) -> str:
+        if self.core_receipt_verifier is None:
+            raise QuantContractError("memory authority requires production composition")
         refs = tuple(dict.fromkeys(source_refs))
         if not refs or not all(isinstance(ref, str) and ref for ref in refs):
             raise QuantContractError("memory candidate requires governed source refs")
@@ -105,6 +118,8 @@ class QuantMemoryPolicy:
         superseded_by: str | None = None,
         idempotency_key: str,
     ) -> Mapping[str, Any]:
+        if self.core_receipt_verifier is None:
+            raise QuantContractError("memory authority requires production composition")
         result = self.core.mark_stale_or_superseded(
             candidate_id=candidate_id,
             workspace_id=workspace_id,

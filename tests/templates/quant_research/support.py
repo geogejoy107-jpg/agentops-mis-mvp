@@ -15,11 +15,15 @@ from templates.quant_research.models import (
     CoreRefs, MarketDataSource, MarketUniverse, RiskLimit, canonical_sha256,
 )
 from templates.quant_research.ports import MisEvidencePort, MisGovernancePort
-from templates.quant_research.providers import DataRequest, DelimitedFileProvider
+from templates.quant_research.providers import (
+    DataRequest, DelimitedFileProvider, SnapshotBuilder,
+)
 from templates.quant_research.repository import QuantRepository
 from templates.quant_research.runtime import QuantRuntimeCoordinator
 from templates.quant_research.memory import QuantMemoryPolicy
-from templates.quant_research.service import QuantResearchRequest, ROLE_OUTPUT_CONTRACTS
+from templates.quant_research.service import (
+    QuantResearchRequest, QuantResearchService, ROLE_OUTPUT_CONTRACTS,
+)
 from template_runtime.trust import TrustedCoreReceiptVerifier
 
 
@@ -373,6 +377,29 @@ def make_repository(*, core_outbox=None) -> QuantRepository:
 
 def make_memory() -> QuantMemoryPolicy:
     return QuantMemoryPolicy(FakeMemoryCore(), core_receipt_verifier=CORE_SIGNER.verifier)
+
+
+def make_snapshot_builder_for_tests() -> SnapshotBuilder:
+    """Test-only C0 authority injection; production uses service composition."""
+
+    return SnapshotBuilder._for_authority_root(CORE_SIGNER.verifier)
+
+
+def make_service_for_tests(
+    *, repository: QuantRepository, evidence: MisEvidencePort,
+    runtime=None, governance=None, memory=None, data_cache=None,
+) -> QuantResearchService:
+    """Test-only service composition around the exact C0 verifier fixture."""
+
+    return QuantResearchService._for_tests(
+        repository=repository,
+        evidence=evidence,
+        runtime=runtime if runtime is not None else make_runtime(),
+        governance=governance if governance is not None else FakeGovernance(),
+        memory=memory if memory is not None else make_memory(),
+        core_receipt_verifier=CORE_SIGNER.verifier,
+        data_cache=data_cache,
+    )
 
 
 def make_provider(path: Path = FIXTURE) -> DelimitedFileProvider:

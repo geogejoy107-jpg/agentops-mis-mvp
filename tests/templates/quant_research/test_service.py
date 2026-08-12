@@ -19,18 +19,17 @@ from templates.quant_research.service import QuantResearchService, WorkflowInter
 
 from tests.templates.quant_research.support import (
     FakeEvidence, FakeGovernance, make_provider, make_repository, make_request,
-    make_runtime, make_memory, CORE_SIGNER,
+    make_runtime, make_memory, make_service_for_tests, CORE_SIGNER,
 )
 
 
 def make_service(repository, evidence):
-    return QuantResearchService(
+    return make_service_for_tests(
         repository=repository,
         evidence=evidence,
         runtime=make_runtime(),
         governance=FakeGovernance(),
         memory=make_memory(),
-        core_receipt_verifier=CORE_SIGNER.verifier,
     )
 
 
@@ -174,7 +173,7 @@ class ServiceTests(unittest.TestCase):
         evidence = FakeEvidence()
         repository = make_repository()
         governance = FakeGovernance()
-        service = QuantResearchService(
+        service = make_service_for_tests(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=governance,
             memory=make_memory(),
@@ -312,7 +311,7 @@ class ServiceTests(unittest.TestCase):
 
         repository = make_repository()
         with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
-            QuantResearchService(
+            make_service_for_tests(
                 repository=repository, evidence=FakeEvidence(), runtime=make_runtime(),
                 governance=DeniedBudget(), memory=make_memory(),
             ).run(request=make_request(workflow_id="qwf_budget_denied"), provider=make_provider())
@@ -322,7 +321,7 @@ class ServiceTests(unittest.TestCase):
         repository = make_repository()
         evidence = FakeEvidence()
         request = make_request(workflow_id="qwf_runtime_rebind")
-        first = QuantResearchService(
+        first = make_service_for_tests(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=FakeGovernance(), memory=make_memory(),
         )
@@ -337,7 +336,7 @@ class ServiceTests(unittest.TestCase):
                 return {"verified": True, **values, "model": "substituted-model"}
 
         with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
-            QuantResearchService(
+            make_service_for_tests(
                 repository=repository, evidence=evidence, runtime=make_runtime(),
                 governance=WrongRuntimeModel(), memory=make_memory(),
             ).run(request=request, provider=make_provider())
@@ -346,7 +345,7 @@ class ServiceTests(unittest.TestCase):
         repository = make_repository()
         evidence = FakeEvidence()
         request = make_request(workflow_id="qwf_snapshot_body_tamper")
-        service = QuantResearchService(
+        service = make_service_for_tests(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=FakeGovernance(), memory=make_memory(),
         )
@@ -391,7 +390,7 @@ class ServiceTests(unittest.TestCase):
         repository = make_repository()
         evidence = FakeEvidence()
         request = make_request(workflow_id="qwf_proposal_body_tamper")
-        service = QuantResearchService(
+        service = make_service_for_tests(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=FakeGovernance(), memory=make_memory(),
         )
@@ -442,7 +441,7 @@ class ServiceTests(unittest.TestCase):
         repository = make_repository()
         evidence = FakeEvidence()
         request = make_request(workflow_id="qwf_risk_decision_tamper")
-        service = QuantResearchService(
+        service = make_service_for_tests(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=FakeGovernance(), memory=make_memory(),
         )
@@ -475,7 +474,7 @@ class ServiceTests(unittest.TestCase):
         evidence = FakeEvidence()
         governance = FakeGovernance()
         request = make_request(workflow_id="qwf_authority_replacement")
-        service = QuantResearchService(
+        service = make_service_for_tests(
             repository=repository, evidence=evidence, runtime=make_runtime(),
             governance=governance, memory=make_memory(),
         )

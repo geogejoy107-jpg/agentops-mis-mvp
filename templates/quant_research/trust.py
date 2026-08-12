@@ -33,7 +33,7 @@ def build_production_core_receipt_verifier() -> CoreReceiptVerifier:
         verifier = build_core_receipt_verifier(required=True)
     except (ImportError, RuntimeError) as exc:
         raise QuantContractError("C0 TrustedCoreReceiptVerifier is unavailable") from exc
-    return require_c0_verifier(verifier)
+    return require_operator_c0_verifier(verifier)
 
 
 def require_c0_verifier(verifier: CoreReceiptVerifier) -> CoreReceiptVerifier:
@@ -45,6 +45,25 @@ def require_c0_verifier(verifier: CoreReceiptVerifier) -> CoreReceiptVerifier:
         raise QuantContractError("exact C0 receipt verifier is unavailable") from exc
     if type(verifier) is not TrustedCoreReceiptVerifier:
         raise QuantContractError("authority composition requires C0 TrustedCoreReceiptVerifier")
+    if set(vars(verifier)) != {"path", "openssl"}:
+        raise QuantContractError("C0 receipt verifier instance was modified")
+    return verifier
+
+
+def require_operator_c0_verifier(
+    verifier: CoreReceiptVerifier,
+) -> CoreReceiptVerifier:
+    """Reconfirm that a production root still matches current operator config."""
+
+    verifier = require_c0_verifier(verifier)
+    try:
+        from template_runtime.trust import build_core_receipt_verifier
+        configured = build_core_receipt_verifier(required=True)
+    except (ImportError, RuntimeError) as exc:
+        raise QuantContractError("operator C0 receipt verifier is unavailable") from exc
+    configured = require_c0_verifier(configured)
+    if verifier.path != configured.path or verifier.openssl != configured.openssl:
+        raise QuantContractError("C0 receipt verifier does not match operator configuration")
     return verifier
 
 
@@ -107,5 +126,6 @@ __all__ = [
     "CoreReceiptVerifier",
     "build_production_core_receipt_verifier",
     "require_c0_verifier",
+    "require_operator_c0_verifier",
     "require_core_receipt",
 ]

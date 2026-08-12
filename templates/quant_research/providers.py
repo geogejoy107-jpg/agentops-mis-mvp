@@ -268,6 +268,24 @@ class DataQualityReport:
 
 
 class SnapshotBuilder:
+    def __init__(self) -> None:
+        """Build non-authoritative snapshots without accepting caller trust."""
+
+        self.__core_receipt_verifier: CoreReceiptVerifier | None = None
+
+    @classmethod
+    def _for_authority_root(
+        cls, verifier: CoreReceiptVerifier,
+    ) -> "SnapshotBuilder":
+        """Internal composition hook; production callers use the service root."""
+
+        instance = cls()
+        instance.__core_receipt_verifier = require_c0_verifier(verifier)
+        return instance
+
+    def _bind_authority_root(self, verifier: CoreReceiptVerifier) -> None:
+        self.__core_receipt_verifier = require_c0_verifier(verifier)
+
     def build(
         self,
         *,
@@ -277,7 +295,6 @@ class SnapshotBuilder:
         universe: MarketUniverse,
         artifact_id: str,
         official_authority: OfficialDataReceiptAuthority | None = None,
-        core_receipt_verifier: CoreReceiptVerifier | None = None,
         run_id: str | None = None,
         runtime_output_hashes: Mapping[str, str] | None = None,
         cache: ContentAddressedCache | None = None,
@@ -298,11 +315,14 @@ class SnapshotBuilder:
         if result.receipt.official_receipt_id != source.official_receipt_id:
             raise QuantContractError("provider integration receipt does not match source declaration")
         if source.source_mode == "official":
-            if official_authority is None or core_receipt_verifier is None or not source.official_receipt_id:
+            if (
+                official_authority is None
+                or self.__core_receipt_verifier is None
+                or not source.official_receipt_id
+            ):
                 raise QuantContractError(
                     "official data requires trusted MIS receipt verification"
                 )
-            verifier = require_c0_verifier(core_receipt_verifier)
             verification = official_authority.verify_official_data_receipt(
                 receipt_id=source.official_receipt_id,
                 provider_id=result.receipt.provider_id,
@@ -335,7 +355,7 @@ class SnapshotBuilder:
             data_binding_hash = canonical_sha256(source_binding)
             trusted_verification = require_core_receipt(
                 verification,
-                verifier=verifier,
+                verifier=self.__core_receipt_verifier,
                 purpose="quant.core.official_data.receipt",
                 bindings={
                     **source_binding,

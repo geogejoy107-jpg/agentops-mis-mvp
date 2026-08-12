@@ -17,6 +17,7 @@ from templates.quant_research.providers import (
 
 from tests.templates.quant_research.support import (
     CORE_SIGNER, FIXTURE, FakeGovernance, make_provider, make_request,
+    make_snapshot_builder_for_tests,
 )
 
 
@@ -184,11 +185,11 @@ class DataLayerTests(unittest.TestCase):
             },
         )
 
-        def build(root: Path, authority, *, verifier=CORE_SIGNER.verifier):
-            return SnapshotBuilder().build(
+        def build(root: Path, authority):
+            return make_snapshot_builder_for_tests().build(
                 provider=provider, request=data_request, source=source,
                 universe=universe, artifact_id="art_verified_official",
-                official_authority=authority, core_receipt_verifier=verifier,
+                official_authority=authority,
                 cache=ContentAddressedCache(root), run_id=request.core.run_id,
             )
 
@@ -236,6 +237,12 @@ class DataLayerTests(unittest.TestCase):
                     "proof": {**envelope["proof"], "value": "Zm9yZ2Vk"},
                 })
 
+            def unsigned_envelope(envelope):
+                return rehash({
+                    **envelope,
+                    "proof": {**envelope["proof"], "value": ""},
+                })
+
             def tamper_payload(envelope):
                 return rehash({
                     **envelope,
@@ -254,6 +261,7 @@ class DataLayerTests(unittest.TestCase):
 
             for name, mutation in (
                 ("forged-signature", forge_signature),
+                ("unsigned-envelope", unsigned_envelope),
                 ("tampered-payload", tamper_payload),
                 ("wrong-purpose", wrong_purpose),
                 ("wrong-binding", wrong_binding),
