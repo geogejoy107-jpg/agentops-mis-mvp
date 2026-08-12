@@ -4,6 +4,7 @@ from pathlib import Path
 import atexit
 import base64
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -24,7 +25,7 @@ from templates.quant_research.memory import QuantMemoryPolicy
 from templates.quant_research.service import (
     QuantResearchRequest, QuantResearchService, ROLE_OUTPUT_CONTRACTS,
 )
-from template_runtime.trust import TrustedCoreReceiptVerifier
+from template_runtime.trust import build_core_receipt_verifier
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -71,7 +72,8 @@ class CoreReceiptSigner:
             "public_key_pem": public_key.read_text(encoding="utf-8"),
         }}}), encoding="utf-8")
         self.store.chmod(0o600)
-        self.verifier = TrustedCoreReceiptVerifier(self.store, openssl=self.openssl)
+        os.environ["AGENTOPS_CORE_RECEIPT_TRUST_STORE"] = str(self.store)
+        self.verifier = build_core_receipt_verifier(required=True)
 
     def envelope(self, purpose: str, values: Mapping[str, Any]) -> Mapping[str, Any]:
         payload = {
@@ -371,33 +373,33 @@ class FakeMemoryCore:
 def make_repository(*, core_outbox=None) -> QuantRepository:
     return QuantRepository(
         sqlite3.connect(":memory:"), core_outbox=core_outbox or FakeCoreOutbox(),
-        core_receipt_verifier=CORE_SIGNER.verifier,
     )
 
 
 def make_memory() -> QuantMemoryPolicy:
-    return QuantMemoryPolicy(FakeMemoryCore(), core_receipt_verifier=CORE_SIGNER.verifier)
+    return QuantMemoryPolicy(FakeMemoryCore())
 
 
 def make_snapshot_builder_for_tests() -> SnapshotBuilder:
-    """Test-only C0 authority injection; production uses service composition."""
+    """Receipt tests use the ordinary production builder."""
 
-    return SnapshotBuilder._for_authority_root(CORE_SIGNER.verifier)
+    os.environ["AGENTOPS_CORE_RECEIPT_TRUST_STORE"] = str(CORE_SIGNER.store)
+    return SnapshotBuilder()
 
 
 def make_service_for_tests(
     *, repository: QuantRepository, evidence: MisEvidencePort,
     runtime=None, governance=None, memory=None, data_cache=None,
 ) -> QuantResearchService:
-    """Test-only service composition around the exact C0 verifier fixture."""
+    """Exercise the ordinary operator-configured production constructor."""
 
-    return QuantResearchService._for_tests(
+    os.environ["AGENTOPS_CORE_RECEIPT_TRUST_STORE"] = str(CORE_SIGNER.store)
+    return QuantResearchService(
         repository=repository,
         evidence=evidence,
         runtime=runtime if runtime is not None else make_runtime(),
         governance=governance if governance is not None else FakeGovernance(),
         memory=memory if memory is not None else make_memory(),
-        core_receipt_verifier=CORE_SIGNER.verifier,
         data_cache=data_cache,
     )
 

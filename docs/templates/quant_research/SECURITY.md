@@ -25,14 +25,16 @@
   mappings, wrong-purpose
   receipts, unknown/revoked keys, altered payloads and forged signatures fail
   closed before they can promote a workflow phase or final `QuantReceipt`.
-- The ordinary `QuantResearchService` constructor freshly constructs one C0
-  verifier from operator configuration; neither it nor `SnapshotBuilder.build`
-  accepts a caller verifier. Before each run the service reconfirms the trust-store
-  path and unmodified exact C0 instance, then rebinds repository, memory and
-  official-data acceptance to that private root. Test injection uses only
-  underscored hooks invoked by explicit helpers under the test tree. Private
-  signing keys exist only in tests; exact-class arbitrary-path instances,
-  instance monkeypatches and caller-provided structural truth adapters fail closed.
+- The ordinary production constructors retain no C0 verifier, path, store, or
+  verification implementation. Every Core receipt is verified only after its
+  external callback returns by freshly calling C0's operator factory and then
+  the zero-field verifier's sealed `verify`. C0 alone owns operator-path
+  validation, descriptor-bound store identity, revocation and OpenSSL selection.
+  `SnapshotBuilder.build` follows the same rule for official-data acceptance.
+  Production mounts expose no verifier parameter or test constructor. C0 rejects
+  arbitrary construction, `object.__setattr__` state injection, same-path store
+  replacement and class-level `verify` monkeypatches, including attacks from
+  governance callbacks. Private signing keys exist only in tests.
 - Provider URLs require HTTPS and an explicit hostname allowlist. URL-embedded
   credentials are denied. Secrets are opaque external references only.
 - Import row counts are bounded. CSV schema, numeric finiteness, duplicates,

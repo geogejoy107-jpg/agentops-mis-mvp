@@ -48,7 +48,7 @@ forks. A separate exact-mount gate runs the Quant allowlist through C0's real
 remains an external C0 release gate.
 
 The C0 mount proof is reproducible at frozen dependency commit
-`aa667fcc012a5eed4a6e823741d8867f750417a1`. The gate requires that exact C0
+`fc7882adad2fae96309df70b7db66c7384abaa53`. The gate requires that exact C0
 HEAD and a clean index, exports the commit with `git archive`, and places only
 that exported tree ahead of the Quant repository on `PYTHONPATH`. A negative
 run exports historical contract base `1bce8f9e0312df9a29635a6988b62cd297b1ab14`
@@ -73,22 +73,24 @@ The authority-boundary remediation removes all acceptance of truth-shaped Core
 mappings. Quant now depends on C0's exact `TrustedCoreReceiptVerifier` for
 purpose-separated Ed25519 receipts across governance, official-data acceptance,
 runtime, evidence, memory, outbox, API and lifecycle/migration paths. A
-Quant-owned production composition root builds the operator-configured
-public-key verifier once and injects it everywhere. The official provider contributes source evidence but
+Quant asks the C0 production factory for a fresh operator-configured public-key
+verifier only after each external callback returns. The official provider contributes source evidence but
 cannot inject a second RSA or template-owned authority; MIS acceptance uses
 `quant.core.official_data.receipt` with complete source and revocation bindings.
 Tests run against an immutable `git archive` export of
-C0 commit `aa667fcc012a5eed4a6e823741d8867f750417a1`, exercise the real Ed25519
+C0 commit `fc7882adad2fae96309df70b7db66c7384abaa53`, exercise the real Ed25519
 positive chain and reject structural, caller-owned RSA, signature, payload,
 purpose and binding forgeries.
 
 The follow-up production-construction hardening removes verifier injection from
 the ordinary `QuantResearchService` and `SnapshotBuilder.build` APIs. Production
-creates the operator-configured exact C0 root internally, reconfirms its path and
-instance integrity before every run, and rebinds every service authority consumer
-to it. Explicit underscored helpers isolate test-only receipt injection; regression
-tests reject arbitrary-path exact C0 instances, instance monkeypatches, unsigned
-envelopes and direct-constructor verifier arguments.
+now retains no verifier across a Core callback: each receipt gets a fresh exact
+zero-field C0 verifier after the callback. C0's sealed verifier owns operator
+configuration, descriptor-bound store identity and implementation checks. The
+production test constructor and snapshot verifier hooks were removed. Regression
+tests reject arbitrary paths, private-state mutation, same-path store replacement,
+class-level verification monkeypatches, unsigned envelopes and direct-constructor
+verifier arguments, including mutations performed inside governance callbacks.
 
 The handoff does not claim a self-referential embedded fix SHA. Its
 `fix_commit` remains null and the delivery packet must externally stamp an exact

@@ -7,7 +7,7 @@ MIS task: `tsk_tpl_v1_quant_20260810`
 Historical contract base: `1bce8f9e0312df9a29635a6988b62cd297b1ab14`.
 That commit is not an SDK implementation source.
 
-Frozen C0 SDK dependency: `aa667fcc012a5eed4a6e823741d8867f750417a1`.
+Frozen C0 SDK dependency: `fc7882adad2fae96309df70b7db66c7384abaa53`.
 Acceptance exports that exact Git object with `git archive`; runtime imports use
 only the exported tree and never the mutable sibling working tree. The C0
 repository gate requires that exact HEAD and a clean index. It permits only the
@@ -28,11 +28,15 @@ Evaluation, Memory Review, Audit and Permission remain MIS Core objects. Domain
 records carry opaque Core IDs; `MisEvidencePort` writes and reads back artifact
 bodies through C0. Declared content hashes are recomputed before each write.
 All Core authority paths accept only signed C0 receipt envelopes. Production
-entrypoints build `TrustedCoreReceiptVerifier` from the operator-owned public-key
-store; ordinary service and snapshot constructors accept no verifier argument.
-The private root is reconfirmed and rebound across all authority consumers at
-each run, so caller attribute replacement, exact-class arbitrary paths and
-instance monkeypatches fail closed. Each
+entrypoints retain no verifier, path, store, or duplicated trust implementation;
+ordinary service and snapshot constructors accept no verifier argument. After
+every external Core port callback and before consuming its receipt, Quant asks
+C0's production factory for a fresh zero-field `TrustedCoreReceiptVerifier` and
+calls its sealed `verify`. C0 owns operator configuration, descriptor-bound
+store identity, revocation, executable selection, and class/instance tamper
+defense. No verifier spans an external call, so arbitrary construction,
+object-level state injection, store replacement and class monkeypatches fail
+closed in C0. Each
 budget, execution, runtime, official-data acceptance, evidence, memory, outbox,
 permission, PreparedAction, migration and lifecycle operation has a distinct
 receipt purpose and exact binding set. Official-data acceptance cannot install

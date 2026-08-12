@@ -665,11 +665,9 @@ class ServiceTests(unittest.TestCase):
             from tests.templates.quant_research.support import FakeCoreOutbox
             first = QuantRepository(
                 sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox(),
-                core_receipt_verifier=CORE_SIGNER.verifier,
             )
             second = QuantRepository(
                 sqlite3.connect(path, check_same_thread=False), core_outbox=FakeCoreOutbox(),
-                core_receipt_verifier=CORE_SIGNER.verifier,
             )
             first.migrate()
             errors: list[Exception] = []
@@ -700,7 +698,6 @@ class ServiceTests(unittest.TestCase):
             workspace_id="local-demo", project_id="proj_quant",
             run_id="run_quant_reference", backtest=result.backtest,
             snapshot_hash=result.snapshot.content_hash, evidence=evidence,
-            core_receipt_verifier=CORE_SIGNER.verifier,
             proposal_hash=result.portfolio.proposal_hash,
             risk_decision_hash=result.receipt.risk_decision_hash,
             limitations=("research-only",), idempotency_prefix="claim-tamper",

@@ -6,7 +6,7 @@ from typing import Any, Callable, Mapping
 
 from .models import QuantContractError, canonical_sha256
 from .repository import QuantRepository
-from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
+from .trust import require_core_receipt
 
 
 API_PREFIX = "/api/v1/templates/quant_research"
@@ -63,15 +63,12 @@ def register_api_routes(
     runtime_health: Callable[[], Mapping[str, Any]],
     read_memory_candidates: Callable[[str, str], tuple[Mapping[str, Any], ...]] | None = None,
     read_settings: Callable[[str, str], Mapping[str, Any]] | None = None,
-    core_receipt_verifier: CoreReceiptVerifier,
 ) -> tuple[Mapping[str, Any], ...]:
     """Return concrete handlers for C0 router mounting.
 
     Mutating routes only create a Core governed prepared action. Execution is
     deliberately separate and must consume an approved action in the service.
     """
-
-    verifier = require_c0_verifier(core_receipt_verifier)
 
     def _authorize_read(workspace_id: str, project_id: str) -> bool:
         envelope = authorize(
@@ -80,7 +77,7 @@ def register_api_routes(
         )
         try:
             require_core_receipt(
-                envelope, verifier=verifier, purpose="quant.core.permission.read",
+                envelope, purpose="quant.core.permission.read",
                 bindings={
                     "workspace_id": workspace_id, "project_id": project_id,
                     "permission": "quant_research.permission.read", "decision": "allow",
@@ -169,7 +166,7 @@ def register_api_routes(
             "action": action_name, "action_hash": action_hash,
         }
         require_core_receipt(
-            permission, verifier=verifier, purpose="quant.core.permission.mutation",
+            permission, purpose="quant.core.permission.mutation",
             bindings=permission_required,
         )
         prepared = prepare_action(
@@ -197,7 +194,7 @@ def register_api_routes(
         if not isinstance(prepared_action_id, str) or not prepared_action_id or not isinstance(approval_id, str) or not approval_id:
             raise QuantContractError("Core prepared-action readback failed")
         verified_prepared = require_core_receipt(
-            prepared, verifier=verifier, purpose="quant.core.prepared_action.create",
+            prepared, purpose="quant.core.prepared_action.create",
             bindings={**required, "prepared_action_id": prepared_action_id, "approval_id": approval_id},
         )
         return {"status": "ready", "items": (verified_prepared,),

@@ -12,7 +12,7 @@ from .models import (
     canonical_sha256,
 )
 from .ports import MisEvidencePort
-from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
+from .trust import require_core_receipt
 
 
 RESEARCH_DISCLAIMER = (
@@ -31,7 +31,6 @@ def build_claims_and_report(
     proposal_hash: str,
     risk_decision_hash: str,
     evidence: MisEvidencePort,
-    core_receipt_verifier: CoreReceiptVerifier,
     limitations: Sequence[str],
     idempotency_prefix: str,
     report_writer_output_hash: str | None = None,
@@ -40,7 +39,6 @@ def build_claims_and_report(
     if not backtest.metrics:
         raise QuantContractError("cannot report a backtest without metrics")
     claim_artifacts = sorted({metric.artifact_id for metric in backtest.metrics})
-    verifier = require_c0_verifier(core_receipt_verifier)
     claim_created = evidence.create_evaluation(
         run_id=run_id,
         evaluator="quant_research.claim_evidence_gate/v1",
@@ -62,7 +60,7 @@ def build_claims_and_report(
     if not claim_eval_id:
         raise QuantContractError("claim gate creation receipt lacks an id")
     require_core_receipt(
-        claim_created, verifier=verifier,
+        claim_created,
         purpose="quant.core.evidence.evaluation.create",
         bindings={
             "evaluation_id": claim_eval_id, "run_id": run_id,
@@ -90,7 +88,7 @@ def build_claims_and_report(
         "evaluator": "quant_research.claim_evidence_gate/v1",
     }
     require_core_receipt(
-        claim_readback, verifier=verifier,
+        claim_readback,
         purpose="quant.core.evidence.evaluation.read", bindings=expected_claim,
     )
     claims = tuple(
@@ -152,7 +150,7 @@ def build_claims_and_report(
     if not report_artifact_id:
         raise QuantContractError("report artifact creation receipt lacks an id")
     require_core_receipt(
-        report_created, verifier=verifier,
+        report_created,
         purpose="quant.core.evidence.artifact.create",
         bindings={
             "artifact_id": report_artifact_id, "run_id": run_id,
@@ -179,7 +177,7 @@ def build_claims_and_report(
         "kind": "quant_report",
     }
     require_core_receipt(
-        report_readback, verifier=verifier,
+        report_readback,
         purpose="quant.core.evidence.artifact.read", bindings=expected_report,
     )
     report = QuantReport(

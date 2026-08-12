@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
+import inspect
 import os
 import sqlite3
 import tempfile
@@ -13,18 +14,24 @@ from template_runtime.protocols import (
     InstallationIdentity, LifecycleCommand, LifecycleReceipt,
     TemplateMigrationPort,
 )
-from template_runtime.trust import TrustedCoreReceiptVerifier
+from template_runtime.trust import (
+    TrustedCoreReceiptVerifier,
+    build_core_receipt_verifier,
+)
 from templates.quant_research.api import register_api_routes
 from templates.quant_research.cli import execute_cli, register_cli_commands
-from templates.quant_research.composition import build_quant_production_service
+from templates.quant_research.composition import (
+    build_quant_production_migration_adapter,
+    build_quant_production_service,
+    register_quant_production_api_routes,
+)
+from templates.quant_research.evidence import build_claims_and_report
 from templates.quant_research.memory import QuantMemoryPolicy
 from templates.quant_research.models import QuantContractError, canonical_sha256
 from templates.quant_research.providers import SnapshotBuilder
 from templates.quant_research.repository import QuantRepository, QuantTemplateMigrationAdapter
 from templates.quant_research.service import QuantResearchService
-from templates.quant_research.trust import (
-    require_c0_verifier, require_core_receipt, require_operator_c0_verifier,
-)
+from templates.quant_research.trust import require_core_receipt
 
 from tests.templates.quant_research.support import (
     CORE_SIGNER, FakeCoreOutbox, FakeEvidence, FakeGovernance, FakeMemoryCore,
@@ -34,7 +41,7 @@ from tests.templates.quant_research.support import (
 
 
 class PlatformIntegrationTests(unittest.TestCase):
-    def test_production_composition_owns_operator_configured_c0_verifier(self) -> None:
+    def test_production_composition_retains_no_c0_verifier(self) -> None:
         with mock.patch.dict(
             os.environ,
             {"AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(CORE_SIGNER.store)},
@@ -46,17 +53,19 @@ class PlatformIntegrationTests(unittest.TestCase):
                 governance=FakeGovernance(), memory_core=FakeMemoryCore(),
                 runtime=make_runtime(),
             )
-        verifier = service.repository.core_receipt_verifier
-        self.assertIs(verifier, service.memory.core_receipt_verifier)
-        self.assertEqual(
-            type(verifier).__name__, "TrustedCoreReceiptVerifier"
-        )
+        self.assertFalse(hasattr(service.repository, "core_receipt_verifier"))
+        self.assertFalse(hasattr(service.memory, "core_receipt_verifier"))
         self.assertFalse(hasattr(service, "core_receipt_verifier"))
+        self.assertFalse(hasattr(service, "_for_tests"))
+        self.assertFalse(any(
+            isinstance(value, TrustedCoreReceiptVerifier)
+            for value in vars(service).values()
+        ))
 
     def test_production_constructors_do_not_accept_caller_verifiers(self) -> None:
-        caller = TrustedCoreReceiptVerifier(
-            Path("/tmp/caller-owned-quant-trust.json"), openssl="/usr/bin/false"
-        )
+        with self.assertRaises(TypeError):
+            TrustedCoreReceiptVerifier(Path("/tmp/caller-owned-quant-trust.json"))
+        caller = CORE_SIGNER.verifier
         repository = QuantRepository(sqlite3.connect(":memory:"))
         with self.assertRaisesRegex(TypeError, "core_receipt_verifier"):
             QuantResearchService(
@@ -71,64 +80,102 @@ class PlatformIntegrationTests(unittest.TestCase):
                 source=request.source, universe=request.universe,
                 artifact_id="art_no_caller_verifier", core_receipt_verifier=caller,
             )
-
-    def test_production_service_rebinds_public_attribute_replacements(self) -> None:
-        with mock.patch.dict(
-            os.environ,
-            {"AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(CORE_SIGNER.store)},
-            clear=False,
+        for production_entrypoint in (
+            QuantResearchService,
+            SnapshotBuilder.build,
+            QuantRepository,
+            QuantMemoryPolicy,
+            QuantTemplateMigrationAdapter,
+            register_api_routes,
+            build_claims_and_report,
+            require_core_receipt,
+            build_quant_production_service,
+            build_quant_production_migration_adapter,
+            register_quant_production_api_routes,
         ):
-            service = build_quant_production_service(
-                connection=sqlite3.connect(":memory:"),
-                core_outbox=FakeCoreOutbox(), evidence=FakeEvidence(),
-                governance=FakeGovernance(), memory_core=FakeMemoryCore(),
-                runtime=make_runtime(),
-            )
-            operator_root = service.repository.core_receipt_verifier
-            caller = TrustedCoreReceiptVerifier(
-                Path("/tmp/caller-owned-quant-trust.json"), openssl="/usr/bin/false"
-            )
-            service.core_receipt_verifier = caller
-            service.snapshot_builder.core_receipt_verifier = caller
-            service.repository.core_receipt_verifier = caller
-            service.memory.core_receipt_verifier = caller
-            service._refresh_authority_consumers()
-        self.assertIs(service.repository.core_receipt_verifier, operator_root)
-        self.assertIs(service.memory.core_receipt_verifier, operator_root)
+            parameters = inspect.signature(production_entrypoint).parameters
+            self.assertNotIn("core_receipt_verifier", parameters)
+            self.assertNotIn("operator_authority", parameters)
 
     def test_exact_c0_instance_monkeypatch_is_rejected(self) -> None:
-        caller = TrustedCoreReceiptVerifier(
-            Path("/tmp/caller-owned-quant-trust.json"), openssl="/usr/bin/false"
-        )
-        caller.verify = lambda *_args, **_kwargs: {
-            "verified": True, "purpose": "quant.core.official_data.receipt",
-            "revocation_checked": True, "trust_store_hash": "a" * 64,
-            "verification_receipt_hash": "b" * 64,
-        }
-        with self.assertRaisesRegex(QuantContractError, "instance was modified"):
-            require_c0_verifier(caller)
+        caller = CORE_SIGNER.verifier
+        for attribute, value in (
+            ("_path", Path("/tmp/caller-owned-quant-trust.json")),
+            ("_store", {"keys": {}}),
+            ("verify", lambda *_args, **_kwargs: {"verified": True}),
+        ):
+            with self.subTest(attribute=attribute), self.assertRaises(
+                (AttributeError, TypeError)
+            ):
+                object.__setattr__(caller, attribute, value)
+        self.assertIsInstance(caller, TrustedCoreReceiptVerifier)
 
     def test_exact_c0_arbitrary_path_and_root_monkeypatch_fail_closed(self) -> None:
-        caller = TrustedCoreReceiptVerifier(
-            Path("/tmp/caller-owned-quant-trust.json"), openssl="/usr/bin/false"
+        with self.assertRaises(TypeError):
+            TrustedCoreReceiptVerifier(Path("/tmp/caller-owned-quant-trust.json"))
+        fresh = build_core_receipt_verifier(required=True)
+        self.assertIsInstance(fresh, TrustedCoreReceiptVerifier)
+        self.assertIsNot(fresh, CORE_SIGNER.verifier)
+
+    def test_governance_callback_cannot_mutate_private_authority_path(self) -> None:
+        class MutatingGovernance(FakeGovernance):
+            def reserve_budget(self, **values):
+                verifier = build_core_receipt_verifier(required=True)
+                object.__setattr__(
+                    verifier, "_path", Path("/tmp/callback-owned-store.json")
+                )
+                return super().reserve_budget(**values)
+
+        governance = MutatingGovernance()
+        service = make_service_for_tests(
+            repository=make_repository(), evidence=FakeEvidence(),
+            governance=governance,
         )
-        with mock.patch.dict(
-            os.environ,
-            {"AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(CORE_SIGNER.store)},
-            clear=False,
-        ):
-            with self.assertRaisesRegex(QuantContractError, "operator configuration"):
-                require_operator_c0_verifier(caller)
-            service = build_quant_production_service(
-                connection=sqlite3.connect(":memory:"),
-                core_outbox=FakeCoreOutbox(), evidence=FakeEvidence(),
-                governance=FakeGovernance(), memory_core=FakeMemoryCore(),
-                runtime=make_runtime(),
-            )
-            root = service.repository.core_receipt_verifier
-            root.verify = lambda *_args, **_kwargs: {"verified": True}
-            with self.assertRaisesRegex(QuantContractError, "instance was modified"):
-                service._refresh_authority_consumers()
+        with self.assertRaises((AttributeError, TypeError)):
+            service.run(request=make_request(), provider=make_provider())
+
+    def test_governance_callback_cannot_monkeypatch_c0_verify_class(self) -> None:
+        original = TrustedCoreReceiptVerifier.verify
+
+        class MutatingGovernance(FakeGovernance):
+            def reserve_budget(self, **values):
+                TrustedCoreReceiptVerifier.verify = lambda *_args, **_kwargs: {
+                    "verified": True,
+                    "purpose": "quant.core.budget.reserve",
+                    "revocation_checked": True,
+                    "trust_store_hash": "a" * 64,
+                    "verification_receipt_hash": "b" * 64,
+                }
+                return super().reserve_budget(**values)
+
+        service = make_service_for_tests(
+            repository=make_repository(), evidence=FakeEvidence(),
+            governance=MutatingGovernance(),
+        )
+        try:
+            with self.assertRaisesRegex(QuantContractError, "signature"):
+                service.run(request=make_request(), provider=make_provider())
+        finally:
+            TrustedCoreReceiptVerifier.verify = original
+
+    def test_governance_callback_cannot_replace_operator_store_body(self) -> None:
+        original = CORE_SIGNER.store.read_bytes()
+
+        class MutatingGovernance(FakeGovernance):
+            def reserve_budget(self, **values):
+                result = super().reserve_budget(**values)
+                CORE_SIGNER.store.write_text('{"keys":{}}', encoding="utf-8")
+                return result
+
+        service = make_service_for_tests(
+            repository=make_repository(), evidence=FakeEvidence(),
+            governance=MutatingGovernance(),
+        )
+        try:
+            with self.assertRaisesRegex(QuantContractError, "signature"):
+                service.run(request=make_request(), provider=make_provider())
+        finally:
+            CORE_SIGNER.store.write_bytes(original)
 
     def test_exact_c0_ed25519_receipt_accepts_real_signature_and_rejects_forgery(self) -> None:
         purpose = "quant.core.permission.read"
@@ -138,14 +185,14 @@ class PlatformIntegrationTests(unittest.TestCase):
         }
         valid = CORE_SIGNER.envelope(purpose, bindings)
         verified = require_core_receipt(
-            valid, verifier=CORE_SIGNER.verifier, purpose=purpose, bindings=bindings,
+            valid, purpose=purpose, bindings=bindings,
         )
         self.assertEqual(verified["decision"], "allow")
         self.assertRegex(verified["trust_store_hash"], r"^[0-9a-f]{64}$")
 
         with self.assertRaisesRegex(QuantContractError, "receipt envelope"):
             require_core_receipt(
-                {"verified": True, **bindings}, verifier=CORE_SIGNER.verifier,
+                {"verified": True, **bindings},
                 purpose=purpose, bindings=bindings,
             )
 
@@ -155,7 +202,7 @@ class PlatformIntegrationTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(QuantContractError, "signature"):
             require_core_receipt(
-                forged, verifier=CORE_SIGNER.verifier, purpose=purpose,
+                forged, purpose=purpose,
                 bindings=bindings,
             )
 
@@ -165,19 +212,19 @@ class PlatformIntegrationTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(QuantContractError, "signature"):
             require_core_receipt(
-                tampered, verifier=CORE_SIGNER.verifier, purpose=purpose,
+                tampered, purpose=purpose,
                 bindings={**bindings, "decision": "deny"},
             )
 
         with self.assertRaisesRegex(QuantContractError, "signature|purpose"):
             require_core_receipt(
-                valid, verifier=CORE_SIGNER.verifier,
+                valid,
                 purpose="quant.core.permission.mutation", bindings=bindings,
             )
 
         with self.assertRaisesRegex(QuantContractError, "binding mismatch"):
             require_core_receipt(
-                valid, verifier=CORE_SIGNER.verifier, purpose=purpose,
+                valid, purpose=purpose,
                 bindings={**bindings, "decision": "deny"},
             )
 
@@ -254,7 +301,7 @@ class PlatformIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             database = Path(temp) / "quant-domain.sqlite3"
             repository = QuantRepository(
-                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+                sqlite3.connect(database)
             )
             adapter = QuantTemplateMigrationAdapter(
                 repository, backup_dir=Path(temp), receipt_issuer=issue,
@@ -274,7 +321,7 @@ class PlatformIntegrationTests(unittest.TestCase):
             repository.connection.close()
 
             restarted_repository = QuantRepository(
-                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+                sqlite3.connect(database)
             )
             restarted = QuantTemplateMigrationAdapter(
                 restarted_repository, backup_dir=Path(temp), receipt_issuer=issue,
@@ -289,7 +336,7 @@ class PlatformIntegrationTests(unittest.TestCase):
             restarted.repository.connection.close()
 
             restored_repository = QuantRepository(
-                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+                sqlite3.connect(database)
             )
             restored = QuantTemplateMigrationAdapter(
                 restored_repository, backup_dir=Path(temp), receipt_issuer=issue,
@@ -333,7 +380,7 @@ class PlatformIntegrationTests(unittest.TestCase):
             root = Path(temp)
             database = root / "quant-domain.sqlite3"
             repository = QuantRepository(
-                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+                sqlite3.connect(database)
             )
             adapter = QuantTemplateMigrationAdapter(
                 repository, backup_dir=root, receipt_issuer=lambda **_: None,
@@ -362,7 +409,7 @@ class PlatformIntegrationTests(unittest.TestCase):
             repository.connection.close()
 
             restarted_repository = QuantRepository(
-                sqlite3.connect(database), core_receipt_verifier=CORE_SIGNER.verifier
+                sqlite3.connect(database)
             )
             restarted = QuantTemplateMigrationAdapter(
                 restarted_repository, backup_dir=root, receipt_issuer=lambda **_: None,
@@ -417,7 +464,6 @@ class PlatformIntegrationTests(unittest.TestCase):
             authorize=authorize,
             prepare_action=prepare,
             runtime_health=lambda: {"status": "ready", "runtime_contract": "openjiuwen-runtime/v1"},
-            core_receipt_verifier=CORE_SIGNER.verifier,
         )
         self.assertTrue(routes)
         self.assertTrue(all(callable(route["handler"]) for route in routes))
@@ -449,7 +495,6 @@ class PlatformIntegrationTests(unittest.TestCase):
             authorize=lambda **_: {"decision": "deny"},
             prepare_action=lambda **_: self.fail("denied mutation reached prepare_action"),
             runtime_health=lambda: {"status": "ready"},
-            core_receipt_verifier=CORE_SIGNER.verifier,
         )
         denied = next(
             route for route in denied_routes if route["operation"] == "backtests.backtest"
@@ -533,7 +578,7 @@ class PlatformIntegrationTests(unittest.TestCase):
 
     def test_memory_is_candidate_only_with_stale_or_superseded_lifecycle(self) -> None:
         policy = QuantMemoryPolicy(
-            FakeMemoryCore(), core_receipt_verifier=CORE_SIGNER.verifier,
+            FakeMemoryCore(),
         )
         candidate_id = policy.propose(
             workspace_id="workspace-a", project_id="project-a", run_id="run-a",
@@ -552,7 +597,7 @@ class PlatformIntegrationTests(unittest.TestCase):
 
         with self.assertRaisesRegex(QuantContractError, "creation receipt"):
             QuantMemoryPolicy(
-                StructuralMemory(), core_receipt_verifier=CORE_SIGNER.verifier,
+                StructuralMemory(),
             ).propose(
                 workspace_id="workspace-a", project_id="project-a", run_id="run-a",
                 statement="Forged structural memory.", source_refs=("artifact:a",),

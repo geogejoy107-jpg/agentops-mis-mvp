@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Protocol, Sequence
 
 from .models import QuantContractError, canonical_sha256
-from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
+from .trust import require_core_receipt
 
 
 class MisMemoryPort(Protocol):
@@ -21,19 +21,9 @@ class QuantMemoryPolicy:
     """Never writes shared memory directly; only proposes evidence-bound candidates."""
 
     def __init__(
-        self, core: MisMemoryPort, *,
-        core_receipt_verifier: CoreReceiptVerifier | None = None,
+        self, core: MisMemoryPort,
     ) -> None:
         self.core = core
-        self.core_receipt_verifier = (
-            require_c0_verifier(core_receipt_verifier)
-            if core_receipt_verifier is not None else None
-        )
-
-    def _bind_authority_root(self, verifier: CoreReceiptVerifier) -> None:
-        """Internal service-composition hook for the single authority root."""
-
-        self.core_receipt_verifier = require_c0_verifier(verifier)
 
     def propose(
         self,
@@ -47,8 +37,6 @@ class QuantMemoryPolicy:
         protocol_hash: str,
         idempotency_key: str,
     ) -> str:
-        if self.core_receipt_verifier is None:
-            raise QuantContractError("memory authority requires production composition")
         refs = tuple(dict.fromkeys(source_refs))
         if not refs or not all(isinstance(ref, str) and ref for ref in refs):
             raise QuantContractError("memory candidate requires governed source refs")
@@ -91,7 +79,7 @@ class QuantMemoryPolicy:
             "idempotency_key": idempotency_key,
         }
         require_core_receipt(
-            created, verifier=self.core_receipt_verifier,
+            created,
             purpose="quant.core.memory.candidate.create", bindings=create_required,
         )
         readback = self.core.read_candidate(candidate_id=candidate_id, workspace_id=workspace_id)
@@ -104,7 +92,7 @@ class QuantMemoryPolicy:
             "shared_memory_write": False,
         }
         require_core_receipt(
-            readback, verifier=self.core_receipt_verifier,
+            readback,
             purpose="quant.core.memory.candidate.read", bindings=required,
         )
         return candidate_id
@@ -118,8 +106,6 @@ class QuantMemoryPolicy:
         superseded_by: str | None = None,
         idempotency_key: str,
     ) -> Mapping[str, Any]:
-        if self.core_receipt_verifier is None:
-            raise QuantContractError("memory authority requires production composition")
         result = self.core.mark_stale_or_superseded(
             candidate_id=candidate_id,
             workspace_id=workspace_id,
@@ -134,6 +120,6 @@ class QuantMemoryPolicy:
             "superseded_by": superseded_by, "idempotency_key": idempotency_key,
         }
         return require_core_receipt(
-            result, verifier=self.core_receipt_verifier,
+            result,
             purpose="quant.core.memory.candidate.invalidate", bindings=bindings,
         )

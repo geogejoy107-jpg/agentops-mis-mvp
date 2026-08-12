@@ -23,7 +23,7 @@ from .models import (
     canonical_sha256,
     utc_now,
 )
-from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
+from .trust import require_core_receipt
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,21 +271,6 @@ class SnapshotBuilder:
     def __init__(self) -> None:
         """Build non-authoritative snapshots without accepting caller trust."""
 
-        self.__core_receipt_verifier: CoreReceiptVerifier | None = None
-
-    @classmethod
-    def _for_authority_root(
-        cls, verifier: CoreReceiptVerifier,
-    ) -> "SnapshotBuilder":
-        """Internal composition hook; production callers use the service root."""
-
-        instance = cls()
-        instance.__core_receipt_verifier = require_c0_verifier(verifier)
-        return instance
-
-    def _bind_authority_root(self, verifier: CoreReceiptVerifier) -> None:
-        self.__core_receipt_verifier = require_c0_verifier(verifier)
-
     def build(
         self,
         *,
@@ -301,6 +286,11 @@ class SnapshotBuilder:
     ) -> tuple[MarketDataSnapshot, DataQualityReport]:
         if source.source_mode == "official" and not isinstance(provider, HttpsOfficialProvider):
             raise QuantContractError("official data requires the governed HTTPS provider")
+        if source.source_mode == "official":
+            if official_authority is None or not source.official_receipt_id:
+                raise QuantContractError(
+                    "official data requires trusted MIS receipt verification"
+                )
         if source.source_mode in {"official", "customer_import"}:
             if not request.refresh_nonce or cache is None:
                 raise QuantContractError(
@@ -315,14 +305,6 @@ class SnapshotBuilder:
         if result.receipt.official_receipt_id != source.official_receipt_id:
             raise QuantContractError("provider integration receipt does not match source declaration")
         if source.source_mode == "official":
-            if (
-                official_authority is None
-                or self.__core_receipt_verifier is None
-                or not source.official_receipt_id
-            ):
-                raise QuantContractError(
-                    "official data requires trusted MIS receipt verification"
-                )
             verification = official_authority.verify_official_data_receipt(
                 receipt_id=source.official_receipt_id,
                 provider_id=result.receipt.provider_id,
@@ -355,7 +337,6 @@ class SnapshotBuilder:
             data_binding_hash = canonical_sha256(source_binding)
             trusted_verification = require_core_receipt(
                 verification,
-                verifier=self.__core_receipt_verifier,
                 purpose="quant.core.official_data.receipt",
                 bindings={
                     **source_binding,

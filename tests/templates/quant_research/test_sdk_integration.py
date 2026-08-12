@@ -142,7 +142,6 @@ import template_runtime.trust as c0_trust
 from template_runtime.sdk import TemplateEntrypointRegistry
 from template_runtime.trust import TrustedCoreReceiptVerifier
 from templates.quant_research.integration import MANIFEST_PATH, mount_quant_template_exact
-from templates.quant_research.trust import require_c0_verifier
 
 manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 result = mount_quant_template_exact(TemplateEntrypointRegistry(), manifest)
@@ -151,7 +150,6 @@ assert result["mis_core_authority_duplicated"] is False
 assert result["quant_allowlist_size"] == 18
 assert len(result["mount_hash"]) == 64
 assert len(result["mounted"]) == 40
-assert require_c0_verifier.__module__ == "templates.quant_research.trust"
 assert TrustedCoreReceiptVerifier.__module__ == "template_runtime.trust"
 assert Path(c0_trust.__file__).resolve().is_relative_to(
     Path(os.environ["AGENTOPS_EXACT_C0_ROOT"]).resolve()

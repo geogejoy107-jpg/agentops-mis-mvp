@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping, Protocol
+from typing import Any, Mapping
 
 from .models import QuantContractError, canonical_sha256
 
@@ -11,19 +11,8 @@ from .models import QuantContractError, canonical_sha256
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-class CoreReceiptVerifier(Protocol):
-    def verify(
-        self,
-        payload: Mapping[str, Any],
-        proof: Mapping[str, Any],
-        *,
-        purpose: str,
-        expected_bindings: Mapping[str, Any],
-    ) -> Mapping[str, Any]: ...
-
-
-def build_production_core_receipt_verifier() -> CoreReceiptVerifier:
-    """Load the exact C0 operator-configured verifier, never caller trust."""
+def _build_current_c0_verifier() -> Any:
+    """Freshly build C0's exact zero-field verifier from operator config."""
 
     try:
         from template_runtime.trust import (
@@ -32,49 +21,25 @@ def build_production_core_receipt_verifier() -> CoreReceiptVerifier:
         )
         verifier = build_core_receipt_verifier(required=True)
     except (ImportError, RuntimeError) as exc:
-        raise QuantContractError("C0 TrustedCoreReceiptVerifier is unavailable") from exc
-    return require_operator_c0_verifier(verifier)
-
-
-def require_c0_verifier(verifier: CoreReceiptVerifier) -> CoreReceiptVerifier:
-    """Reject structural truth doubles at every authority-owning composition."""
-
-    try:
-        from template_runtime.trust import TrustedCoreReceiptVerifier
-    except ImportError as exc:
-        raise QuantContractError("exact C0 receipt verifier is unavailable") from exc
-    if type(verifier) is not TrustedCoreReceiptVerifier:
-        raise QuantContractError("authority composition requires C0 TrustedCoreReceiptVerifier")
-    if set(vars(verifier)) != {"path", "openssl"}:
-        raise QuantContractError("C0 receipt verifier instance was modified")
-    return verifier
-
-
-def require_operator_c0_verifier(
-    verifier: CoreReceiptVerifier,
-) -> CoreReceiptVerifier:
-    """Reconfirm that a production root still matches current operator config."""
-
-    verifier = require_c0_verifier(verifier)
-    try:
-        from template_runtime.trust import build_core_receipt_verifier
-        configured = build_core_receipt_verifier(required=True)
-    except (ImportError, RuntimeError) as exc:
-        raise QuantContractError("operator C0 receipt verifier is unavailable") from exc
-    configured = require_c0_verifier(configured)
-    if verifier.path != configured.path or verifier.openssl != configured.openssl:
-        raise QuantContractError("C0 receipt verifier does not match operator configuration")
+        raise QuantContractError(
+            "operator C0 receipt verifier is unavailable"
+        ) from exc
+    if type(verifier) is not TrustedCoreReceiptVerifier or hasattr(verifier, "__dict__"):
+        raise QuantContractError("C0 factory returned a mutable or non-exact verifier")
     return verifier
 
 
 def require_core_receipt(
     envelope: Mapping[str, Any],
     *,
-    verifier: CoreReceiptVerifier,
     purpose: str,
     bindings: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Verify an exact envelope and return its signed payload."""
+    """Verify an exact envelope and return its signed payload.
+
+    A new C0 factory verifier is created only after the external callback has
+    returned. There is no caller verifier or testing injection parameter.
+    """
 
     if not isinstance(envelope, Mapping):
         raise QuantContractError("Core receipt envelope must be an object")
@@ -93,8 +58,9 @@ def require_core_receipt(
         raise QuantContractError("Core receipt authority and audit binding are required")
     if any(payload.get(key) != value for key, value in bindings.items()):
         raise QuantContractError("Core receipt authority binding mismatch")
+    active = _build_current_c0_verifier()
     try:
-        verification = verifier.verify(
+        verification = active.verify(
             payload,
             proof,
             purpose=purpose,
@@ -123,9 +89,5 @@ def require_core_receipt(
 
 
 __all__ = [
-    "CoreReceiptVerifier",
-    "build_production_core_receipt_verifier",
-    "require_c0_verifier",
-    "require_operator_c0_verifier",
     "require_core_receipt",
 ]

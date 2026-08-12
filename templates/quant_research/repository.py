@@ -20,7 +20,7 @@ from template_runtime.protocols import (
 
 from .models import QuantContractError, as_record, canonical_json, canonical_sha256, utc_now
 from .ports import MisCoreOutboxPort
-from .trust import CoreReceiptVerifier, require_c0_verifier, require_core_receipt
+from .trust import require_core_receipt
 
 
 SCHEMA_VERSION = 1
@@ -47,14 +47,9 @@ class MigrationReceipt:
 class QuantRepository:
     def __init__(
         self, connection: sqlite3.Connection, *, core_outbox: MisCoreOutboxPort | None = None,
-        core_receipt_verifier: CoreReceiptVerifier | None = None,
     ) -> None:
         self.connection = connection
         self.core_outbox = core_outbox
-        self.core_receipt_verifier = (
-            require_c0_verifier(core_receipt_verifier)
-            if core_receipt_verifier is not None else None
-        )
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("PRAGMA foreign_keys=ON")
         self.connection.execute("PRAGMA busy_timeout=5000")
@@ -388,8 +383,6 @@ class QuantRepository:
     def _append_core_event(self, event: Mapping[str, Any]) -> Mapping[str, Any]:
         if self.core_outbox is None:
             raise QuantContractError("MIS Core transactional outbox is required")
-        if self.core_receipt_verifier is None:
-            raise QuantContractError("C0 Core receipt verifier is required for outbox authority")
         if not self.connection.in_transaction:
             raise QuantContractError("Core outbox append requires the active domain transaction")
         readback = self.core_outbox.append_domain_event_in_transaction(
@@ -405,7 +398,7 @@ class QuantRepository:
             "payload_hash": event["payload_hash"],
         }
         return require_core_receipt(
-            readback, verifier=self.core_receipt_verifier,
+            readback,
             purpose="quant.core.outbox.append", bindings=expected,
         )
 
@@ -469,15 +462,11 @@ class QuantTemplateMigrationAdapter:
         backup_dir: Path,
         receipt_issuer: Callable[..., Mapping[str, Any]],
         authorize_command: Callable[..., Mapping[str, Any]],
-        core_receipt_verifier: CoreReceiptVerifier | None = None,
     ) -> None:
         self.repository = repository
         self.backup_dir = backup_dir
         self.receipt_issuer = receipt_issuer
         self.authorize_command = authorize_command
-        self.core_receipt_verifier = require_c0_verifier(
-            core_receipt_verifier or repository.core_receipt_verifier
-        )
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         self._recover_pending_restores()
 
@@ -811,7 +800,6 @@ class QuantTemplateMigrationAdapter:
         }
         verified = require_core_receipt(
             result,
-            verifier=self.core_receipt_verifier,
             purpose="quant.core.migration.authorize",
             bindings=expected,
         )
@@ -837,7 +825,6 @@ class QuantTemplateMigrationAdapter:
         )
         payload = require_core_receipt(
             envelope,
-            verifier=self.core_receipt_verifier,
             purpose="quant.core.lifecycle.receipt",
             bindings={
                 "transaction_id": transaction_id,
