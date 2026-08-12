@@ -5,11 +5,53 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from template_runtime.protocols import TemplateSDKPort
-from templates.quant_research.integration import mount_quant_template
+from templates.quant_research.integration import (
+    C0_DEPENDENCY_COMMIT,
+    mount_quant_template,
+)
 from tests.templates.quant_research.support import ROOT
+
+
+_C0_CONTRACT_BASE_COMMIT = "1bce8f9e0312df9a29635a6988b62cd297b1ab14"
+_ALLOWED_C0_UNSTAGED_PATHS = {
+    "artifacts/sample_export_memories.json",
+    "artifacts/sample_export_runs.json",
+}
+
+
+def _git(c0_repository: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ("git", "-C", str(c0_repository), *arguments),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def _archive_commit(c0_repository: Path, commit: str, destination: Path) -> None:
+    destination.mkdir()
+    archive_path = destination.parent / f"{commit}.tar"
+    archived = _git(
+        c0_repository,
+        "archive",
+        "--format=tar",
+        f"--output={archive_path}",
+        commit,
+    )
+    if archived.returncode != 0:
+        raise AssertionError(archived.stderr)
+    extracted = subprocess.run(
+        ("tar", "-xf", str(archive_path), "-C", str(destination)),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if extracted.returncode != 0:
+        raise AssertionError(extracted.stderr)
 
 
 class StrictManifestSDK:
@@ -65,11 +107,31 @@ class SDKIntegrationTests(unittest.TestCase):
         self.assertFalse(result["canonical"])
 
     def test_real_c0_frozen_registry_mounts_exact_quant_objects(self) -> None:
-        c0_root_text = os.environ.get("AGENTOPS_C0_TEMPLATE_RUNTIME_ROOT")
-        if not c0_root_text:
-            self.skipTest("set AGENTOPS_C0_TEMPLATE_RUNTIME_ROOT for the real C0 SDK gate")
-        c0_root = Path(c0_root_text).resolve()
-        self.assertTrue((c0_root / "template_runtime/sdk.py").is_file())
+        c0_repository_text = os.environ.get("AGENTOPS_C0_TEMPLATE_RUNTIME_REPOSITORY")
+        if not c0_repository_text:
+            self.skipTest("set AGENTOPS_C0_TEMPLATE_RUNTIME_REPOSITORY for the exact C0 SDK gate")
+        c0_repository = Path(c0_repository_text).resolve()
+
+        head = _git(c0_repository, "rev-parse", "HEAD")
+        self.assertEqual(head.returncode, 0, head.stderr)
+        self.assertEqual(head.stdout.strip(), C0_DEPENDENCY_COMMIT)
+        index = _git(c0_repository, "diff", "--cached", "--quiet", "--exit-code")
+        self.assertEqual(index.returncode, 0, "C0 index must be clean")
+        status = _git(c0_repository, "status", "--porcelain=v1", "--untracked-files=all")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        unexpected = []
+        for line in status.stdout.splitlines():
+            state, path = line[:2], line[3:]
+            if state != " M" or path not in _ALLOWED_C0_UNSTAGED_PATHS:
+                unexpected.append(line)
+        self.assertEqual(unexpected, [], f"unexpected C0 worktree changes: {unexpected}")
+
+        handoff = (ROOT / "docs/templates/quant_research/DOMAIN_LINE_HANDOFF.yaml").read_text()
+        self.assertIn("branch: feature/template-quant-v1", handoff)
+        self.assertIn(f"c0_dependency_commit: {C0_DEPENDENCY_COMMIT}", handoff)
+        self.assertIn("base_commit_role: historical_contract_base_only_not_sdk_source", handoff)
+        self.assertIn("fix_commit: runtime_derived_by_git_rev_parse_head", handoff)
+
         script = r'''
 import json
 from pathlib import Path
@@ -95,14 +157,33 @@ else:
     raise AssertionError("manifest-controlled executable drift was accepted")
 print("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS")
 '''
-        environment = dict(os.environ)
-        environment["PYTHONPATH"] = os.pathsep.join((str(c0_root), str(ROOT)))
-        completed = subprocess.run(
-            [sys.executable, "-W", "error", "-c", script], cwd="/tmp",
-            env=environment, text=True, capture_output=True, check=False,
-        )
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS", completed.stdout)
+        with tempfile.TemporaryDirectory() as raw:
+            temporary = Path(raw)
+            exact_root = temporary / "c0-exact"
+            other_root = temporary / "c0-other"
+            _archive_commit(c0_repository, C0_DEPENDENCY_COMMIT, exact_root)
+            _archive_commit(c0_repository, _C0_CONTRACT_BASE_COMMIT, other_root)
+
+            environment = dict(os.environ)
+            environment["PYTHONDONTWRITEBYTECODE"] = "1"
+            environment["PYTHONPATH"] = os.pathsep.join((str(exact_root), str(ROOT)))
+            completed = subprocess.run(
+                [sys.executable, "-P", "-W", "error", "-c", script], cwd="/tmp",
+                env=environment, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertIn("REAL_C0_TEMPLATE_SDK_EXACT_MOUNT=PASS", completed.stdout)
+
+            negative_environment = {**environment, "PYTHONPATH": os.pathsep.join((str(other_root), str(ROOT)))}
+            rejected = subprocess.run(
+                [sys.executable, "-P", "-W", "error", "-c", script], cwd="/tmp",
+                env=negative_environment, text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(rejected.returncode, 0, "historical contract base supplied the frozen C0 SDK")
+            self.assertIn("template_runtime.sdk", rejected.stderr)
+
+        status_after = _git(c0_repository, "status", "--porcelain=v1", "--untracked-files=all")
+        self.assertEqual(status_after.stdout, status.stdout, "exact archive gate changed the C0 worktree")
 
 
 if __name__ == "__main__":

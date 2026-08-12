@@ -4,7 +4,15 @@ Status: Candidate, `canonical=false`
 
 MIS task: `tsk_tpl_v1_quant_20260810`
 
-Contract base: `1bce8f9e0312df9a29635a6988b62cd297b1ab14`
+Historical contract base: `1bce8f9e0312df9a29635a6988b62cd297b1ab14`.
+That commit is not an SDK implementation source.
+
+Frozen C0 SDK dependency: `aa667fcc012a5eed4a6e823741d8867f750417a1`.
+Acceptance exports that exact Git object with `git archive`; runtime imports use
+only the exported tree and never the mutable sibling working tree. The C0
+repository gate requires that exact HEAD and a clean index. It permits only the
+two pre-existing unstaged user sample-export changes named in the acceptance
+test and rejects every other dirty path.
 
 Implementation source commit: `484d9dd1145135a4fc7714d621566d6af6fb37e8`
 

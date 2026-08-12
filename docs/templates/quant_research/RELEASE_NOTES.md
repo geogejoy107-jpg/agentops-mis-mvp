@@ -47,6 +47,14 @@ forks. A separate exact-mount gate runs the Quant allowlist through C0's real
 `TemplateEntrypointRegistry`/`TemplateSDK`; shared router/AppShell deployment
 remains an external C0 release gate.
 
+The C0 mount proof is reproducible at frozen dependency commit
+`aa667fcc012a5eed4a6e823741d8867f750417a1`. The gate requires that exact C0
+HEAD and a clean index, exports the commit with `git archive`, and places only
+that exported tree ahead of the Quant repository on `PYTHONPATH`. A negative
+run exports historical contract base `1bce8f9e0312df9a29635a6988b62cd297b1ab14`
+and proves it cannot supply `template_runtime.sdk`. No SDK import is taken from
+the mutable sibling working tree.
+
 This is not a production-complete line release. External gates remain:
 
 - approved official BDCI/target stock pool and market data;

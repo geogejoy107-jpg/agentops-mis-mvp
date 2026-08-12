@@ -12,6 +12,7 @@ from . import entrypoints
 
 
 MANIFEST_PATH = Path(__file__).with_name("manifest.json")
+C0_DEPENDENCY_COMMIT = "aa667fcc012a5eed4a6e823741d8867f750417a1"
 
 _C0_ENTRYPOINT_ALLOWLIST = {
     "templates.quant_research.entrypoints:workflow": entrypoints.workflow,
@@ -133,4 +134,8 @@ def mount_quant_template_exact(
     }
 
 
-__all__ = ["mount_quant_template", "mount_quant_template_exact"]
+__all__ = [
+    "C0_DEPENDENCY_COMMIT",
+    "mount_quant_template",
+    "mount_quant_template_exact",
+]
