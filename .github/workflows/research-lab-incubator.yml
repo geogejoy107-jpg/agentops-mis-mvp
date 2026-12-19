@@ -8,9 +8,6 @@ on:
       - "scripts/prepare_bwformer_research_lab_smoke.py"
       - ".github/workflows/research-lab-incubator.yml"
   push:
-    branches:
-      - "codex/research-lab-ssh-mainline"
-      - "codex/osbi-v1-1-mainline"
     paths:
       - "incubator/research-lab/**"
       - "scripts/bwformer_research_lab_adapter_smoke.py"
