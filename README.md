@@ -1,5 +1,7 @@
 # AgentOps MIS / AI Workforce MIS MVP
 
+[评测分支复跑指南与人审对照方案](EVALUATE.md) · 开发快照，未正式发布。
+
 这是一个面向“一人公司 / 小团队”的 **AgentOps MIS（AI 数字员工管理信息系统）** 本地原型包。它不是 LLM runtime、不是 agent builder；它是运行在 agent runtime 之上的管理控制面。默认本地优先、外部写入关闭，只有显式确认后才会尝试 Notion 导出或固定安全 runtime probe。
 
 Historical v1.5 component claim boundary: the old v1.5 line covered loopback
