@@ -59,7 +59,7 @@ jobs:
       - name: Checkout candidate
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           path: candidate
           persist-credentials: false
 
