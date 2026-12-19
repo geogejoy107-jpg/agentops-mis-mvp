@@ -2,8 +2,22 @@
 
 Date: 2026-07-23
 
-Status: exact local candidate installed and real Hermes/OpenClaw acceptance
-passed; physical second-Mac browser acceptance remains open.
+Classification: **HISTORICAL_PRIVATE_HOST_PREVIEW42_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this receipt preserves the exact 2026-07-23
+observations but does not choose current priority, installed-version authority,
+or release status. Current authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+Recorded status on 2026-07-23: exact local candidate installed and real
+Hermes/OpenClaw acceptance passed; physical second-Mac browser acceptance was
+open.
 
 ## Candidate identity
 
@@ -28,16 +42,17 @@ The local candidate checksums were:
 
 ## Why this candidate exists
 
-Preview.41 exposed a real SQLite connection-lifecycle failure under sustained
+Preview.41 had exposed a real SQLite connection-lifecycle failure under sustained
 API polling. Python transaction contexts committed or rolled back but did not
 close each connection, so the installed Host eventually exhausted file
-descriptors. Current source adds a server-owned `db_session()` lifecycle,
+descriptors. The 2026-07-23 candidate source added a server-owned
+`db_session()` lifecycle,
 retains direct `db()` for explicitly managed scripts, and covers normal and
 exceptional close semantics.
 
 An isolated non-default-port Worker test also found that API-launched Worker
-daemons still targeted the historical port `8787`. Current source now gives
-priority to a trusted configured base URL and otherwise binds local
+daemons still targeted the historical port `8787`. The recorded candidate
+source gave priority to a trusted configured base URL and otherwise bound local
 start/restart to the canonical request origin. The fix preserves the target
 through restart.
 
@@ -141,9 +156,9 @@ non-authoritative until Human review.
 
 ## Remaining promotion gates
 
-This acceptance does not publish preview.42 and does not close the long-term
-Remote Console goal. The next promotion gate is a physical second-Mac,
-browser-only acceptance against the installed preview.42 Host:
+This acceptance did not publish preview.42 and did not close the long-term
+Remote Console goal. On 2026-07-23 it recorded a physical second-Mac,
+browser-only acceptance against the installed preview.42 Host as an open gate:
 
 1. sign in through the private Console;
 2. open both new Run pages and inspect the Project Context Receipt;
@@ -153,4 +168,6 @@ browser-only acceptance against the installed preview.42 Host:
 5. retain only bounded IDs, counts, hashes and pass/fail evidence.
 
 Ordinary no-Tailscale Relay deployment and commercial multi-workspace hosting
-remain separate future product gates.
+were also recorded as separate open gates. These dated gates are historical
+provenance, not present deployment instructions or priority; current ordering
+comes only from the platform decisions/backlog authority above.

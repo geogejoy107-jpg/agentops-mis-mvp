@@ -1,6 +1,16 @@
 # AgentOps MIS Integration Commander Runbook
 
-## Role
+> Classification: `SUPERSEDED_PROJECT_HISTORY`
+> Status: frozen v1.5 coordination record; **not a current runbook, branch
+> inventory, merge order, or live-execution instruction**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> The old six-lane branch map below is provenance only and must not be used as a
+> current source of truth.
+
+## Historical Role
 
 This thread is the integration commander for AgentOps MIS v1.5. It should not
 own a feature branch unless integration requires a small fix. Its job is to keep
@@ -30,12 +40,12 @@ Every branch must preserve this contract:
   local DBs, `dist`, `node_modules`, runtime logs, and generated service files
   must not be committed.
 
-## Active Branches
+## Historical Branches (not active)
 
-Use `docs/PARALLEL_PRODUCT_DELIVERY_BRANCH_PLAN.md` as the source of truth for
-branch ownership and handoff prompts.
+`docs/PARALLEL_PRODUCT_DELIVERY_BRANCH_PLAN.md` preserves the historical branch
+ownership and handoff prompts; it is not a current source of truth.
 
-Current branch lanes:
+Frozen v1.5 branch lanes:
 
 - `codex/local-first-ops`: local open-source usable product profile.
 - `codex/rbac-workspace-hardening`: scoped token, session, and workspace safety.
@@ -44,7 +54,7 @@ Current branch lanes:
 - `codex/customer-task-flow`: customer task, async job, delivery report flow.
 - `codex/product-docs-demo`: classroom/demo and product documentation.
 
-## Merge Order
+## Historical Merge Order (do not execute)
 
 Default merge order:
 
@@ -125,7 +135,7 @@ proves:
   raw private transcripts are not imported.
 - Demo/product docs match the real behavior and do not oversell SaaS features.
 
-## When To Use Live Dogfood
+## Historical Live-Dogfood Note (not authorization)
 
 Live OpenClaw/Hermes dogfood is optional during normal branch work. Use it for
 integration proof or demo readiness only when the local runtimes are intended to

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the P0 open-source research and execution plan docs."""
+"""Validate retained P0 provenance docs and current-authority pointers."""
 
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ BACKLOG = ROOT / "docs" / "P0_CODEX_EXECUTION_BACKLOG.md"
 
 REQUIRED = {
     PLAN: [
+        "Status: **SUPERSEDED_MVP_HISTORY**.",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "AgentOps MIS Control Plane",
         "唯一权威状态",
         "MIS 是 source of truth",
@@ -29,6 +32,9 @@ REQUIRED = {
         "用 MIS 开发 MIS",
     ],
     BACKLOG: [
+        "Status: **SUPERSEDED_MVP_HISTORY**.",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "一项 PR 一个可验收增量",
         "不把 Star-Office-UI 变成权威账本",
         "所有第三方代码复用先检查许可证",
@@ -87,7 +93,7 @@ def main() -> int:
 
     result = {
         "ok": not failures,
-        "operation": "p0_open_source_plan_smoke",
+        "operation": "p0_historical_provenance_smoke",
         "failures": failures,
         "evidence": evidence,
     }

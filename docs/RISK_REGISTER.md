@@ -1,5 +1,16 @@
 # 风险登记册
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as the current architecture, product decision, or implementation plan.
+> Current architecture: `docs/templates/platform/ARCHITECTURE_V1.md`.
+> Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger:
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 | 风险 | 说明 | 影响 | MVP 控制 | 后续增强 |
 |---|---|---|---|---|
 | Runtime 接入失败 | OpenHands/Claude Code/Codex 等可能受 Docker、CLI、key、端口影响 | Demo/生产不可用 | 第一版只做 mock runtime | Adapter health check + retry + sandbox diagnostics |

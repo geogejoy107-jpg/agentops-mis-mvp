@@ -3,6 +3,13 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import { AppShell } from "./components/layout/AppShell";
 import { PreferencesProvider } from "./context/PreferencesContext";
 import { AuthGate } from "./components/auth/AuthGate";
+import ResearchLabExtension from "../../../../templates/research_lab/ui/ResearchLabExtension";
+const CareerSimExtension = lazy(() =>
+  import("../../../../templates/career_sim/ui/CareerSimExtension").then((module) => ({
+    default: module.CareerSimExtension,
+  })),
+);
+const QuantResearchExtension = lazy(() => import("../../../../templates/quant_research/ui/QuantResearchExtension"));
 
 const WorkspaceHome = lazy(() => import("./components/pages/WorkspaceHome").then((m) => ({ default: m.WorkspaceHome })));
 const PixelOffice = lazy(() => import("./components/pages/PixelOffice").then((m) => ({ default: m.PixelOffice })));
@@ -50,6 +57,9 @@ export default function App() {
               <Route path="/workspace/memory" element={<MemoryLibrary />} />
               <Route path="/workspace/experiments" element={<Experiments />} />
               <Route path="/workspace/experiments/:id" element={<ExperimentDetail />} />
+              <Route path="/solutions/research_lab/*" element={<ResearchLabExtension />} />
+              <Route path="/solutions/career_sim/*" element={<CareerSimExtension />} />
+              <Route path="/solutions/quant_research/*" element={<QuantResearchExtension />} />
               <Route path="/workspace/reports" element={<Reports />} />
               <Route path="/workspace/account" element={<AccountSecurity />} />
               <Route path="/workspace/customer-projects/:projectId/report" element={<CustomerProjectReport />} />

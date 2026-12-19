@@ -1,5 +1,18 @@
 # HTTP Loop Work Packet Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice exposes the existing Hermes/OpenClaw/Codex loop supervision work
@@ -54,8 +67,9 @@ Results:
   `agent_work_packet_v1` entries as the CLI packet; Research Lab-specific
   packet fields from experimental branches are intentionally not included here.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Use this HTTP packet as the stable input for a real Hermes/OpenClaw agent loop:
-read compact packet, record any required service receipt/readback, then run a
-bounded confirmed loop-driver step only when the packet gates allow it.
+The recorded follow-up was to use this HTTP packet as the stable input for a
+real Hermes/OpenClaw agent loop: read the compact packet, record any required
+service receipt/readback, then run a bounded confirmed loop-driver step only
+when the packet gates allowed it.

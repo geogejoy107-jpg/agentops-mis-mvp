@@ -1,5 +1,18 @@
 # Human Browser Authentication Foundation Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This Phase 2 slice creates a credential boundary between human browser users
@@ -111,8 +124,9 @@ Verified behavior:
   ordinary onboarding gate.
 - This is not public internet or multi-tenant SaaS authentication.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Perform the physical second-computer browser acceptance without installing
-repository dependencies on the console machine, then add the preview-first
-managed background service required by the packaging plan.
+The recorded follow-up was to perform physical second-computer browser
+acceptance without installing repository dependencies on the console machine,
+then add the preview-first managed background service required by that
+snapshot's packaging plan.

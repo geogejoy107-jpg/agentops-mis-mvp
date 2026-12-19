@@ -1,5 +1,16 @@
 # Open Source Adoption Packet Spec
 
+Current candidate state is **NOT_RELEASED**. Current release truth, defects,
+decisions, and executable backlog come from:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+`docs/OPEN_SOURCE_MAINLINE_GOVERNANCE_SPEC.md` is a
+`SUPERSEDED_PROJECT_HISTORY` input only. Its old P0/P1/P2 priority, branch/PR
+queue, and merge order cannot select current work or advance release state.
+
 ## Purpose
 
 This spec turns the open-source adoption boundary into a concrete intake packet.
@@ -14,8 +25,12 @@ rejected.
 
 ## Source Inputs
 
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
 - `docs/OPEN_SOURCE_ADOPTION_BOUNDARY_SPEC.md`
-- `docs/OPEN_SOURCE_MAINLINE_GOVERNANCE_SPEC.md`
+- `docs/OPEN_SOURCE_MAINLINE_GOVERNANCE_SPEC.md` (historical doctrine and
+  provenance only; not current queue or priority)
 - `docs/HARNESS_ENGINEERING_CONTROL_PLANE_SPEC.md`
 - `docs/HARNESS_ENGINEERING_EXECUTION_CONSTRAINTS.md`
 - `docs/HARNESS_STYLE_AGENTOPS_OPERATING_SPEC.md`

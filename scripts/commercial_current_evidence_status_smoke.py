@@ -9,7 +9,12 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from current_release_authority import bind_current_release_authority
 from github_ci_evidence import ci_status as shared_ci_status
+from legacy_merge_readiness_evidence import (
+    parse_legacy_merge_readiness_evidence,
+)
+from release_effective_state import build_legacy_merge_readiness_state
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,12 +102,15 @@ def require(condition: bool, message: str, failures: list[str]) -> None:
 
 
 def checklist_state(text: str) -> dict[str, str]:
-    header = re.search(r"Current status:\s*`([^`]+)`", text)
-    final = re.search(r"Current state:\s*```text\s*([A-Z_]+)\s*```", text, re.MULTILINE)
+    parsed = parse_legacy_merge_readiness_evidence(text)
     return {
-        "checklist_status": header.group(1).strip() if header else "UNKNOWN",
-        "final_state": final.group(1).strip() if final else "UNKNOWN",
+        "checklist_status": parsed["status"],
+        "final_state": parsed["final_state"],
     }
+
+
+def checklist_unchecked_count(text: str) -> int:
+    return len(parse_legacy_merge_readiness_evidence(text)["unchecked_items"])
 
 
 def has_hardcoded_sha(text: str) -> bool:
@@ -147,14 +155,35 @@ def main() -> int:
     head_sha = git_text(["rev-parse", "HEAD"])
     branch = current_branch()
     ci = shared_ci_status(ROOT, head_sha, branch, required_before_ready=True)
-    state = checklist_state(texts.get(CHECKLIST, ""))
-    strict_promotion_ready = (
-        state["checklist_status"] == "READY_TO_MERGE"
-        and state["final_state"] == "READY_TO_MERGE"
-        and ci.get("head_matches") is True
-        and ci.get("status") == "completed"
-        and ci.get("conclusion") == "success"
-        and not status_entries()
+    checklist_text = texts.get(CHECKLIST, "")
+    declared = checklist_state(checklist_text)
+    require(
+        declared["checklist_status"] != "UNKNOWN",
+        "merge readiness checklist missing current status",
+        failures,
+    )
+    require(
+        declared["final_state"] != "UNKNOWN",
+        "merge readiness checklist missing final state",
+        failures,
+    )
+    status_snapshot = status_entries()
+    upstream_snapshot = upstream_sync()
+    legacy_effective = build_legacy_merge_readiness_state(
+        declared_release_status=declared["checklist_status"],
+        declared_final_state=declared["final_state"],
+        unchecked_count=checklist_unchecked_count(checklist_text),
+        working_tree_entries=len(status_snapshot),
+        upstream_ahead=upstream_snapshot.get("ahead"),
+        upstream_behind=upstream_snapshot.get("behind"),
+        ci_head_matches=ci.get("head_matches"),
+        ci_status=ci.get("status"),
+        ci_conclusion=ci.get("conclusion"),
+    )
+    effective = bind_current_release_authority(
+        legacy_effective,
+        root=ROOT,
+        expected_commit=head_sha,
     )
 
     output: dict[str, Any] = {
@@ -164,13 +193,13 @@ def main() -> int:
         "head": {
             "sha": head_sha,
             "branch": branch,
-            "upstream_sync": upstream_sync(),
-            "working_tree_entries": len(status_entries()),
+            "upstream_sync": upstream_snapshot,
+            "working_tree_entries": len(status_snapshot),
         },
         "ci": ci,
         "release_state": {
-            **state,
-            "strict_promotion_ready": strict_promotion_ready,
+            **effective,
+            "strict_promotion_ready": effective["promotion_ready"],
         },
         "source_docs": [str(path.relative_to(ROOT)) for path in SOURCE_DOCS],
         "commercial_limits": {
@@ -201,17 +230,16 @@ def main() -> int:
         "failure_count": len(failures),
         "failures": failures,
     }
-    rendered = json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True)
+    rendered = json.dumps(output, ensure_ascii=False, indent=2)
     output_secret_hits = [pattern.pattern for pattern in SECRET_PATTERNS if pattern.search(rendered)]
     if output_secret_hits:
         output["ok"] = False
         output["failure_count"] += 1
         output["failures"].append(f"secret-like marker found in output: {output_secret_hits}")
-        rendered = json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True)
+        rendered = json.dumps(output, ensure_ascii=False, indent=2)
     print(rendered)
     return 1 if output["failures"] else 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

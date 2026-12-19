@@ -1,5 +1,18 @@
 # Commercial Config Operator Action UI Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice completes the follow-up from
@@ -54,9 +67,9 @@ Expected result:
   actions are not performed
 - no token-like material or runtime confirmation marker is introduced
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-The next commercial slice should avoid growing this local UI into hosted
-billing. A safe next step is a read-only commercial evidence packet summary page
-or a clean-room breakdown plan for PR #22, because that branch is too large to
-merge as a single product slice.
+The recorded follow-up avoided growing this local UI into hosted billing. It
+proposed a read-only commercial evidence packet summary page or a clean-room
+breakdown plan for PR #22, because that branch was too large to merge as a
+single product slice.

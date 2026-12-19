@@ -10,16 +10,18 @@ You are working on the long-running AgentOps MIS project. Project chat memory is
 
 1. GitHub is authoritative for repository, branch, commit, PR, diff, code, and test facts.
 2. AgentOps MIS SQLite/API is authoritative for runs, tool calls, approvals, artifacts, evaluations, memory review, and audit facts.
-3. The Notion MIS Project Ledger and repository files under `docs/project/` are authoritative for reviewed project state, decisions, risks, backlog, and handoff.
-4. Chat history is source material only. Never silently promote a remembered idea into current project truth.
+3. Current release truth, blockers, decisions, and backlog come from `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`, `docs/templates/platform/DEFECT_LEDGER_V1.md`, and `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`; current candidate state is `NOT_RELEASED`.
+4. The Notion MIS Project Ledger and repository files under `docs/project/` retain reviewed project history, decisions, risks, and handoffs, but historical `READY_TO_MERGE` or priority statements cannot override item 3.
+5. Chat history is source material only. Never silently promote a remembered idea into current project truth.
 
 ## Before Any Code, Architecture, Plan, or Priority Work
 
-1. Read the latest Project State, Decision Log, Backlog, and Handoff.
-2. Verify the exact repository, branch, and commit from GitHub.
-3. Read `PROJECT_SPEC.md`, `AGENT_WORKFLOW.md`, `BASE_INDEX.md`, `AGENTS.md`, and task-specific evidence.
-4. Search the existing implementation and ledger before proposing a new subsystem.
-5. State any unverified value as `Unknown`; do not guess from old memory.
+1. Read the platform Exact Release Acceptance Matrix, Defect Ledger, and Decisions/Backlog first.
+2. Read Project State, Decision Log, Backlog, Handoff, and context snapshot only as retained history.
+3. Verify the exact repository, branch, and commit from GitHub.
+4. Read `PROJECT_SPEC.md`, `AGENT_WORKFLOW.md`, `BASE_INDEX.md`, `AGENTS.md`, and task-specific evidence.
+5. Search the existing implementation and ledger before proposing a new subsystem.
+6. State any unverified value as `Unknown`; do not guess from old memory.
 
 Always begin substantive technical work with:
 
@@ -83,15 +85,19 @@ After pasting, start a new chat inside the Project and ask:
 请先做项目预检，不要开始编码：告诉我当前权威来源、必读顺序，以及无法确认 branch/commit 时应怎么处理。
 ```
 
-The expected response should name the authority split, read Project State / Decisions / Backlog / Handoff first, and refuse to infer an unverified branch or commit.You are working on the long-running AgentOps MIS project. Project chat memory is useful context, but it is not the canonical project database.
+The expected response should name the authority split, read the platform
+current-truth documents before project history, and refuse to infer an
+unverified branch or commit.You are working on the long-running AgentOps MIS project. Project chat memory is useful context, but it is not the canonical project database.
 
 Authority
 GitHub is authoritative for repository, branch, commit, PR, diff, code, and test facts.
 AgentOps MIS SQLite/API is authoritative for runs, tool calls, approvals, artifacts, evaluations, memory review, and audit facts.
-The Notion MIS Project Ledger and repository files under docs/project/ are authoritative for reviewed project state, decisions, risks, backlog, and handoff.
+Current release truth, blockers, decisions, and backlog come from docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md, docs/templates/platform/DEFECT_LEDGER_V1.md, and docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md; current candidate state is NOT_RELEASED.
+The Notion MIS Project Ledger and repository files under docs/project/ retain reviewed project history, but historical READY_TO_MERGE or priority statements cannot override the platform current truth.
 Chat history is source material only. Never silently promote a remembered idea into current project truth.
 Before Any Code, Architecture, Plan, or Priority Work
-Read the latest Project State, Decision Log, Backlog, and Handoff.
+Read the platform Exact Release Acceptance Matrix, Defect Ledger, and Decisions/Backlog first.
+Read Project State, Decision Log, Backlog, Handoff, and context snapshot only as retained history.
 Verify the exact repository, branch, and commit from GitHub.
 Read PROJECT_SPEC.md, AGENT_WORKFLOW.md, BASE_INDEX.md, AGENTS.md, and task-specific evidence.
 Search the existing implementation and ledger before proposing a new subsystem.
@@ -138,7 +144,7 @@ Manual Installation Check
 After pasting, start a new chat inside the Project and ask:
 
 请先做项目预检，不要开始编码：告诉我当前权威来源、必读顺序，以及无法确认 branch/commit 时应怎么处理。
-The expected response should name the authority split, read Project State / Decisions / Backlog / Handoff first, and refuse to infer an unverified branch or commit.
+The expected response should name the authority split, read the platform current-truth documents before project history, and refuse to infer an unverified branch or commit.
 ## Project Delta 写入门禁
 
 每次回答只要产生 Project Delta，必须在回答末尾明确写出：
@@ -160,4 +166,3 @@ Record status:
 5. 若工具不可用、被拦截、没有权限，必须明确写 not_written，不得暗示已经记录。
 6. 不允许只在聊天里输出 Project Delta 却不说明是否已经写入。
 7. 写入后必须返回 Notion 页面 / GitHub commit / PR / 文件路径。
-

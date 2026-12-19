@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate open-source mainline governance and Harness research docs."""
+"""Validate retained open-source governance history and safe doctrine."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "docs" / "OPEN_SOURCE_MAINLINE_GOVERNANCE_SPEC.md"
 HARNESS_BRIEF = ROOT / "docs" / "research" / "HARNESS_ENGINEERING_RESEARCH_BRIEF.md"
+CURRENT_CANDIDATE_STATE = "NOT_RELEASED"
+CURRENT_RELEASE_AUTHORITY = "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+CURRENT_DEFECT_AUTHORITY = "docs/templates/platform/DEFECT_LEDGER_V1.md"
+CURRENT_DECISIONS_AUTHORITY = "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
 
 SECRET_PATTERNS = [
     re.compile(r"Authorization:", re.IGNORECASE),
@@ -42,6 +46,11 @@ def main() -> int:
     require(HARNESS_BRIEF.exists(), "missing Harness engineering research brief", failures)
 
     spec_markers = [
+        "Status: **SUPERSEDED_PROJECT_HISTORY**.",
+        "Current candidate state: **NOT_RELEASED**",
+        CURRENT_RELEASE_AUTHORITY,
+        CURRENT_DEFECT_AUTHORITY,
+        CURRENT_DECISIONS_AUTHORITY,
         "P0: Local Open-Source And Runtime Base",
         "P1: Product Hardening",
         "P2: Future Commercial / Hosted Stack",
@@ -52,13 +61,24 @@ def main() -> int:
         "hosted_ready: false",
         "billing_ready: false",
         "postgres_required_for_local_mvp: false",
-        "Current Queue After This Spec",
+        "Historical Queue At This Spec",
+        "do not execute as a current queue",
         "codex/osbi-v1-1-mainline",
         "PR #11 UI v2",
         "PR #23 Spatial Research District art",
     ]
     for marker in spec_markers:
         require(marker in spec, f"governance spec missing marker: {marker}", failures)
+    for stale_current_claim in [
+        "This spec fixes the merge priority",
+        "The mainline product goal is",
+        "## Current Queue After This Spec",
+    ]:
+        require(
+            stale_current_claim not in spec,
+            f"historical governance spec still publishes current instruction: {stale_current_claim}",
+            failures,
+        )
 
     harness_markers = [
         "Harness Open Source",
@@ -99,11 +119,14 @@ def main() -> int:
             str(SPEC.relative_to(ROOT)),
             str(HARNESS_BRIEF.relative_to(ROOT)),
         ],
-        "mainline_priority": [
-            "P0 local open-source/runtime base",
-            "P1 product hardening",
-            "P2 future commercial/hosted stack only when explicitly authorized",
-        ],
+        "classification": "SUPERSEDED_PROJECT_HISTORY",
+        "candidate_state": CURRENT_CANDIDATE_STATE,
+        "current_authority": {
+            "release_truth": CURRENT_RELEASE_AUTHORITY,
+            "defects": CURRENT_DEFECT_AUTHORITY,
+            "decisions_and_backlog": CURRENT_DECISIONS_AUTHORITY,
+        },
+        "historical_queue_is_current": False,
         "harness_implications": [
             "typed work-delivery graph over MIS ledgers",
             "agents consume work packets, not raw UI/API guesses",

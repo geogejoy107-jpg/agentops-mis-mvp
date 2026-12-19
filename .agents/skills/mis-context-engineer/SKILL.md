@@ -1,8 +1,6 @@
 ---
 name: mis-context-engineer
-description: Build an auditable, authority-aware and token-efficient project Context Manifest with a versioned Harness and bounded Loop.
-version: 0.2.0
-status: prototype
+description: Build an auditable, authority-aware and token-efficient AgentOps MIS Context Manifest with a versioned Harness and bounded Loop. Use when current project/release context must be assembled without allowing historical project files, candidate memory, or chat to override the platform exact matrix, defect ledger, and decisions/backlog authority.
 ---
 
 # MIS Context Engineer
@@ -28,9 +26,15 @@ MIS authority + HarnessProfile + LoopPolicy
 
 1. GitHub exact repository, branch, commit, PR, diff and test evidence for code facts.
 2. AgentOps MIS SQLite/API for run, artifact, evaluation, memory-review and audit facts.
-3. Notion Project Ledger plus `docs/project/` for reviewed decisions, risks, backlog and handoff.
-4. Approved MIS memory.
-5. Candidate memory, external research and chat history as non-authoritative support.
+3. `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+   `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+   `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md` for current release,
+   blocker, priority, decision, and executable-backlog truth.
+4. Approved MIS memory for reusable guidance that does not conflict with item 3.
+5. Notion Project Ledger plus `docs/project/` as `historical_provenance` for
+   retained decisions, risks, backlog, and handoffs. They may answer an explicit
+   as-of question but cannot satisfy mandatory current authority.
+6. Candidate memory, external research and chat history as non-authoritative support.
 
 Lower-authority material cannot silently replace higher-authority evidence.
 
@@ -77,6 +81,8 @@ Harness invariants:
 - source, policy, Harness and cache hashes are deterministic;
 - optional retrieval failure falls back to the local lexical path;
 - candidate memory cannot act as canonical authority;
+- `historical_provenance` cannot satisfy mandatory current authority or make a
+  current release, blocker, priority, milestone, objective, or next-action claim;
 - every result contains bounded summaries and evidence references.
 
 Conform to `schemas/harness-profile.schema.json`.
@@ -120,7 +126,20 @@ Conform to `schemas/loop-policy.schema.json`.
 
 ### T — Truth and Scope
 
-Read `PROJECT_STATE`, `DECISIONS`, `BACKLOG`, `HANDOFF`, `AGENTS.md`, `PROJECT_SPEC.md`, `AGENT_WORKFLOW.md`, `BASE_INDEX.md`, then task-specific specs, code and tests. Verify repository, branch, commit and workspace/project/task scope.
+Read, in order:
+
+1. `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`;
+2. `docs/templates/platform/DEFECT_LEDGER_V1.md`;
+3. `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`;
+4. `AGENTS.md`, `PROJECT_SPEC.md`, `AGENT_WORKFLOW.md`, and `BASE_INDEX.md`;
+5. task-specific specs, code, and tests;
+6. `docs/project/DECISIONS.md`, `PROJECT_STATE.md`, `BACKLOG.md`, and
+   `HANDOFF.md` only when historical provenance is relevant.
+
+Verify repository, branch, commit and workspace/project/task scope. Treat the
+three platform documents as mandatory/current. Label every `docs/project/`
+item `historical_provenance`; never summarize one as the current milestone,
+priority, release gate, or next action.
 
 ### R — Retrieve
 

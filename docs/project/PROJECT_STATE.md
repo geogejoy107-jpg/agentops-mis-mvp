@@ -1,16 +1,19 @@
-# AgentOps MIS Current Project State
+# AgentOps MIS Historical Project State (2026-06-22)
 
-> Historical baseline notice: the operational branch, commit, installed/source
-> boundary, CI state, and next action below are from 2026-06-22. Read
-> [`CURRENT_CONTEXT_SNAPSHOT.md`](./CURRENT_CONTEXT_SNAPSHOT.md) first for the
-> current continuation point. This file remains the governance/v1.5 baseline.
+> Status: **SUPERSEDED_PROJECT_HISTORY**.
+> The operational branch, commit, installed/source boundary, CI state, and next
+> action below are retained for project-governance provenance only. Current
+> candidate state: **NOT_RELEASED**. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`; current decisions and
+> backlog: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 > Status date: 2026-06-22
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`
 > Development line: `codex/agent-gateway-kb-demo`
 > Project-governance integration commit: `5f1706c3afed22156e0bb3dc06ca351f698713d9`
 > Last full audit baseline: `8d1827e00629bdca4779794121ca4a31dfa3f1e1`
-> Current release status: `READY_TO_MERGE` by `docs/V1_5_MERGE_READINESS_CHECKLIST.md`
+> Historical declared release status: `READY_TO_MERGE` by `docs/V1_5_MERGE_READINESS_CHECKLIST.md`
 > Governance PR: `#6` merged
 > Audit PR: `#5` draft; its P0 findings are now incorporated into the hardening overlay.
 
@@ -64,7 +67,7 @@ Appropriate now: loopback local use, course demonstration, controlled dogfood, a
 
 Not yet approved as a canonical claim: hosted SaaS, billing, unattended high-impact actions, universal runtime-internal per-action governance, or enterprise-grade multi-workspace operations beyond the tested local/shared guards.
 
-## Current Milestone
+## Historical Milestone
 
 ```text
 project governance installed
@@ -110,6 +113,6 @@ The first full audit found these areas. They are no longer only loose notes; eac
 - ChatGPT Project Instructions cannot be edited through the available connector.
 - Automatic capture must remain candidate-only until deduplication and approval are enforced.
 
-## Current Release Command
+## Historical Release Command
 
 Keep the branch frozen for release-hardening changes, re-run strict exact-head gates after any new commit, and merge through the reviewed PR only while `docs/V1_5_MERGE_READINESS_CHECKLIST.md` remains `READY_TO_MERGE`.

@@ -1,0 +1,43 @@
+{
+  "schema_version": "product-profile/v1",
+  "id": "bdci_2026_career",
+  "template_id": "career_sim",
+  "name": "BDCI 2026 Career Candidate Profile",
+  "version": "1.0.0",
+  "description": "Official BDCI 2026 Career profile. It fails closed while the exact official simulator is unavailable and never resolves to the separate career_reference_v1 profile.",
+  "configuration": {
+    "months": 48,
+    "starting_role": "associate",
+    "starting_wealth": 100,
+    "monthly_income": 100,
+    "monthly_expense": 60,
+    "simulator_mode": "official",
+    "simulator_version": "NOT_AVAILABLE",
+    "runtime_provider": "official_required",
+    "runtime_model": "official_required",
+    "runtime_policy_hash": "da75e7562717931975033d4cda9a17fbfc0e9e8e831742d48d0cad5b9bb21d33",
+    "deterministic_seed_required": true,
+    "restart_month": 24,
+    "future_information_policy": "observed_through_current_month_only",
+    "domain_budgets": {
+      "max_calls_per_month": 7,
+      "timeout_seconds": 10,
+      "retry_limit": 1
+    }
+  },
+  "budgets": {"model_usd": 3.0},
+  "policies": [
+    {"id": "career_sim.explainable_policy", "version": "1.0.0", "contract_version": "career-policy/v1", "entrypoint": "templates.career_sim.policy:create_policy"}
+  ],
+  "evaluators": [
+    {"id": "career_sim.score_evaluator", "version": "1.0.0", "contract_version": "career-evaluator/v1", "entrypoint": "templates.career_sim.evaluators:create_score_evaluator"},
+    {"id": "career_sim.leakage_evaluator", "version": "1.0.0", "contract_version": "career-evaluator/v1", "entrypoint": "templates.career_sim.evaluators:create_leakage_evaluator"}
+  ],
+  "submission": {
+    "format": "bdci-2026-career-submission/v1",
+    "required_fields": ["profile_id", "episode_id", "state_hash", "score", "official_acceptance", "report_sha256"],
+    "official_environment_version": "NOT_AVAILABLE",
+    "official_acceptance_ready": false,
+    "minimum_unique_seeds": 3
+  }
+}

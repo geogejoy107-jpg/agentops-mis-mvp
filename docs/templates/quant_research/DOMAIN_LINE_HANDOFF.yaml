@@ -1,0 +1,86 @@
+line: quant
+LINE_COMPLETE: false
+current_candidate_state: NOT_RELEASED
+current_truth_authority: docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md
+repository: geogejoy107-jpg/agentops-mis-mvp
+branch: integration/template-platform-int002
+base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
+base_commit_role: historical_contract_base_only_not_sdk_source
+c0_dependency_commit: fc7882adad2fae96309df70b7db66c7384abaa53
+c0_dependency_source: git_archive_exact_commit
+c0_repository_gate: exact_head_clean_index_only_two_known_unstaged_sample_exports_allowed
+implementation_source_commit: 484d9dd1145135a4fc7714d621566d6af6fb37e8
+integrated_candidate_commit: 95d15676675157dfcfcd5658d2a376458bfc08e6
+integrated_candidate_parent: 9242a537b8b6ef8e78d5298744498a9b6bd226be
+integration_evidence_object: 7df8400f696f58a5ee8dc99b803e78da18f6fac0
+audit_implementation_lineage: [2d3501b9c86ccbe7e375967787d9bc15c244a513, 87a95d9d7a8ae87aa2dd91c9e155584a03f4522a, 1ba58e558a78bde24f00e768bc7c89fead226070]
+packaging_evidence_ancestor: 89162a900cce51b9722a13252740cb58db128d12
+independent_reviewed_parent: 3809747e0f52d0c25c40912f2356701ab8304e9e
+tracked_manifest_source_commit: 80de32fac05377e89e0d20271af3df8a29fa3c02
+tracked_manifest_provenance_status: historical_unsigned_candidate_not_exact_int002_or_release_provenance
+fix_commit: null
+fix_commit_source: external_delivery_packet_only
+fix_commit_verification: required_exact_40hex_delivery_sha_must_equal_git_rev_parse_head
+pr: null
+target_branch: main
+manifest_version: 1.0.0
+profile_versions: [bdci_2026_quant@1.0.0]
+shared_contract_versions:
+  manifest: template-manifest/v1
+  api: template-platform-api/v1
+  event: template-event/v1
+  runtime: openjiuwen-runtime/v1
+  migration: template-migration/v1
+  profile: product-profile/v1
+files_changed: [templates/quant_research/**, profiles/bdci_2026_quant/**, tests/templates/quant_research/**, docs/templates/quant_research/**]
+migrations: [quant_research.domain_v1]
+api_changes: [/api/v1/templates/quant_research]
+ui_routes: [/solutions/quant_research/*]
+real_integrations:
+  - name: official_quant_data
+    status: blocked_external
+    receipt: null
+  - name: official_snapshot_backtest
+    status: blocked_external
+    receipt: null
+  - name: openjiuwen_quant_team
+    status: blocked_external
+    receipt: null
+tests:
+  passed: [manifest_profile, domain_models, snapshot_hash, persisted_record_read_rehash, snapshot_body_rehash, cutoff, exact_c0_ed25519_official_data_receipt_positive, caller_owned_rsa_official_authority_negative, official_data_structural_signature_payload_purpose_binding_negatives, unsigned_official_envelope_negative, production_constructor_verifier_injection_negative, exact_c0_arbitrary_path_negative, exact_c0_object_setattr_negative, exact_c0_class_monkeypatch_negative, callback_store_replacement_negative, fresh_c0_factory_verifier_per_receipt, fixture_never_official, data_integrity, point_in_time_membership, decision_date_no_lookahead, exact_asymmetric_decision_symbols_weights, post_approval_proposal_substitution_rejected, rehashed_same_id_proposal_rewrite_rejected_on_restart, rehashed_risk_decision_rebinding_rejected_on_restart, replacement_core_authority_tuple_rejected_on_restart, synchronized_core_evaluation_rebinding_rejected_on_restart, arbitrary_risk_decision_id_fork_rejected_on_restart, risk_decision_hash_evidence_chain, exact_c0_git_archive_positive_and_historical_commit_negative_mount, exact_c0_ed25519_core_receipt_positive, forged_structural_and_signature_core_receipt_negative, proposal_hash_evidence_chain, costs_slippage_ledger, approved_policy_consumption, risk_officer_rejection, constraints, nine_role_parameter_consumption, complete_runtime_restart_binding, deterministic_backtest, stale_data, out_of_sample, core_budget_preflight, business_core_outbox_atomicity, persistent_restart_safe_migration, post_overwrite_crash_restore_recovery, exact_migration_operation_approval, frozen_migration_port, evidence_body_readback, report_consistency, project_scoped_api_repository, memory_lifecycle, malicious_adapter_rejection, python_3_11_and_3_14, security_scope]
+  failed: []
+  skipped: [exact_c0_repository_gate_one_per_python_in_clean_int002_snapshot, official_data_e2e, real_openjiuwen_team, mutation_complete_ui_browser_e2e, cross_template_release]
+  integration_snapshot: [python_3_11_72_tests_1_skip, python_3_14_72_tests_1_skip]
+  exact_combined_snapshot: [exact_7df_python_3_11_total_420_two_skips, exact_7df_python_3_14_total_420_two_skips, exact_7df_three_manifest_same_workspace_lifecycle_isolation_restart_gate_pass_both_python, isolated_jsonschema_4_26_one_pass_zero_skip_each_python, clean_detached_fc7882ad_exact_c0_gate_one_pass_each_python, parent_fresh_database_http_and_browser_evidence, exact_1ba_frontend_build_2294_modules_pass, exact_1ba_bridge_contract_156_zero_failures_no_external_read, existing_grants_fail_closed_after_compatibility_lifecycle_registry_manifest_or_signature_drift]
+security_review: no_separate_historical_candidate_verdict_for_95d15676; exact_1ba_integration_object_independently_APPROVED_P0_P1_P2_zero
+concurrency_recovery_review: optimistic_checkpoint_and_restart_tests_passed
+domain_review: historical_production_verifier_injection_remediated; exact_1ba_integration_review_APPROVED
+open_defects:
+  p0:
+    - id: CUR-C2-001
+      state: READ_ONLY_FAIL_CLOSED
+      prerequisites:
+        - one canonical domain-intent hash
+        - side effects bound to C0 resume
+        - Career identifiers and project binding aligned with the native C0 graph
+        - domain-specific least-privilege permissions instead of generic templates:write
+      preparation_plan_after_approval: plan_4c41846f689ae9b5
+  p1:
+    - id: CUR-C3-001
+      rejected_candidate: 1af116dc...
+      required_plan: plan_198ba4586b02bdbe
+      state: INTERNAL_REMEDIATION_REQUIRED
+  p2: []
+  p3: []
+docs: [ARCHITECTURE.md, API_CLI_UI.md, OPERATOR_GUIDE.md, SECURITY.md, MIGRATION_ROLLBACK.md, RELEASE_NOTES.md]
+operations: [provider_configuration, snapshot_freshness, backup_restore, failure_runbook]
+artifacts: []
+memory_candidates: []
+change_requests:
+  - local_request_doc: CHANGE_REQUEST_C0_MOUNT.md
+    governed_change_request_id: null
+    governed_receipt_id: null
+    status: local_unsubmitted
+known_product_boundaries: [research_only, live_trading_false, broker_order_execution_deny, signed_shared_get_routes_present, quant_post_routes_typed_unavailable, no_separate_historical_candidate_line_verdict, not_merged_to_main]
+remaining_work: [approved_official_data, real_snapshot_and_backtest, governed_openjiuwen_team, compose_shared_post_prepared_action_and_request_conversion, governed_change_request_submission, exact_head_browser_and_governed_deploy_e2e, draft_PR_to_main]
+canonical: false

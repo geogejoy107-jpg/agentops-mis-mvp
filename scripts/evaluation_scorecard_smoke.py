@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the AgentOps MIS Evaluation Scorecard v0 docs.
+"""Validate the historical AgentOps MIS Evaluation Scorecard v0 packet.
 
 This smoke keeps the scorecard reviewable as a governed measurement contract
 without requiring live ledger, UAT, or economic pilot data.
@@ -65,6 +65,13 @@ def main() -> None:
     require(dictionary.get("schema_version") == "0.1", "metric dictionary schema_version must be 0.1")
     require(dictionary.get("scorecard_id") == "agentops-mis-evaluation-scorecard-v0", "scorecard_id mismatch")
     require(dictionary.get("canonical") is False, "scorecard v0 must remain candidate/non-canonical")
+    require(dictionary.get("classification") == "COMPONENT_EVALUATION_SPEC", "metric dictionary classification mismatch")
+    require(dictionary.get("release_authority") is False, "metric dictionary must not be release authority")
+    require(dictionary.get("current_candidate_state") == "NOT_RELEASED", "metric dictionary must retain NOT_RELEASED boundary")
+    require("COMPONENT_EVALUATION_SPEC" in scorecard, "scorecard missing component-spec classification")
+    require("Current candidate: `NOT_RELEASED`" in scorecard, "scorecard missing current NOT_RELEASED boundary")
+    require("HISTORICAL_EVALUATION_EVIDENCE" in baseline, "baseline must be classified as historical evaluation evidence")
+    require("Current candidate: `NOT_RELEASED`" in baseline, "baseline missing current NOT_RELEASED boundary")
 
     metrics = dictionary.get("metrics")
     require(isinstance(metrics, list) and len(metrics) >= 20, "metric dictionary must define at least 20 metrics")
@@ -106,14 +113,19 @@ def main() -> None:
         require(phrase in scorecard, f"scorecard missing phrase: {phrase}")
 
     require("Unknown" in baseline, "baseline must preserve unknown values instead of inferring them")
-    require("Lane A" in handoff, "handoff must identify the Lane A deliverable")
-    require("read-only aggregate GTCR" in handoff, "handoff must name the next live-ledger baseline action")
+    require("HISTORICAL_PROJECT_EVIDENCE" in handoff, "handoff must be classified as historical evidence")
+    require("Current candidate: `NOT_RELEASED`" in handoff, "handoff must preserve current NOT_RELEASED boundary")
+    require("docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md" in handoff, "handoff missing current exact-matrix pointer")
+    require("Historical next action" in handoff, "handoff must label its old next action as historical")
+    require("Lane A" in handoff, "handoff must identify the historical Lane A deliverable")
 
     print(
         json.dumps(
             {
                 "ok": True,
-                "operation": "evaluation_scorecard_smoke",
+                "operation": "historical_evaluation_scorecard_smoke",
+                "candidate_state": "NOT_RELEASED",
+                "release_authority": False,
                 "metric_count": len(metrics),
                 "category_count": len(categories),
                 "unknown_state_count": unknown_states,

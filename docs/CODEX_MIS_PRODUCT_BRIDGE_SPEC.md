@@ -452,6 +452,14 @@ Optional scopes require a separate reason:
 - `knowledge:write`: only for a trusted index-maintenance role; normal Context
   Packet reads need `knowledge:read`;
 - `agents:write`: bootstrap/admin use, not a normal Codex worker.
+- `research:read` / `research:write`: generic Research ledger access; these do
+  not grant another template's namespaced authority;
+- `templates:read` / `templates:write`: generic Template Platform lifecycle
+  access, not a Career or Quant domain grant;
+- `career_sim.permission.read`: explicit Career read enrollment; MIS Core also
+  requires an active, revocable Career grant for the exact workspace subject;
+- `quant_research.permission.read`: explicit Quant read enrollment; MIS Core
+  also requires an active, revocable Quant grant and an active route project.
 
 There is intentionally no `approvals:approve` Agent Gateway scope. Codex may
 request and poll an approval but cannot decide it.

@@ -1,5 +1,18 @@
 # UI v2 Adoption Packet Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice applies the concrete adoption packet flow to PR #11,
@@ -75,9 +88,10 @@ git diff --check
   is committed.
 - Existing AgentOps MIS UI routes and authority pages remain unchanged.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Pick one UI v2 pattern and rebuild it as a current-main first-party slice. The
-highest-value candidate is a small Mission Control read-only summary panel that
-uses existing MIS APIs and links back to formal Run Ledger, Approval Gate,
-Agent Registry and Pixel Office pages.
+The recorded follow-up was to pick one UI v2 pattern and rebuild it as a
+current-main first-party slice. At that snapshot, the highest-value candidate
+was a small Mission Control read-only summary panel using existing MIS APIs and
+linking back to formal Run Ledger, Approval Gate, Agent Registry and Pixel
+Office pages.

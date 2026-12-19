@@ -27,12 +27,17 @@ REQUIRED_TERMS = {
         "Demo tells a coherent story",
     ],
     "handoff": [
+        "HISTORICAL_UI_RESEARCH_EVIDENCE",
+        "SUPERSEDED_PROJECT_HISTORY",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DEFECT_LEDGER_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "Do not rewrite the backend",
         "Do not weaken security",
         "Pixel Office is not the authority system",
         "Test and validation commands",
-        "First execution prompt for Gemini",
-        "Do not implement against main",
+        "Historical first-slice checklist (not an executable prompt)",
+        "Bind any future implementation to the operator-selected branch and exact HEAD",
         "Preserve all existing routes and behavior",
         "Stop conditions",
     ],
@@ -107,11 +112,20 @@ def main() -> int:
     require("/govern/audit" in spec, "spec must include Audit Explorer route", failures)
     require("Do not modify backend execution, auth, approval or worker semantics" in handoff, "handoff must protect backend execution/auth/approval semantics", failures)
     require("Stop conditions" in handoff, "handoff must include stop conditions", failures)
+    require("codex/agent-gateway-kb-demo" not in handoff, "handoff must not retain the old executable baseline branch", failures)
+    require("design/gemini-ui-research-spec-v2" not in handoff, "handoff must not retain the old executable design branch", failures)
+    for key in ("spec", "handoff", "benchmark"):
+        text = DOCS[key].read_text(encoding="utf-8") if DOCS[key].exists() else ""
+        require(
+            "HISTORICAL_UI_RESEARCH_EVIDENCE" in text,
+            f"{key} must be classified as historical UI research evidence",
+            failures,
+        )
     require("What not to copy" in benchmark, "benchmark must include adaptation boundaries", failures)
 
     result = {
         "ok": not failures,
-        "operation": "ui_research_spec_smoke",
+        "operation": "historical_ui_research_reference_smoke",
         "failures": failures,
         "evidence": evidence,
     }

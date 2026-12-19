@@ -4,6 +4,12 @@ This document is the release evidence boundary for public-facing claims about th
 local AgentOps MIS MVP. It keeps demos, docs and release packets aligned with
 tested behavior.
 
+Current candidate state is **NOT_RELEASED**. The only current release-truth
+authority is
+`docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`, with blockers
+in `docs/templates/platform/DEFECT_LEDGER_V1.md`. Historical `NOT_READY` and
+`READY_TO_MERGE` vocabulary in v1.5 evidence cannot advance that state.
+
 ## Allowed Claims
 
 AgentOps MIS may be described as:
@@ -29,8 +35,9 @@ AgentOps MIS may be described as:
 
 Public or demo copy must keep these qualifiers when relevant:
 
-- Current release status is local MVP / NOT_READY until the checklist is advanced
-  by exact HEAD evidence.
+- Current candidate state is NOT_RELEASED. Local MVP / NOT_READY and
+  READY_TO_MERGE are historical v1.5 evidence vocabulary, not current release
+  states.
 - Hosted SaaS, billing, production multi-tenant fleet management, marketplace,
   and commercial distribution are future directions, not current release claims;
   AgentOps MIS is not yet a hosted SaaS platform.

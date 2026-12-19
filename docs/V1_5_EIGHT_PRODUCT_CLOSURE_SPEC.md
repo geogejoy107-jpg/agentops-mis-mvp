@@ -1,6 +1,16 @@
 # AgentOps MIS v1.5 Eight Product Closure Spec
 
-## One-Sentence Goal
+> Classification: `SUPERSEDED_PROJECT_HISTORY`
+> Status: retained v1.5 product-foundation record; **not a current goal, branch
+> map, release checklist, or source of truth**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> Every “current” statement below describes the frozen v1.5 implementation
+> snapshot only and cannot authorize merge, tag, release, deploy, or promotion.
+
+## Historical One-Sentence Goal
 
 AgentOps MIS v1.5 should prove that a normal MIS task can be assigned to a local or external AI worker, executed through a real adapter loop, and written back into the MIS ledger with run, tool, evaluation, memory, approval, and audit evidence, excluding Dify and Notion live-sync tracks.
 
@@ -100,19 +110,19 @@ product exposes:
 - Real Hermes/OpenClaw dogfood evidence in the ledger, cited by run ID and
   summarized metadata only.
 
-Parallel product work should use
-`docs/PARALLEL_PRODUCT_DELIVERY_BRANCH_PLAN.md` as the branch ownership and
-handoff map. It keeps remote worker, customer task flow, RBAC, fleet console,
-and demo/documentation workstreams separated while preserving the same
-CLI/API-first agent execution contract.
+The historical parallel work used
+`docs/PARALLEL_PRODUCT_DELIVERY_BRANCH_PLAN.md`, now also marked
+`SUPERSEDED_PROJECT_HISTORY`. Its old branches, ownership, merge order, and
+handoff prompts must not be executed. New work derives scope from the current
+platform authority and a verified exact HEAD.
 
-The current hardening overlay is
-`docs/V1_5_AGENT_GATEWAY_HARDENING_OBJECTIVE.md`. It captures the P0 gates from
+The historical hardening overlay was
+`docs/V1_5_AGENT_GATEWAY_HARDENING_OBJECTIVE.md`. It preserves P0 findings from
 the first `audit/v1-5-agent-gateway-hardening` review: immutable Agent Plan
 binding, approval role separation, prepared-action Approval Wall, redaction,
 workspace/knowledge visibility, SQLite reliability, CI, and public-claim
-limits. Treat that file as the release-candidate blocker list before adding
-more horizontal product features.
+limits. It is retained component evidence, not the current release-candidate
+blocker list; current blockers are only in the platform defect ledger.
 
 ## Product Validation Rule
 

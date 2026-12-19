@@ -264,7 +264,7 @@ for record in manifest.get("files", []):
 actual = {
     path.relative_to(bundle).as_posix()
     for path in bundle.rglob("*")
-    if path.is_file() and path.name != "manifest.json"
+    if path.is_file() and path.relative_to(bundle).as_posix() != "manifest.json"
 }
 if actual != declared:
     raise SystemExit("bundle contains undeclared or unverified files")

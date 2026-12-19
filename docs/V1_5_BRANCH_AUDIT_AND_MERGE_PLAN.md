@@ -1,5 +1,15 @@
 # AgentOps MIS v1.5 Branch Audit and Merge Plan
 
+> Classification: `SUPERSEDED_PROJECT_HISTORY`
+> Status: frozen 2026-06 branch audit; **not a current merge plan or action
+> queue**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> Every decision, blocker, branch, and “next move” below applies only to the
+> frozen SHA and must not be executed as current guidance.
+
 > Target: `codex/agent-gateway-kb-demo`  
 > Frozen audit SHA: `8d1827e00629bdca4779794121ca4a31dfa3f1e1`  
 > Relative to `main`: ahead 109 / behind 0  

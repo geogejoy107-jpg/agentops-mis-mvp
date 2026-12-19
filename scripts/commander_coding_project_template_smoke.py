@@ -167,8 +167,28 @@ def validate(payload: dict, query: str, project_id: str, task_id: str, failures:
     require(repo_map.get("manifest_hash"), f"manifest hash missing: {repo_map}", failures)
     files = repo_map.get("files") or []
     require(files and all((item.get("raw_content_omitted") is True and item.get("token_omitted") is True) for item in files), f"unsafe file entries: {files}", failures)
+    evidence_gates = payload.get("evidence_gates") or []
+    merge_gate = next(
+        (item for item in evidence_gates if item.get("id") == "merge_gate"),
+        {},
+    )
+    current_gate_command = (
+        "python3 scripts/current_release_authority_smoke.py "
+        "--require-promotion-ready"
+    )
+    require(
+        merge_gate.get("command") == current_gate_command,
+        f"merge gate is not current-authority fail-closed: {merge_gate}",
+        failures,
+    )
     actions = " ".join(payload.get("recommended_next_actions") or [])
-    require("agentops commander plan" in actions and "merge_readiness_status_smoke.py" in actions, f"recommended actions incomplete: {actions}", failures)
+    require(
+        "agentops commander plan" in actions
+        and current_gate_command in actions
+        and "--require-ready-to-merge" not in actions,
+        f"recommended actions incomplete or legacy-qualified: {actions}",
+        failures,
+    )
     safety = payload.get("safety") or {}
     require(safety.get("read_only") is True, f"read-only proof missing: {safety}", failures)
     require(safety.get("ledger_mutated") is False, f"ledger mutation proof wrong: {safety}", failures)

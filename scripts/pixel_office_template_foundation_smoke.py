@@ -49,17 +49,25 @@ REQUIRED_MARKERS = {
         "characterPalettes",
     ],
     "spec": [
+        "HISTORICAL_UI_RESEARCH_EVIDENCE",
+        "Current candidate: `NOT_RELEASED`",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
         "Scope: Pixel Office only; no backend or authority semantics change",
         "The selected theme is persisted under `agentops.pixel-office.theme.v1`",
         "Non-negotiable authority boundary",
         "Third-party assets require provenance and license review before inclusion",
     ],
     "handoff": [
+        "HISTORICAL_PROJECT_EVIDENCE",
+        "Current candidate: `NOT_RELEASED`",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
         "no backend/authority files changed",
         "Pixel Office Template Foundation",
         "No third-party art assets are approved for bundling",
     ],
     "plan": [
+        "HISTORICAL_AGENT_PLAN_EVIDENCE",
+        "Current candidate: `NOT_RELEASED`",
         "plan-pixel-office-template-foundation",
         "Keep formal MIS pages and ledgers authoritative",
         "no server/database/runtime files changed",
@@ -102,7 +110,9 @@ def main() -> int:
 
     result = {
         "ok": not failures,
-        "operation": "pixel_office_template_foundation_smoke",
+        "operation": "historical_pixel_office_template_foundation_smoke",
+        "candidate_state": "NOT_RELEASED",
+        "release_authority": False,
         "contract": "Pixel Office templates are selectable visual skins over MIS state; they do not own runtime, approval, audit, memory, or permission authority.",
         "failures": failures,
         "evidence": evidence,

@@ -8,8 +8,12 @@ Use the following sources for different kinds of truth:
 
 1. **GitHub repository, branch, commit, PR, and test output** for code facts.
 2. **AgentOps MIS SQLite/API ledger** for runs, tool calls, approvals, artifacts, evaluations, memory review, and audit facts.
-3. **Notion MIS Project Ledger** for approved project decisions, risks, requirements, handoffs, and candidate project deltas.
-4. **Chat history** only as source material. It is not a canonical project database.
+3. **Platform exact matrix, defect ledger, and decisions/backlog** under
+   `docs/templates/platform/` for current release, blocker, priority, decision,
+   and executable-backlog truth.
+4. **Notion MIS Project Ledger and `docs/project/`** as retained historical
+   provenance and candidate project deltas; they cannot override item 3.
+5. **Chat history** only as source material. It is not a canonical project database.
 
 When sources conflict, stop and reconcile them instead of silently choosing the most convenient one.
 
@@ -34,14 +38,15 @@ If branch or commit cannot be verified, write `Unknown` and do not infer current
 
 Read these files before meaningful work:
 
-1. `docs/project/PROJECT_STATE.md`
-2. `docs/project/DECISIONS.md`
-3. `docs/project/BACKLOG.md`
-4. `docs/project/HANDOFF.md`
-5. `PROJECT_SPEC.md`
-6. `AGENT_WORKFLOW.md`
-7. `BASE_INDEX.md`
-8. task-specific specs, code, tests, and audit evidence
+1. `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+2. `docs/templates/platform/DEFECT_LEDGER_V1.md`
+3. `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+4. `docs/project/DECISIONS.md` as retained decision history
+5. `docs/project/PROJECT_STATE.md`, `BACKLOG.md`, and `HANDOFF.md` as superseded project history only
+6. `PROJECT_SPEC.md`
+7. `AGENT_WORKFLOW.md`
+8. `BASE_INDEX.md`
+9. task-specific specs, code, tests, and audit evidence
 
 Search the existing implementation before adding a parallel path.
 
@@ -91,10 +96,10 @@ Run the smallest useful check for the touched surface. Record failures honestly.
 
 At the end of substantive work:
 
-1. update project state only when facts changed;
-2. update decisions only for accepted decisions;
-3. update backlog status and acceptance evidence;
-4. write a concise handoff with exact branch and commit;
+1. update platform current-truth, defect, or decisions/backlog documents only when governed evidence changes their facts;
+2. update `docs/project/` history only to correct historical provenance, never to reintroduce a current release or priority claim;
+3. write a concise evidence handoff with exact branch and commit in the current platform authority;
+4. keep `NOT_RELEASED` until the Final Pack receipt path is genuinely eligible and verified;
 5. emit a Project Delta, or explicitly state `No canonical project-state change`.
 
 Detailed operating rules live in `docs/project/PROJECT_OPERATING_RULES.md` and the repo-local skill at `.agents/skills/project-ledger/SKILL.md`.

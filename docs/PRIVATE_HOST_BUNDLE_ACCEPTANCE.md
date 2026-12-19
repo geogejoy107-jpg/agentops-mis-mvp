@@ -1,5 +1,18 @@
 # Private Host Bundle Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This Phase 4 slice builds an unsigned macOS developer-preview bundle containing
@@ -235,7 +248,8 @@ not retroactively attributed to the immutable preview.31 package.
   incompatible future schema changes still require a dedicated downgrade path.
 - A real second Mac download/install/private-console acceptance remains pending.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Complete the same download/install receipt on another physical Mac, then add
-Apple signing/notarization only after the unsigned preview workflow is stable.
+The recorded follow-up was to complete the same download/install receipt on
+another physical Mac, then add Apple signing/notarization only after the
+unsigned preview workflow became stable.

@@ -1,5 +1,18 @@
 # Commercial Receipt Plan Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a read-only commercial receipt plan packet. It defines the
@@ -70,8 +83,8 @@ git diff --check
   actions.
 - Receipt recording is the next separate packet.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Add `commercial_receipt_recording_smoke.py` to prove review receipt requests can
-be materialized without executing billing, cleanup, hosted, Postgres, or live
-runtime actions.
+The recorded follow-up was to add `commercial_receipt_recording_smoke.py` and
+prove review receipt requests could be materialized without executing billing,
+cleanup, hosted, Postgres, or live runtime actions.

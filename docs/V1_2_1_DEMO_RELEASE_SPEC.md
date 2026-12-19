@@ -1,4 +1,16 @@
-下面这一版就是**完整目标 + 产品/技术 spec + 可以直接贴给 Codex 跑一晚的提示词**。
+# v1.2.1 Demo Release 历史规格
+
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
+下面这一版是当时的**完整目标 + 产品/技术 spec + Codex 提示词历史快照**，
+不得再直接粘贴执行。
 定位是：**先做 v1.2.1 可录视频、可复现、能体现研究来源的版本；UI 后面再优化。**
 
 你现在项目已经不是单纯 mock。README 里已经明确写了它是 AgentOps MIS / AI Workforce MIS 本地原型，不是 runtime / agent builder，而是管理控制面，包含 Agent Registry、Task、Run Ledger、Tool Call Ledger、Approval、Memory、Evaluation、Dashboard、Audit Log、OpenClaw import/probe 和 Hermes health probe。 `/integrations` 现在也已经有 OpenClaw、Hermes、Notion 三条线，OpenClaw 读取本地配置/cron/subagent 数据，Hermes 不可用时记录 health failure，Notion 默认 dry-run 且真实导出需要确认。 但文档还落后，比如系统规划文档还把 Hermes probe、OpenClaw cron/subagent import 写成未完成。 Roadmap 也还把 OpenClaw import 当成下一步。 另外你刚刚 push 的 commit `43cd077` 已经把 Notion workspace-private export 模式加进去了，`.env.example` 里出现了 `NOTION_WORKSPACE_PRIVATE_EXPORT=false`，并说明该模式取决于 token 类型，internal integration 通常仍需要 parent。

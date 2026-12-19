@@ -1,5 +1,12 @@
 # AgentOps MIS Decision Log
 
+> Status: **HISTORICAL_PROJECT_GOVERNANCE**.
+> Retained accepted decision history. When this log conflicts with current
+> priority, blocker, or release state, use
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+
 > Canonical decisions only. New ideas belong in the Notion Ledger as `Inbox` or `Proposed` until reviewed.
 
 ## Decision Index

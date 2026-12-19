@@ -9,6 +9,7 @@ agentops_mis.db
 *.db-journal
 *.db-shm
 *.db-wal
+*.seed.lock
 .agentops_runtime/
 .playwright-cli/
 mis-project/

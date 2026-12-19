@@ -23,6 +23,9 @@ from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 from pathlib import Path, PurePosixPath
 
+from build_private_host_bundle import is_forbidden as source_path_is_forbidden
+from build_private_host_bundle import safe_relative as source_safe_relative
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILDER = ROOT / "scripts" / "build_private_host_bundle.py"
@@ -236,6 +239,39 @@ def main() -> int:
             or provenance.get("artifacts", {}).get(zip_path.name) != digest(zip_path)
         ):
             fail("candidate provenance does not bind source, UI, and release assets")
+        runtime_source_prefixes = ("template_runtime/", "templates/", "profiles/")
+        for unsafe_source_path in (
+            "templates/cache/value.py",
+            "templates/caches/value.py",
+            "templates/domain/.env.example",
+            "templates/domain/value.db",
+            "templates/domain/value.log",
+            "templates/domain/value.pyc",
+        ):
+            if not source_path_is_forbidden(source_safe_relative(unsafe_source_path)):
+                fail(f"bundle source predicate accepted forbidden fixture: {unsafe_source_path}")
+        tracked_runtime_files = {
+            path
+            for path in subprocess.check_output(
+                ["git", "ls-files", "-z", "--", "template_runtime", "templates", "profiles"],
+                cwd=ROOT,
+            ).decode("utf-8").split("\0")
+            if path and not source_path_is_forbidden(source_safe_relative(path))
+        }
+        expected_runtime_members = {f"payload/{path}" for path in tracked_runtime_files}
+        manifest_paths = {str(record.get("path") or "") for record in manifest["files"]}
+        actual_runtime_members = {
+            path
+            for path in manifest_paths
+            if any(path.startswith(f"payload/{prefix}") for prefix in runtime_source_prefixes)
+        }
+        if actual_runtime_members != expected_runtime_members:
+            missing = sorted(expected_runtime_members - actual_runtime_members)
+            unexpected = sorted(actual_runtime_members - expected_runtime_members)
+            fail(
+                "bundle Template Platform runtime closure mismatch: "
+                f"missing={missing[:10]!r}, unexpected={unexpected[:10]!r}"
+            )
         for record in manifest["files"]:
             path = bundle / record["path"]
             if not path.is_file() or digest(path) != record["sha256"]:

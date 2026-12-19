@@ -2,6 +2,20 @@
 
 Date: 2026-07-18
 
+Classification: **HISTORICAL_PRIVATE_HOST_RELAY_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`;
+`deployment_authorized=false`.
+
+Historical component provenance only. It does not choose current priority or
+authorize Relay, DNS, certificate, or Host deployment. Current authority and
+backlog ordering are limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Product Slice
 
 The existing Account and access Workspace page now exposes a bounded Remote
@@ -64,20 +78,26 @@ Relay.
 
 ## Known Limitations
 
-- This document records the original non-restarting Owner-control slice. The
-  current branch now completes confirmed transitions through the managed Host
+- This document records the original non-restarting Owner-control slice. By the
+  final historical update on 2026-07-24, the source branch completed confirmed
+  transitions through the managed Host
   restart and terminal receipt path documented in
   `PRIVATE_HOST_MANAGED_RESTART_ACCEPTANCE.md`.
-- A bounded Relay-side exact-SNI router now exists in the current branch, but no
+- As recorded on 2026-07-24, a bounded Relay-side exact-SNI router existed in
+  that source branch, but no
   deployed Relay, DNS, public certificate lifecycle or production credential
   provisioning exists yet.
 - `remote_ready` must remain false until deployed-Relay and physical
   browser-only acceptance are both complete.
-- Preview.42 now packages this Owner-control and managed-restart path. Its real
-  installed Host remains safely unconfigured and disabled, so it is not
+- The 2026-07-24 update recorded preview.42 as packaging this Owner-control and
+  managed-restart path. Its observed real installed Host was safely
+  unconfigured and disabled, so the receipt was not
   deployed-Relay or remote-readiness evidence.
 
-## Next Slice
+## Historical unapproved deployment provenance
 
-Deploy the non-authority Relay, DNS and public certificate lifecycle, then bind
-the managed restart receipt to exact-head physical browser-only acceptance.
+The dated record proposed a non-authority Relay, DNS, public-certificate
+lifecycle, and exact-head physical browser-only acceptance as later work. No
+deployment approval or present priority is conveyed here; disposition and
+ordering belong only to
+`docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.

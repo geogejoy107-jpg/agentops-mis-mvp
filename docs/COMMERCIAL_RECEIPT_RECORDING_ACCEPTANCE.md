@@ -1,5 +1,18 @@
 # Commercial Receipt Recording Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a CI-safe commercial receipt recording packet. It materializes
@@ -81,8 +94,9 @@ git diff --check
 - It does not make billing, cleanup, hosted deployment, Postgres cutover, or
   live external side effects safe to execute.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Add `commercial_rerun_bundle_preview_smoke.py` to list the deterministic
-commands needed to reproduce the commercial evidence packet chain on another
-machine without mutating receipts or running live systems.
+The recorded follow-up was to add `commercial_rerun_bundle_preview_smoke.py`
+and list the deterministic commands needed to reproduce the commercial evidence
+packet chain on another machine without mutating receipts or running live
+systems.

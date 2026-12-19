@@ -1,5 +1,18 @@
 # Commercial Config Status Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a read-only status projection for the commercial config boundary:
@@ -58,9 +71,9 @@ Expected result:
 - cleanup execution is disabled and approval/legal-hold gates are visible
 - safety fields show read-only, no billing call, no cleanup execution, no live execution, raw config omitted, token omitted
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-After this lands, the next commercial slice can expose the same read-only status
-in the Admin Console. It should still avoid billing calls, Postgres mutation and
-hosted-readiness claims until production gates and exact current-head CI are
+The recorded follow-up was to expose the same read-only status in the Admin
+Console. It was still bounded away from billing calls, Postgres mutation and
+hosted-readiness claims until production gates and exact current-head CI became
 current.

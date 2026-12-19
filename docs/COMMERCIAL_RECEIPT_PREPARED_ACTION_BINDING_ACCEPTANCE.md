@@ -1,5 +1,18 @@
 # Commercial Receipt Prepared Action Binding Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Purpose
 
 This slice proves that a commercial operator receipt can be bound to an exact
@@ -72,9 +85,9 @@ git diff --check
   by this receipt layer, because review receipts may be collected before a
   final approval decision.
 
-## Next Recommended Slice
+## Historical Next Recommended Slice — Not Current Priority
 
-Add a prepared-action execution receipt that proves:
+The recorded follow-up was a prepared-action execution receipt proving:
 
 1. the action was approved,
 2. the exact stored action hash was resumed once,

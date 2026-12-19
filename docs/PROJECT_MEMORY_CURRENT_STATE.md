@@ -1,11 +1,22 @@
-# AgentOps MIS 当前项目记忆与事实基线
+# AgentOps MIS 累计项目记忆
 
-> 状态日期：2026-06-24
-> 审计基准：`8d1827e00629bdca4779794121ca4a31dfa3f1e1`
-> 当前交付 HEAD：`8f2fa73ab72821ed7fe7c062f9e04dd84af05c20`
-> 开发主线：`main`
-> 相对远端分支：ahead 0 / behind 0 against `origin/main`
-> 审计分支：`audit/v1-5-agent-gateway-hardening`
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+
+This is a cumulative historical memory record, not exact-head release
+authority. Current release truth is
+`docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+defects are in `docs/templates/platform/DEFECT_LEDGER_V1.md`; current decisions
+are in `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+Exact checkout identity must be derived at runtime with `git rev-parse HEAD`.
+
+## Historical 2026-06-24 baseline — SUPERSEDED
+
+> 历史状态日期：2026-06-24
+> 历史审计基准：`8d1827e00629bdca4779794121ca4a31dfa3f1e1`
+> 历史交付 HEAD：`8f2fa73ab72821ed7fe7c062f9e04dd84af05c20`
+> 历史开发主线：`main`
+> 历史远端观测：ahead 0 / behind 0 against `origin/main`
+> 历史审计分支：`audit/v1-5-agent-gateway-hardening`
 
 ## 1. 基准更新
 
@@ -360,3 +371,24 @@ Added: 2026-06-23
   `operatorHealth.control_summary` / `operatorHealth.loop_control` 作为一等
   可视化证据展示，包括当前 selected gate、control mode、human/receipt
   requirement、readback source 和 post-receipt cache refresh 状态。
+
+## 15. Research 外部执行边界
+
+Added: 2026-08-14
+
+- MUST 在任何 `attempts/execute` 外部 effect 前，原子创建 append-only、
+  Core 签名的启动快照；快照必须绑定 operation、Attempt/Trial 版本与历史、
+  admission/authorization、ComputeTarget、唯一 Gateway audience、HTTPS origin
+  hash 和独立 signer epoch。effect 后只验证这段不可变历史，不重开会随时间
+  漂移的 Approval/Run/target 闸门。
+- MUST 对不确定派发执行 read-before-resubmit：先按 operation request hash 读取
+  同一 Gateway 的 durable record；仅当明确 404 且已有完全一致的签名快照时，
+  才可向相同 origin/audience/signer 以相同 provider idempotency token 补交。
+  恢复不得创建新授权，也不得选择第二个 producer。
+- NEVER 把客户端、mock 或本地 fixture 当成生产 Gateway producer。真实完成仍需
+  外部 producer 证明全局 request-hash 幂等、持久化、重启恢复和独立密钥托管；
+  缺少这些配置时 handler 必须保持未挂载/503，且 `canonical=false`。
+
+对应实现提交：`38666273`；文档同步提交：`9a946cca`。本地验收基线为
+Template Runtime 364 项通过（1 skip）、Research 141 项通过、定向 84 项通过；
+这些本地结果不替代真实 openJiuwen/SSH GPU/Slurm/Worker-restart 验收。

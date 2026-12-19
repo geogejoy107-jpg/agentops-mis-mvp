@@ -2,10 +2,12 @@
 
 这是一个面向“一人公司 / 小团队”的 **AgentOps MIS（AI 数字员工管理信息系统）** 本地原型包。它不是 LLM runtime、不是 agent builder；它是运行在 agent runtime 之上的管理控制面。默认本地优先、外部写入关闭，只有显式确认后才会尝试 Notion 导出或固定安全 runtime probe。
 
-Public claim boundary: v1.5 is for loopback local use, classroom demonstration,
-controlled dogfood and single-customer validation with explicit confirmation.
-It does not claim hosted SaaS, full multi-tenant RBAC, billing or universal
-runtime per-action governance. See
+Historical v1.5 component claim boundary: the old v1.5 line covered loopback
+local use, classroom demonstration, controlled dogfood and single-customer
+validation with explicit confirmation. The current Final Pack candidate remains
+**NOT_RELEASED**; those retained capabilities are not current release
+authorization. Neither line claims hosted SaaS, full multi-tenant RBAC, billing
+or universal runtime per-action governance. See
 `docs/PUBLIC_CLAIMS_AND_LIMITATIONS.md` before writing demos, release notes or
 customer-facing descriptions.
 
@@ -27,15 +29,21 @@ customer-facing descriptions.
 ## Open Source Base Index
 
 `docs/research/OPEN_SOURCE_BASE_INDEX_V1_1.md` and
-`docs/research/OPEN_SOURCE_BASE_REGISTRY_V1_1.yaml` preserve the governed
-open-source experiment base index. The index is decision support for adapters,
+`docs/research/OPEN_SOURCE_BASE_REGISTRY_V1_1.yaml` preserve the frozen
+open-source experiment base index. Both are explicitly
+`HISTORICAL_RESEARCH_EVIDENCE` for the 2026-06-22 baseline; they are
+point-in-time decision support for adapters,
 retrieval, evaluation, CI, security scanning and runtime experiments; it does
-not replace AgentOps MIS authority objects such as tasks, runs, approvals,
+not state current priority/release truth and does not replace AgentOps MIS authority objects such as tasks, runs, approvals,
 artifacts, evaluations, reviewed memories or audit logs.
 
-## 为什么不是 Next.js 版？
+## 当前实现基线
 
-用户指定 Next.js + TypeScript + Tailwind 为优先技术栈。本沙盒环境无法稳定安装 npm 依赖，因此这个包提供一个 **零依赖 Python + SQLite + HTML/JS/CSS 的可运行参考实现**，用于验证 MIS 数据模型、流程和页面信息架构。`docs/CODEX_NEXTJS_HANDOFF_PROMPT.md` 是给本地 Codex/Pro 的 Next.js 版本实现提示词。
+当前仓库使用 Python + SQLite 控制面，以及 React + TypeScript + Vite
+生产 UI。当前候选状态是 **NOT_RELEASED**；架构、决策、缺陷和发布证据
+以 `docs/templates/platform/` 下的 current-truth 文档为准。
+`docs/CODEX_NEXTJS_HANDOFF_PROMPT.md` 仅保留为 2026 年 6 月 MVP 历史，
+已标记 `SUPERSEDED_MVP_HISTORY`，不得作为当前重写指令执行。
 
 ## 快速运行
 
@@ -687,7 +695,9 @@ agentops workflow hermes-openclaw-loop --readback --loop-id loop_...
 
 这条 lane 默认 dry-run，live Hermes/OpenClaw 需要 `--confirm-live`。运行时写入 parent/child task/run、tool/eval/artifact/audit、每条 lane 的 `agent_plan` 和 `plan_evidence_manifest`；`--resume` 会复用 `.agentops_runtime/loops/` 里的 gitignored JSONL 继续缺失轮次，blocked lane 会保留 blocked manifest 供 operator 回读。
 
-8 点产品闭环目标与总 spec 见 `docs/V1_5_EIGHT_PRODUCT_CLOSURE_SPEC.md`。
+历史 v1.5 八点闭环基础记录见 `docs/V1_5_EIGHT_PRODUCT_CLOSURE_SPEC.md`；它已
+标记 `SUPERSEDED_PROJECT_HISTORY`，当前任务、缺陷与发布判断只读 platform
+exact matrix / defect ledger / product decisions。
 
 客户/远程机器安装后运行：
 
@@ -896,37 +906,45 @@ curl -fsS -X POST http://127.0.0.1:8787/api/workflows/local-brief \
 unset HERMES_ALLOW_REAL_RUN
 ```
 
-## V1 OpenClaw 实验脚本
+## 历史 V1 OpenClaw 实验脚本
 
-本地 v1 目标已经加入一个可重复运行的 OpenClaw 观测实验：
+以下脚本及已跟踪报告只保留为 2026 年 6 月的实验来源，不构成当前
+release/live-runtime 证据。该 legacy 命令现在是只打印静态来源指针的
+non-mutating tombstone，不读取 `~/.openclaw`、不访问 SQLite、不改写报告；当前真实运行必须改走绑定
+已验证计划、适用批准、evidence manifest 和 readback 的 Agent Gateway 路径：
 
 ```bash
 python3 scripts/openclaw_v1_experiment.py
 ```
 
-它会读取安全元数据，跑一次 OpenClaw main agent live probe，并把结果写入 MIS 数据库：
-
-- `agt_openclaw_main`
-- `agt_openclaw_subagents`
-- `tsk_v1_openclaw_observability`
-- `run_v1_openclaw_probe_*`
-
-实验报告会写到：
+它不会新建 Agent/Task/Run/Audit 记录，也不会声称发生过 live probe。冻结的
+历史报告只读保留在：
 
 ```text
 outputs/V1_OPENCLAW_EXPERIMENT.md
 ```
 
-隐私边界：脚本只记录模型、耗时、token usage、cron/job 计数、subagent run 计数和本机路径引用；不读取 credentials、消息正文或 session transcript 全文。
+隐私边界：tombstone 不读取任何本机配置、credentials、消息正文或 session
+transcript；历史报告中的旧元数据不代表当前执行或发布证据。
 
-## 今日交付与汇报材料
+## 历史交付与汇报材料
 
-- 多线程/分支协作规则：`docs/OPERATING_RULES.md`
-- 10 分钟课堂汇报骨架：`docs/PRESENTATION_BRIEF.md`
-- 10 分钟中文口播脚本：`docs/CHINESE_PRESENTATION_SCRIPT.md`
-- 前后台 demo checklist：`docs/DEMO_CHECKLIST.md`
-- 系统规划、分析与设计：`docs/SYSTEM_PLANNING_ANALYSIS_DESIGN.md`
-- 能力路线与 Pro 模型分工：`outputs/CAPABILITY_ROADMAP.md`
+- 多线程/分支协作规则（历史课堂版）：`docs/OPERATING_RULES.md`
+- v1.5 并行分支与 commander 运行图（历史、不可执行）：
+  `docs/PARALLEL_PRODUCT_DELIVERY_BRANCH_PLAN.md`、
+  `docs/INTEGRATION_COMMANDER_RUNBOOK.md`
+- Gemini/UI v2 研究与旧 handoff（历史参考、不可作为分支指令）：
+  `docs/design/AGENTOPS_MIS_UI_UX_SPEC_V2.md`、
+  `docs/design/GEMINI_UI_IMPLEMENTATION_HANDOFF.md`
+- 10 分钟课堂汇报骨架（历史 MVP）：`docs/PRESENTATION_BRIEF.md`
+- 10 分钟中文口播脚本（历史 MVP）：`docs/CHINESE_PRESENTATION_SCRIPT.md`
+- 前后台 demo checklist（历史 MVP）：`docs/DEMO_CHECKLIST.md`
+- 系统规划、分析与设计（历史 MVP）：`docs/SYSTEM_PLANNING_ANALYSIS_DESIGN.md`
+- 能力路线与 Pro 模型分工（历史 MVP）：`outputs/CAPABILITY_ROADMAP.md`
+- 初始输出总结（历史 MVP）：`outputs/OUTPUT_SUMMARY.md`
+
+以上标注“历史 MVP”的材料均为 `SUPERSEDED_MVP_HISTORY`，不得用来
+陈述当前产品、架构、测试或发布状态；当前权威入口见“当前实现基线”。
 
 Notion 连接已预留：
 
@@ -946,7 +964,11 @@ python3 server.py
 
 打开 `/integrations` 可以查看 OpenClaw/Hermes/Notion 状态、汇报预览，并执行 dry-run 或实际导出。
 
-Notion / 开源实验底座 / 本地 Hermes-OpenClaw loop 的收拢顺序见 `docs/NOTION_OPEN_SOURCE_LOOP_CONVERGENCE_PLAN.md`。它把 Notion Project Ledger 定位成 Web GPT / 人类协作可见层，把开源底座定位成本地实验和证据来源，把 AgentOps MIS SQLite/API 保持为运行、审批、交付和审计的权威账本。
+Notion / 开源实验底座 / 本地 Hermes-OpenClaw loop 的 2026 年 6 月历史
+收拢顺序保存在 `docs/NOTION_OPEN_SOURCE_LOOP_CONVERGENCE_PLAN.md`，但其中
+PR、分支和 next action 已标为 `SUPERSEDED_PROJECT_HISTORY`，不得作为当前
+执行顺序。当前工作从 platform exact matrix、defect ledger 与 decisions/backlog
+重新建立可验证计划。
 
 Notion Project Memory 的产品边界见 `docs/NOTION_PROJECT_MEMORY_CONNECTOR_LAYER.md`：当前把 Notion Project Ledger 当作 Web GPT / 人类协作的项目记忆层，负责候选增量、已审查决策、风险、Backlog 与 Handoff；AgentOps MIS 仍然负责 Run、Tool Call、Approval、Artifact、Evaluation 与 Audit 的执行账本。对应静态验收为：
 
@@ -960,7 +982,7 @@ python3 scripts/notion_project_memory_connector_layer_smoke.py
 agentops-mis-mvp/
 ├── server.py                         # 零依赖本地服务 + SQLite API + mock/OpenClaw/Hermes adapters
 ├── scripts/
-│   ├── openclaw_v1_experiment.py      # OpenClaw v1 safe metadata + live probe experiment
+│   ├── openclaw_v1_experiment.py      # 历史 OpenClaw v1 non-mutating tombstone
 │   ├── demo_seed_openclaw_redacted.py  # Synthetic redacted scale data for video demos
 │   └── demo_acceptance.py              # Local API acceptance checks
 ├── static/
@@ -968,24 +990,24 @@ agentops-mis-mvp/
 │   ├── styles.css
 │   └── app.js
 ├── docs/
-│   ├── PRODUCT_UNDERSTANDING.md
-│   ├── TECHNICAL_SOLUTION.md
+│   ├── PRODUCT_UNDERSTANDING.md       # 历史 MVP 文档（SUPERSEDED）
+│   ├── TECHNICAL_SOLUTION.md          # 历史 MVP 文档（SUPERSEDED）
 │   ├── COMPETITOR_MATRIX.md
-│   ├── ARCHITECTURE.md
+│   ├── ARCHITECTURE.md                # 历史 MVP 文档（SUPERSEDED）
 │   ├── DATABASE_SCHEMA.md
 │   ├── API_SPEC.md
 │   ├── PAGE_INFORMATION_ARCHITECTURE.md
-│   ├── IMPLEMENTATION_PLAN.md
-│   ├── TEST_PLAN.md
-│   ├── RISK_REGISTER.md
-│   ├── SANDBOX_VS_CODEX.md
-│   └── CODEX_NEXTJS_HANDOFF_PROMPT.md
+│   ├── IMPLEMENTATION_PLAN.md         # 历史 MVP 文档（SUPERSEDED）
+│   ├── TEST_PLAN.md                   # 历史 MVP 文档（SUPERSEDED）
+│   ├── RISK_REGISTER.md               # 历史 MVP 文档（SUPERSEDED）
+│   ├── SANDBOX_VS_CODEX.md            # 历史 MVP 文档（SUPERSEDED）
+│   └── CODEX_NEXTJS_HANDOFF_PROMPT.md # 历史迁移提示（SUPERSEDED）
 ├── sql/
 │   └── schema.sql
 ├── inputs/
 │   └── USER_SPEC_PROMPT.md
 ├── outputs/
-│   └── OUTPUT_SUMMARY.md
+│   └── OUTPUT_SUMMARY.md              # 历史 MVP 总结（SUPERSEDED）
 └── artifacts/
     ├── sample_export_runs.json
     └── sample_export_memories.json
@@ -1003,4 +1025,12 @@ agentops-mis-mvp/
 
 ## 下一步
 
-本地 Codex 应把这个参考实现迁移成 Next.js + TypeScript + Tailwind + SQLite + Prisma/Drizzle：保留数据库模型、API 语义和 mock runtime 行为，再逐步接入 Claude Code / Codex / OpenHands / CrewAI / LangGraph adapter。
+不要执行旧 MVP 的整栈重写提示。后续工作从以下当前权威入口继续：
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/RELEASE_CHECKLIST_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+所有批准门、真实外部资源门和远端发布动作继续按 MIS 与 Final Pack
+协议 fail closed。

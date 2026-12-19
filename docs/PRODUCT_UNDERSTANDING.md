@@ -1,5 +1,14 @@
 # 产品理解
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ## 产品定位
 
 AgentOps MIS / AI Workforce MIS 是面向一人公司、独立开发者、小型 AI 自动化团队的 **vendor-neutral Agent Management Control Plane**。

@@ -1,5 +1,13 @@
 # AgentOps MIS Evaluation Scorecard v0
 
+> Classification: `COMPONENT_EVALUATION_SPEC`; `release_authority=false`
+> Current candidate: `NOT_RELEASED`
+> Current release authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+> Current blockers: `docs/templates/platform/DEFECT_LEDGER_V1.md`
+> Current decisions/backlog: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+> The metric model remains reusable; its 2026-06 values and branch/CI evidence
+> are historical and do not state current release readiness.
+>
 > Status: reviewable Lane A deliverable  
 > Authority class: candidate specification  
 > Canonical: no  

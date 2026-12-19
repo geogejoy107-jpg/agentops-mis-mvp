@@ -1,5 +1,14 @@
 # 10 分钟中文汇报口播脚本
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ## 0:00-2:00 项目简介：背景和目标
 
 各位老师同学好，我们小组的项目是 **AgentOps MIS：AI 数字员工管理信息系统**。

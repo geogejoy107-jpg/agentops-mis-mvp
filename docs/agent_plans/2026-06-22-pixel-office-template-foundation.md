@@ -1,5 +1,13 @@
 # Agent Plan: Pixel Office Template Foundation
 
+> Classification: `HISTORICAL_AGENT_PLAN_EVIDENCE`
+> Status: closed dated plan record; **not executable current scope or
+> authorization**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 Plan ID: `plan-pixel-office-template-foundation-2026-06-22`
 
 Repository: `geogejoy107-jpg/agentops-mis-mvp`

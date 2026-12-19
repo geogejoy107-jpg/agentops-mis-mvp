@@ -190,6 +190,17 @@ def main() -> int:
     for path in [CI, RELEASE_SCRIPT, RELEASE_DOC, CHECKLIST, OBJECTIVE, *SOURCE_FILES.values()]:
         require(path.exists(), f"missing required file: {path.relative_to(ROOT)}", failures)
 
+    require(
+        "SUPERSEDED_PROJECT_HISTORY" in objective_text,
+        "v1.5 hardening objective must be classified as superseded history",
+        failures,
+    )
+    require(
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md" in objective_text,
+        "v1.5 hardening objective missing current exact-matrix pointer",
+        failures,
+    )
+
     covered_paths: list[str] = []
     for entry in INVENTORY:
         guard_script = entry["guard_script"]
@@ -225,6 +236,9 @@ def main() -> int:
     output = {
         "ok": not failures,
         "operation": "external_connector_runtime_inventory_smoke",
+        "candidate_state": "NOT_RELEASED",
+        "component_safety_gate": True,
+        "release_authority": False,
         "inventory_count": len(INVENTORY),
         "covered_paths": covered_paths,
         "guard_scripts": [entry["guard_script"] for entry in INVENTORY],

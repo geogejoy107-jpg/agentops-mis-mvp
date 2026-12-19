@@ -1,14 +1,21 @@
 # Spatial OS Foundation v0
 
-> Status: first implementation slice  
+> Status: **SUPERSEDED_DESIGN_HISTORY / NOT_RELEASED**
+> Retained for design provenance only. It is not the current implementation,
+> priority, branch, or next-action authority. Current release truth is
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> blockers are in `docs/templates/platform/DEFECT_LEDGER_V1.md`; current
+> decisions/backlog are in
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
-> Branch: `design/spatial-os-foundation-v0`  
+> Historical branch: `design/spatial-os-foundation-v0`
 > Verified starting development commit: `32730808ee227140690f969017df0fd388be63f0`  
 > Scope: UI projection, manifests and CI validation only
 
 ## Product decision
 
-AgentOps MIS now has two deliberately different rendering tiers:
+This historical design slice proposed two deliberately different rendering
+tiers:
 
 | Tier | Role | Current implementation |
 | --- | --- | --- |
@@ -169,7 +176,11 @@ No game-engine dependency is added in v0. This sequence deliberately proves the 
 - no change to approvals, auth, runtime, redaction or audit;
 - no replacement of formal task/run/memory pages.
 
-## Next implementation slice
+## Historical proposed next slice — not executable
+
+The list below is retained as design history. It does not authorize work or
+change current priority; any successor must come from the current platform
+decisions/backlog and a newly verified plan.
 
 1. Add an `AdvancedSpatialSurface` behind an explicit renderer mode boundary.
 2. Adopt and pin the selected game renderer after license/bundle review.

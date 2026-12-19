@@ -1,5 +1,15 @@
 # Agent Plan — Spatial OS Foundation v0
 
+> Classification: `HISTORICAL_AGENT_PLAN_EVIDENCE`
+> Status: closed dated plan record; **not executable current scope or
+> authorization**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> The stale `READY_TO_MERGE` sentence below is a frozen plan input only and
+> cannot advance current release truth.
+
 - Plan ID: `plan-spatial-os-foundation-v0-2026-06-23`
 - Repository: `geogejoy107-jpg/agentops-mis-mvp`
 - Development branch verified: `codex/agent-gateway-kb-demo`

@@ -1,13 +1,21 @@
-# Open Source Mainline Governance Spec
+# Historical Open Source Mainline Governance Spec
+
+> Status: **SUPERSEDED_PROJECT_HISTORY**.
+> This file preserves a point-in-time open-source intake and merge-priority
+> decision. Its P0/P1/P2 ordering, branch advice, PR numbers, and queue are not
+> current instructions. Current candidate state: **NOT_RELEASED**. Current
+> release truth: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`;
+> current defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`; current
+> decisions and executable backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 ## Purpose
 
-This spec fixes the merge priority for AgentOps MIS after the GitHub branch
-cleanup wave. The mainline product goal is a local-first, runnable AgentOps MIS
-that can manage real Hermes/OpenClaw/Agent Gateway work. Open-source base and
-experiment branches may be merged into main when they strengthen that goal.
-Commercial hosted-stack work must stay isolated unless the user explicitly
-authorizes a commercial product lane.
+This spec recorded the merge priority used after an earlier GitHub branch
+cleanup wave. Its retained local-first and first-party-authority boundaries may
+still inform new governed plans, but the historical queue cannot select current
+work or authorize a merge. Current priority must be rebuilt from the platform
+authorities named above and exact repository evidence.
 
 ## Product North Star
 
@@ -16,7 +24,7 @@ workspace/admin surfaces, agents use CLI/API/MCP work packets, and MIS remains
 the first-party authority ledger for plans, tasks, runs, approvals, artifacts,
 evaluations, memories, and audit evidence.
 
-## Lane Priority
+## Historical Lane Priority
 
 ### P0: Local Open-Source And Runtime Base
 
@@ -157,9 +165,9 @@ as authority replacements:
 
 See `docs/research/HARNESS_ENGINEERING_RESEARCH_BRIEF.md`.
 
-## Current Queue After This Spec
+## Historical Queue At This Spec
 
-Primary queue:
+Then-primary queue (provenance only; do not execute as a current queue):
 
 1. Rebuild the remaining `codex/osbi-v1-1-mainline` loop/work-packet slices on
    top of current `origin/main`.

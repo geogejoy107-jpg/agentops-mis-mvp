@@ -131,7 +131,10 @@ an experiment" and "the product keeps this behavior green."
 
 Existing local runtime experiment surfaces:
 
-- `scripts/openclaw_v1_experiment.py`
+- `python3 scripts/openclaw_v1_experiment.py` — non-mutating tombstone that only
+  prints the location of the frozen historical report and the governed current
+  path; it cannot read local OpenClaw state, write SQLite/report files, or call a
+  live runtime
 - `agentops workflow hermes-openclaw-loop`
 - `scripts/hermes_openclaw_loop.py`
 - `scripts/customer_worker_real_runtime_acceptance.py`
@@ -140,6 +143,8 @@ Existing local runtime experiment surfaces:
 Rules:
 
 - Live Hermes/OpenClaw/Agnesfallback runs require explicit confirmation.
+- Current live evidence must use the governed Agent Gateway plan, approval, and
+  evidence-manifest path; the legacy v1 tombstone above cannot produce it.
 - Runtime outputs are ledger-summary-only unless a route explicitly allows a
   prepared-action exact-resume path.
 - Experiments must record run/tool/evaluation/runtime/audit evidence or stay

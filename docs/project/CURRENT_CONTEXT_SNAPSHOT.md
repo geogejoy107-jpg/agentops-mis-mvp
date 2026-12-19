@@ -1,4 +1,12 @@
-# AgentOps MIS Current Context Snapshot
+# AgentOps MIS Historical Context Snapshot (2026-07-23)
+
+> Status: **SUPERSEDED_PROJECT_HISTORY**.
+> Retained for project-governance provenance only. It is not the current
+> continuation, priority, installed-host, CI, or release authority. Current
+> candidate state: **NOT_RELEASED**. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`; current decisions and
+> backlog: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 > Status date: 2026-07-23
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`
@@ -9,10 +17,9 @@
 > Review surface: Draft PR `#104`
 > Release status: active source development; not a release claim
 
-This snapshot is the current compact continuation point. It supersedes the
-operational branch, commit, CI, and next-action fields in the older
-`PROJECT_STATE.md` and `HANDOFF.md`; those files remain historical governance
-baselines until they are fully reconciled.
+This snapshot was the compact continuation point on 2026-07-23. It no longer
+supersedes any current authority; its branch, commit, CI, installed-host, and
+next-action fields are historical evidence only.
 
 ## Product Position
 
@@ -121,34 +128,37 @@ update. Candidate archives, extracted staging trees, UI `node_modules` and
 
 See [`CODEX_SESSION_RETENTION_ACCEPTANCE.md`](./CODEX_SESSION_RETENTION_ACCEPTANCE.md).
 
-## Open Gates
+## Historical open gates recorded on 2026-07-23
 
-1. Complete physical browser-only preview.42 acceptance from the second Mac.
-2. Confirm the two new Run pages expose the Human Project Context Receipt and
-   Human review links, then sign out and confirm protected reads fail.
-3. Decide whether preview.42 should remain a local candidate or become a
-   published prerelease after physical acceptance.
-4. Keep ordinary no-Tailscale Relay and commercial multi-workspace deployment
-   as separate product tracks.
+1. Physical browser-only preview.42 acceptance from the second Mac remained
+   incomplete.
+2. The snapshot called for confirming that two Run pages exposed the Human
+   Project Context Receipt and Human review links, followed by a protected-read
+   check after sign-out.
+3. It left undecided whether preview.42 would remain a local candidate or
+   become a published prerelease after physical acceptance.
+4. It recorded ordinary no-Tailscale Relay and commercial multi-workspace
+   deployment as separate product tracks.
 
-## Next Single Action
+## Historical proposed next action — not executable
 
-Commit and push the preview.42 evidence-only documentation update, remove
-temporary local build output, then perform physical second-Mac browser
-acceptance without installing AgentOps on the client.
+The snapshot proposed committing and pushing the preview.42 evidence-only
+documentation update, removing temporary local build output, and then
+performing physical second-Mac browser acceptance without installing AgentOps
+on the client. It conveys no present push, publish, or test authorization.
 
 ## Project Delta
 
 ```yaml
 type: ContextSnapshot
 title: Current local Host, governed Memory, CI, and reliability truth
-status: ActiveDevelopment
-priority: P0
+historical_status: ActiveDevelopment
+historical_priority: P0
 module: Project Governance
 repository: geogejoy107-jpg/agentops-mis-mvp
 branch: codex/local-host-remote-console
 commit: 9cd199b65d27718716680c5332ad842ae8228da5
-updates: PROJECT_STATE.md and HANDOFF.md operational fields
+historical_updates: PROJECT_STATE.md and HANDOFF.md operational fields
 evidence: Git history, exact CI run identities, bounded MIS runtime receipts, and local verification
-next_action: commit and push preview.42 evidence, then perform physical second-Mac browser acceptance
+historical_next_action: commit and push preview.42 evidence, then perform physical second-Mac browser acceptance
 ```

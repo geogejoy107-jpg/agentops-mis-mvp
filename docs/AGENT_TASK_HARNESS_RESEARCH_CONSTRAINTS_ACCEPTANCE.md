@@ -1,5 +1,18 @@
 # Agent Task Harness Research Constraints Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This acceptance note records the 2026-07-04 harness engineering research and
@@ -78,8 +91,8 @@ Expected result:
   Harness or any other third-party harness.
 - It does not replace the existing Agent Gateway/worker path.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Surface the `local_harness_proof_readiness` payload in the Worker Console so a
-human operator can see which adapters have fresh real-runtime or mock-fallback
-proof before launching customer work.
+The recorded follow-up was to surface the `local_harness_proof_readiness`
+payload in the Worker Console so a human operator could see which adapters had
+fresh real-runtime or mock-fallback proof before launching customer work.

@@ -32,7 +32,7 @@ Required when available:
 
 1. GitHub for code and version-control facts.
 2. AgentOps MIS SQLite/API for execution and audit facts.
-3. Notion MIS Project Ledger plus `docs/project/` for reviewed project state.
+3. Platform exact matrix, defect ledger, and decisions/backlog for current reviewed project state; Notion plus `docs/project/` retain subordinate project history.
 4. Conversation history only for source context.
 
 Never use one source to make a claim owned by another source.
@@ -43,15 +43,16 @@ Never use one source to make a claim owned by another source.
 
 Read in order:
 
-1. `docs/project/PROJECT_STATE.md`
-2. `docs/project/DECISIONS.md`
-3. `docs/project/BACKLOG.md`
-4. `docs/project/HANDOFF.md`
-5. `AGENTS.md`
-6. `PROJECT_SPEC.md`
-7. `AGENT_WORKFLOW.md`
-8. `BASE_INDEX.md`
-9. task-specific specs and current code
+1. `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+2. `docs/templates/platform/DEFECT_LEDGER_V1.md`
+3. `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+4. `docs/project/DECISIONS.md` as retained decision history
+5. `docs/project/PROJECT_STATE.md`, `BACKLOG.md`, and `HANDOFF.md` as superseded history only
+6. `AGENTS.md`
+7. `PROJECT_SPEC.md`
+8. `AGENT_WORKFLOW.md`
+9. `BASE_INDEX.md`
+10. task-specific specs and current code
 
 Verify exact repository, branch, and commit. Output:
 
@@ -155,12 +156,12 @@ No canonical project-state change.
 
 ### 6. UPDATE VERSIONED STATE
 
-Update only the files whose facts changed:
+Update only current-authority files whose facts changed:
 
-- `PROJECT_STATE.md`: current verified facts and milestone.
-- `DECISIONS.md`: accepted decisions and consequences.
-- `BACKLOG.md`: priority, status, acceptance evidence, dependencies.
-- `HANDOFF.md`: latest branch/commit, verification, open risks, next action.
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`: current exact-object release truth.
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`: current severity and blocker truth.
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`: accepted current decisions, priority, and executable backlog.
+- `docs/project/` history: historical corrections only; never write a new current release, priority, or handoff there.
 
 A newer discussion is not enough reason to rewrite priority. State the evidence and displaced work whenever priority changes.
 

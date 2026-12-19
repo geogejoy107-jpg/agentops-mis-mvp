@@ -1,0 +1,1 @@
+"""Quant Research Template tests."""

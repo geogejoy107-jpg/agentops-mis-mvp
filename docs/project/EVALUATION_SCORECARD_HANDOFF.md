@@ -1,5 +1,15 @@
 # Evaluation Scorecard v0 Handoff
 
+> Classification: `HISTORICAL_PROJECT_EVIDENCE`
+> Status: frozen 2026-06 handoff; **not a current branch or next-action
+> instruction**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> The branch, PR, CI run, and next action below are retained as dated evidence
+> only.
+
 > Handoff date: 2026-06-22  
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
 > Work branch: `research/evaluation-scorecard-v0`  
@@ -58,7 +68,7 @@ The development line advanced after this branch was cut. At PR creation, GitHub 
 - No pilot cost/benefit data was available; TCO/ROI remains an assumption framework only.
 - Passing CI proves tested contracts, not zero live incidents.
 
-## Next single action
+## Historical next action (do not execute without current re-authorization)
 
 Refresh PR #17 onto the latest development HEAD, keep its CI green, then select an explicitly authorized local dogfood database/API for a read-only aggregate GTCR/governance baseline.
 

@@ -1,5 +1,13 @@
 # Pixel Office Template Foundation
 
+> Classification: `HISTORICAL_UI_RESEARCH_EVIDENCE`
+> Current candidate: `NOT_RELEASED`
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+> Boundary: retain this frozen design/component contract as reference evidence;
+> the old branch and PR relationships are not current implementation scope.
+>
 > Status: draft implementation on `design/pixel-office-template-foundation`  
 > Starting base: `codex/agent-gateway-kb-demo` at `cce739415c2e795e824b46ef072ebc9ec6cc36bc`  
 > Scope: Pixel Office only; no backend or authority semantics change

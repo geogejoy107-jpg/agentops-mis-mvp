@@ -8,10 +8,10 @@ READ -> PLAN -> RETRIEVE -> COMPARE -> EXECUTE -> VERIFY -> RECORD
 
 Before code, architecture, project planning, or priority changes:
 
-1. Read `docs/project/PROJECT_STATE.md`.
-2. Read `docs/project/DECISIONS.md`.
-3. Read `docs/project/BACKLOG.md`.
-4. Read `docs/project/HANDOFF.md`.
+1. Read `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+2. Read `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+3. Read `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+4. Read `docs/project/DECISIONS.md`, then project state/backlog/handoff only as retained history.
 5. Verify the exact GitHub repository, branch, and commit.
 6. Read `AGENTS.md`, `PROJECT_SPEC.md`, this workflow, `BASE_INDEX.md`, relevant docs, and task acceptance criteria.
 7. Search the existing implementation and project ledger before proposing a parallel path.
@@ -61,7 +61,7 @@ If branch or commit cannot be verified, mark it `Unknown` and do not infer curre
 7. RECORD
    Record run/tool/evaluation/audit/artifact evidence and propose memory candidates only when the lesson should survive.
    Emit a Project Delta rather than copying the entire answer or transcript.
-   Update `PROJECT_STATE`, `DECISIONS`, `BACKLOG`, and `HANDOFF` only when their facts changed.
+   Update platform current-truth, defect, and decisions/backlog documents only when governed evidence changes their facts. Treat `docs/project/PROJECT_STATE.md`, `BACKLOG.md`, `HANDOFF.md`, and `CURRENT_CONTEXT_SNAPSHOT.md` as historical provenance, not writable current state.
 
 ## Evidence Per Phase
 

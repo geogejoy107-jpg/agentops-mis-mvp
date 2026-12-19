@@ -1,5 +1,18 @@
 # Commercial Rerun Bundle Preview Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a read-only rerun bundle preview to reproduce the commercial evidence packet chain.
@@ -58,8 +71,8 @@ git diff --check
 - Current-head green CI is still checked by promotion/release packet commands,
   not by this preview alone.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-After this packet lands, the commercial clean-room lane should move from
+The recorded follow-up was to move the commercial clean-room lane from
 preview-only evidence packets toward the first operator-confirmed receipt write
-that still uses the Approval Wall and exact prepared-action hash.
+while retaining the Approval Wall and exact prepared-action hash.

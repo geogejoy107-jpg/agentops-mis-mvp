@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
 import subprocess
 import stat
 import tempfile
+import sqlite3
 from pathlib import Path
 from threading import RLock
 from typing import Any, Mapping
 from weakref import WeakKeyDictionary
 
 from .contracts import canonical_json_sha256
+
+
+_DEFAULT_CORE_DATABASE = Path(__file__).resolve().parents[1] / "agentops_mis.db"
 
 
 def _validated_operator_file(path: Path) -> tuple[Path, tuple[int, int, int]]:
@@ -103,6 +108,7 @@ def _trusted_store_path(environment_key: str) -> Path | None:
 def _verify_core_receipt(
     trust_store_path: Path,
     trust_store_identity: tuple[int, int, int],
+    core_connection: sqlite3.Connection | None,
     payload: Mapping[str, Any],
     proof: Mapping[str, Any],
     *,
@@ -135,6 +141,15 @@ def _verify_core_receipt(
     public_key = str(key.get("public_key_pem") or "")
     if "BEGIN PUBLIC KEY" not in public_key:
         raise ValueError("receipt public key is invalid")
+    key_fingerprint = _public_key_fingerprint(public_key, openssl=openssl)
+    if proof.get("key_fingerprint_sha256") != key_fingerprint:
+        raise ValueError("receipt proof does not bind the active signing-key epoch")
+    if payload.get("authority") == "mis_core":
+        if (
+            payload.get("issuer_key_id") != key_id
+            or payload.get("issuer_key_fingerprint") != key_fingerprint
+        ):
+            raise ValueError("receipt payload does not bind the active signing-key epoch")
     signed = {"purpose": purpose, "payload": dict(payload)}
     message = json.dumps(
         signed,
@@ -177,6 +192,13 @@ def _verify_core_receipt(
         )
     if completed.returncode != 0:
         raise ValueError("Core receipt signature verification failed")
+    audit_verification = _verify_canonical_audit_anchor(
+        payload,
+        purpose=purpose,
+        key_id=key_id,
+        key_fingerprint=key_fingerprint,
+        core_connection=core_connection,
+    ) if payload.get("authority") == "mis_core" else {}
     verification = {
         "verified": True,
         "algorithm": "ed25519",
@@ -186,10 +208,143 @@ def _verify_core_receipt(
         "bindings_sha256": canonical_json_sha256(expected_bindings),
         "trust_store_hash": canonical_json_sha256(store),
         "revocation_checked": True,
+        "key_fingerprint_sha256": key_fingerprint,
+        **audit_verification,
     }
     return {
         **verification,
         "verification_receipt_hash": canonical_json_sha256(verification),
+    }
+
+
+def _public_key_fingerprint(public_key_pem: str, *, openssl: str) -> str:
+    completed = subprocess.run(
+        [openssl, "pkey", "-pubin", "-outform", "DER"],
+        input=public_key_pem.encode("utf-8"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=10,
+        check=False,
+    )
+    if completed.returncode != 0 or not completed.stdout:
+        raise ValueError("receipt public key fingerprint is unavailable")
+    return hashlib.sha256(completed.stdout).hexdigest()
+
+
+def _audit_chain_hash(row: Mapping[str, Any], previous_hash: str) -> str:
+    try:
+        metadata = json.loads(str(row["metadata_json"] or "{}"))
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("canonical Audit metadata is malformed") from exc
+    value = {
+        "actor_type": row["actor_type"],
+        "actor_id": row["actor_id"],
+        "action": row["action"],
+        "entity_type": row["entity_type"],
+        "entity_id": row["entity_id"],
+        "before_hash": row["before_hash"],
+        "after_hash": row["after_hash"],
+        "metadata_json": metadata,
+        "previous": previous_hash,
+    }
+    raw = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, default=str
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _verify_canonical_audit_anchor(
+    payload: Mapping[str, Any],
+    *,
+    purpose: str,
+    key_id: str,
+    key_fingerprint: str,
+    core_connection: sqlite3.Connection | None,
+) -> Mapping[str, Any]:
+    audit_id = str(payload.get("core_audit_id") or payload.get("audit_id") or "")
+    if re.fullmatch(r"aud[A-Za-z0-9_.:-]{2,127}", audit_id) is None:
+        raise ValueError("receipt canonical Audit id is invalid")
+    owns_connection = core_connection is None
+    identity = None
+    path = None
+    if core_connection is None:
+        raw_path = str(os.environ.get("AGENTOPS_DB_PATH") or "").strip()
+        path = Path(raw_path) if raw_path else _DEFAULT_CORE_DATABASE
+        if not path.is_absolute() or path.is_symlink() or not path.is_file():
+            raise ValueError("Core receipt Audit database path is unsafe or unavailable")
+        identity = path.stat()
+        uri = f"file:{path.resolve(strict=True).as_posix()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=5)
+        conn.row_factory = sqlite3.Row
+    else:
+        conn = core_connection
+    previous_hash = "genesis"
+    anchor: sqlite3.Row | None = None
+    started_read_transaction = False
+    try:
+        if owns_connection:
+            conn.execute("PRAGMA query_only=ON")
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+            started_read_transaction = True
+        rows = conn.execute(
+            """SELECT actor_type,actor_id,action,entity_type,entity_id,
+                      before_hash,after_hash,metadata_json,tamper_chain_hash
+               FROM audit_logs ORDER BY rowid"""
+        )
+        for row in rows:
+            expected_hash = _audit_chain_hash(row, previous_hash)
+            if row["tamper_chain_hash"] != expected_hash:
+                raise ValueError("canonical Audit tamper chain verification failed")
+            previous_hash = expected_hash
+            if row["entity_id"] == audit_id:
+                if anchor is not None:
+                    raise ValueError("Core receipt canonical Audit anchor is ambiguous")
+                anchor = row
+        state = conn.execute(
+            "SELECT head_hash FROM audit_chain_state WHERE singleton_id=1"
+        ).fetchone()
+        if state is None or state["head_hash"] != previous_hash:
+            raise ValueError("canonical Audit chain head readback failed")
+    except sqlite3.Error as exc:
+        raise ValueError("Core receipt canonical Audit readback failed") from exc
+    finally:
+        if started_read_transaction:
+            conn.rollback()
+        if owns_connection:
+            conn.close()
+    if owns_connection and path is not None and identity is not None:
+        after = path.stat()
+        if (identity.st_dev, identity.st_ino) != (after.st_dev, after.st_ino):
+            raise ValueError("Core receipt Audit database identity changed during readback")
+    if anchor is None:
+        raise ValueError("Core receipt canonical Audit anchor is missing")
+    try:
+        metadata = json.loads(anchor["metadata_json"])
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("Core receipt canonical Audit anchor is malformed") from exc
+    payload_hash = canonical_json_sha256(payload)
+    expected = {
+        "schema": "template.core-receipt-audit/v2",
+        "purpose": purpose,
+        "payload_sha256": payload_hash,
+        "issuer_key_id": key_id,
+        "issuer_key_fingerprint_sha256": key_fingerprint,
+    }
+    if (
+        anchor["actor_type"] != "system"
+        or anchor["actor_id"] != "mis_core"
+        or anchor["action"] != "template_core.receipt.issue"
+        or anchor["entity_type"] != "template_core_receipt"
+        or anchor["before_hash"] is not None
+        or anchor["after_hash"] != payload_hash
+        or metadata != expected
+    ):
+        raise ValueError("Core receipt canonical Audit anchor binding changed")
+    return {
+        "audit_id": audit_id,
+        "audit_readback_verified": True,
+        "audit_chain_head_hash": previous_hash,
     }
 
 
@@ -275,10 +430,11 @@ def _production_core_verify(implementation: Any) -> Any:
             configuration = _CORE_VERIFIER_CONFIGS.get(self)
         if configuration is None:
             raise ValueError("Core verifier was not created by the production factory")
-        trust_store_path, trust_store_identity = configuration
+        trust_store_path, trust_store_identity, core_connection = configuration
         return implementation(
             trust_store_path,
             trust_store_identity,
+            core_connection,
             payload,
             proof,
             purpose=purpose,
@@ -319,7 +475,7 @@ class TrustedCoreReceiptVerifier:
             return None
         verifier = cls()
         with _CORE_VERIFIER_CONFIGS_LOCK:
-            _CORE_VERIFIER_CONFIGS[verifier] = (path, identity)
+            _CORE_VERIFIER_CONFIGS[verifier] = (path, identity, None)
         return verifier
 
     verify = _production_core_verify(_verify_core_receipt)
@@ -327,18 +483,45 @@ class TrustedCoreReceiptVerifier:
 
 _CORE_VERIFIER_CONFIGS: WeakKeyDictionary[
     TrustedCoreReceiptVerifier,
-    tuple[Path, tuple[int, int, int]],
+    tuple[Path, tuple[int, int, int], sqlite3.Connection | None],
 ] = WeakKeyDictionary()
 _CORE_VERIFIER_CONFIGS_LOCK = RLock()
 _CORE_VERIFY_DESCRIPTOR = TrustedCoreReceiptVerifier.__dict__["verify"]
 _CORE_VERIFY_CODE = _CORE_VERIFY_DESCRIPTOR.__code__
 
 
-def build_core_receipt_verifier(*, required: bool = True) -> TrustedCoreReceiptVerifier | None:
+def build_core_receipt_verifier(
+    *,
+    required: bool = True,
+) -> TrustedCoreReceiptVerifier | None:
     """Composition boundary for domains; never loads or returns a signing secret."""
     verifier = TrustedCoreReceiptVerifier.from_environment()
     if required and verifier is None:
         raise RuntimeError("AGENTOPS_CORE_RECEIPT_TRUST_STORE is not safely configured")
+    return verifier
+
+
+def _build_core_bound_receipt_verifier(
+    core_connection: sqlite3.Connection,
+) -> TrustedCoreReceiptVerifier:
+    """C0-only composition helper bound to the configured canonical ledger."""
+
+    verifier = build_core_receipt_verifier(required=True)
+    assert verifier is not None
+    expected_path = Path(
+        str(os.environ.get("AGENTOPS_DB_PATH") or _DEFAULT_CORE_DATABASE)
+    ).resolve(strict=True)
+    rows = core_connection.execute("PRAGMA database_list").fetchall()
+    main_path = next((str(row[2]) for row in rows if str(row[1]) == "main"), "")
+    if not main_path or Path(main_path).resolve(strict=True) != expected_path:
+        raise RuntimeError(
+            "Core receipt verifier connection is not the configured MIS Core database"
+        )
+    with _CORE_VERIFIER_CONFIGS_LOCK:
+        trust_path, trust_identity, _ = _CORE_VERIFIER_CONFIGS[verifier]
+        _CORE_VERIFIER_CONFIGS[verifier] = (
+            trust_path, trust_identity, core_connection,
+        )
     return verifier
 
 

@@ -1,6 +1,23 @@
 # Local L4 Relay Transport Acceptance
 
-Status: 3B transport primitive and loopback composition accepted locally; deployed Relay remains pending
+Record window: 2026-07-18 through 2026-07-24.
+
+Classification: **HISTORICAL_PRIVATE_HOST_RELAY_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`;
+`deployment_authorized=false`.
+
+Historical component provenance only. It does not choose current priority or
+authorize Relay, DNS, certificate, or Host deployment. Current authority and
+backlog ordering are limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+Recorded status: 3B transport primitive and loopback composition accepted
+locally; a deployed Relay was not accepted.
 
 ## Scope
 
@@ -228,10 +245,12 @@ short test deadlines and an in-memory temporary tunnel key. It does not prove a
 deployed service, internet routing, long-lived browser sessions, TLS half-close
 or transport exactly-once delivery.
 
-The source Host stack now owns the foreground service when a strict private
+In the historical source slice, the Host stack owned the foreground service
+when a strict private
 configuration is explicitly enabled; disabled and legacy-unconfigured Hosts do
-not start it. Preview.42 packages this lifecycle slice, while its real installed
-Host remains safely unconfigured and starts no Relay connector. Host
+not start it. The 2026-07-24 update recorded preview.42 as packaging this
+lifecycle slice, while the observed real installed Host was safely unconfigured
+and started no Relay connector. Host
 status/doctor still conservatively refuse to turn a service status file into
 remote readiness. The service owns local Host TLS termination, but it does not
 generate, renew or rotate the supplied certificate and key. Its
@@ -246,13 +265,14 @@ certificates, DNS/ACME coordination, a deployed Relay daemon,
 multi-Host routing, certificate rotation, or a stock-browser public endpoint.
 It also does not claim crash-proof exactly-once byte delivery; product-level
 idempotency remains at the Host ledger/action layer.
-Those remain 3C work. The current Tailscale Serve path remains available as the
-advanced private-network profile and is intentionally untouched.
+Those were recorded as 3C work. The dated receipt also recorded the Tailscale
+Serve path as the available advanced private-network profile and intentionally
+untouched; this is not a current product-state claim.
 
-## Next Slice
+## Historical unapproved deployment provenance
 
-Add an exact-definition, rollback-aware managed Host restart worker after the
-now-implemented Owner confirmation-gated enable/disable transition. Then add
-private certificate provisioning, SNI/multi-Host routing and deploy the same
-authority-free boundary behind a stable domain for 3C physical browser
-acceptance.
+The dated record proposed an exact-definition, rollback-aware managed Host
+restart worker, private certificate provisioning, SNI/multi-Host routing, and a
+stable-domain deployment for physical-browser acceptance. No deployment
+approval or present priority is conveyed here; disposition and ordering belong
+only to `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.

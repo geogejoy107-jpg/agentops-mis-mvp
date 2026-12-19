@@ -8,13 +8,17 @@ commit. The authoritative packet is emitted at runtime by:
 python3 scripts/release_evidence_packet_smoke.py
 ```
 
-For a final RC candidate, run the stricter form:
+For a final RC candidate, first validate the deterministic state contract and
+then run the stricter current-evidence gates:
 
 ```bash
+python3 scripts/release_effective_state_smoke.py
+python3 scripts/final_pack_closure_state_smoke.py
+python3 scripts/current_release_authority_smoke.py --require-promotion-ready
 python3 scripts/github_required_checks_smoke.py
 python3 scripts/release_evidence_packet_smoke.py --require-clean --require-green-ci
 python3 scripts/release_freeze_protocol_smoke.py --require-clean --require-green-ci --require-remote-checks
-python3 scripts/merge_readiness_status_smoke.py --require-ready-to-merge
+python3 scripts/merge_readiness_status_smoke.py
 ```
 
 ## Required Evidence
@@ -34,13 +38,15 @@ python3 scripts/merge_readiness_status_smoke.py --require-ready-to-merge
   `GITHUB_REPOSITORY` and `GITHUB_RUN_ID`.
 - Outside CI, the packet may use `gh run list` to find a run for the current
   head SHA.
-- If the GitHub API is unavailable, the packet may use a public GitHub Actions
-  HTML fallback only when the run page contains the full current HEAD SHA and
-  an explicit success status. Short SHA matches are not sufficient.
+- Public GitHub Actions HTML is diagnostic-only. Even a page containing the
+  full current HEAD SHA and a success label cannot establish canonical green
+  CI because it does not prove the fixed workflow identity, event, attempt,
+  branch, and complete required-job set.
 - If no current-head run is available, the packet must say so and keep the
   release in local MVP / NOT_READY posture.
-- READY evidence requires current-head CI with status `completed` and conclusion
-  `success`.
+- Legacy merge evidence requires current-head CI with status `completed` and
+  conclusion `success`; this cannot override a current platform
+  `NOT_RELEASED` decision.
 
 ### Release Freeze And Required Checks
 
@@ -50,21 +56,190 @@ python3 scripts/merge_readiness_status_smoke.py --require-ready-to-merge
   `python3 scripts/release_freeze_protocol_smoke.py --require-clean --require-green-ci --require-remote-checks`.
 - Required checks before merge are verified by
   `python3 scripts/github_required_checks_smoke.py`.
+- The canonical required set is fixed in `scripts/github_ci_evidence.py` and
+  includes both Template Platform Python versions, both exact-C0 Python
+  versions, both runtime-compatibility versions, both Linux relay/systemd
+  jobs, `Backend deterministic smokes`, and `UI build`. Ambient environment
+  variables cannot reduce or redirect this set.
 - In GitHub Actions, this smoke may report `ci_permission_limited` if the
-  short-lived workflow token cannot read branch protection; final local review
-  must use an authenticated `gh` session that can read the live protection rule.
+  short-lived workflow token cannot read branch protection. That observation
+  is diagnostic-only and the gate remains failed; final local review must use
+  an authenticated `gh` session that can read the live protection rule.
 
 ### Merge Readiness State
 
 - Source: `docs/V1_5_MERGE_READINESS_CHECKLIST.md`.
-- Default check: `python3 scripts/merge_readiness_status_smoke.py`.
-- Strict check: `python3 scripts/merge_readiness_status_smoke.py --require-ready-to-merge`.
+- Historical component check: `python3 scripts/merge_readiness_status_smoke.py`.
+- Strict current-authority check:
+  `python3 scripts/current_release_authority_smoke.py --require-promotion-ready`.
+- Exact-checkout strict evidence check:
+  `python3 scripts/release_evidence_packet_smoke.py --require-clean --require-green-ci`.
 - The default check may pass while the branch is still `NOT_READY`; it proves
   that the checklist is honest, the final state matches the header state, and
   remaining blockers are explicit.
-- The strict check must fail until the checklist is advanced to
+- The strict check must fail until the historical checklist component is
   `READY_TO_MERGE`, the working tree is clean, upstream is synchronized, the
-  exact HEAD has green CI, and no unchecked blocker remains.
+  exact HEAD has green CI, no unchecked blocker remains, and the current
+  platform exact matrix plus defect ledger permit promotion. The current
+  `NOT_RELEASED` marker is an unconditional veto.
+
+### Effective Release State
+
+The checklist header and final-decision value are historical declarations. The
+pure schema-v2 helper preserves their original deterministic behavior. Current
+runtime reports embed that packet under `legacy_release_state`, then use the
+schema-v3 current-authority binder for qualified current values. Its top level
+stays `release_status=NOT_RELEASED` until a trusted post-release receipt is
+verified, and it intentionally omits generic `eligible`, `ready_to_merge`, and
+`blocking_reasons` fields.
+
+The pure `build_legacy_merge_readiness_state` helper in
+`scripts/release_effective_state.py` requires all eight of the following fixed,
+ordered requirements before its historical packet emits `READY_TO_MERGE`:
+
+```text
+declared_release_status_ready
+declared_final_state_ready
+unchecked_count_zero
+working_tree_clean
+upstream_synchronized
+ci_head_matches
+ci_completed
+ci_successful
+```
+
+Any false or unavailable legacy requirement is retained in the nested
+`blocking_reasons` and makes that component `NOT_READY`. A default report may exit `0` for a
+structurally valid but ineligible checkout; that success means the report was
+produced correctly. The nested legacy packet retains
+`effective_state=NOT_READY`, `eligible=false`, and its blocker list, while all
+current decisions use qualified schema-v3 fields. Strict promotion flags fail
+until their required runtime evidence is affirmative.
+
+Canonical deterministic contract check:
+
+```bash
+python3 scripts/release_effective_state_smoke.py
+```
+
+This smoke exercises pure fixtures and proves the helper's fail-closed shape
+and ordering. It does not inspect or prove the current checkout, current-head
+CI, remote required-check enforcement, or live product behavior. Authenticated
+remote required-check readback and separately authorized current-code live
+proof therefore remain independent release requirements.
+
+### Current Authority And Two Receipt Stages
+
+`scripts/current_release_authority.py` binds the unchanged legacy packet to
+`docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md` and
+`docs/templates/platform/DEFECT_LEDGER_V1.md`. Missing or duplicate markers,
+malformed current rows, any open `CUR-*` defect, and `NOT_RELEASED` all fail
+closed. The binder outputs the source hashes and safe IDs, never raw receipt
+content.
+
+The two receipt stages are intentionally different:
+
+- `release_publish_authorized` accepts only an explicit external governed
+  attestation bound to the frozen commit, tag, matrix hash, defect-ledger hash,
+  release-evidence-manifest hash, artifact-manifest hash, action, canonical
+  payload hash, references, and distinct identities, plus a trusted external
+  verifier readback. Repository-tracked YAML/JSON, self-claimed booleans, and
+  self-hashes are ignored as authority inputs.
+- `final_receipt_verified` accepts only an explicit external receipt record
+  after publish/install/deployment/readback. Its raw SHA-256 must match, its
+  release-evidence and artifact manifest hashes must equal the pre-release
+  frozen identity, and its
+  closed Final Pack schema must contain every deployment, platform, domain,
+  test, security, migration, MIS-dogfood, external-write, defect, docs, and
+  checksum field, and every definition-of-finished value must pass. A separate
+  trusted verifier sees the raw text, raw digest, and parsed observation. The
+  receipt can support canonical promotion and `COMPLETE`; it never authorizes
+  or retroactively legitimizes the first `gh release create`.
+
+The honest sequence is fixed: freeze the release tree; generate artifact and
+release-evidence manifests; obtain external pre-release authorization for that
+frozen identity; publish; perform public asset redownload, install, deployment,
+and health/version readback; then obtain and verify the external Final Pack
+receipt. A later repository pointer may reference those external records, but
+the tracked tree cannot contain a self-authorizing record for its own commit.
+
+The default contract check is CI-safe and confirms the current
+`NOT_RELEASED` veto:
+
+```bash
+python3 scripts/current_release_authority_smoke.py
+```
+
+`.github/workflows/private-host-release.yml` splits the read-only build job
+from the `contents:write` publish job. The publish job uses a protected
+Environment and reruns the exact commit/tag-bound strict authorization before
+draft creation and again before public promotion. The Environment is a human
+permission boundary, not receipt authentication. Because no trusted
+MIS/OIDC/fixed-trust-root verifier adapter is wired yet, the production strict
+gate exits nonzero before any release mutation. If an adapter is added, draft
+cleanup is limited to the exact created release database ID carrying the
+current run's unique ownership marker; create failure never infers ownership.
+Public promotion then performs a
+fresh release-state readback and download, requires exact asset-manifest
+equality with both build and draft candidates, and installs from that public
+download before recording success.
+
+### Final Pack Closure Preflight
+
+Ordinary effective `READY_TO_MERGE` is not a Final Production 4-Conversation
+Pack completion verdict. The separate pure
+`scripts/final_pack_closure_state.py` helper evaluates fixed internal, external,
+and receipt requirement groups, exact-zero P0/P1/P2 counts, governed P3
+disposition, lowercase exact integration/integration-test/main/main-test/
+deployment/receipt commits, integration-to-main lineage-reference claims,
+release-stage consistency, and the Final Pack's narrow
+`BLOCKED_EXTERNALLY` and explicit `FAILED` contracts.
+
+Receipt closure is deliberately two-stage. All internal and external gates can
+make `receipt_issuance_eligible=true`, while `complete_eligible` additionally
+requires a receipt-readback claim bound to the same exact commit. Missing
+receipt evidence is not an external blocker. `BLOCKED_EXTERNALLY` preflight
+eligibility instead requires all internal gates plus exactly one safe,
+non-code-resolvable blocker. Its closed category, category-specific root,
+exact open-key coverage, and bounded evidence-reference claim must all pass.
+Generic test/code/merge failures cannot be relabeled as an external resource.
+
+Integration tests bind the exact integration commit. Main tests, deployment,
+and receipt bind the exact main release commit; the distinct integration commit
+is retained with a closed source/relation lineage-reference claim instead of
+assuming fast-forward history. Stage consistency prevents a pre-merge
+resource blocker from coexisting with populated downstream main, lineage,
+main-test, deployment, or malformed/premature receipt evidence. Canonical
+pre-issuance receipt state is exact `verified=false` with a null receipt commit.
+Caller-supplied booleans, hashes,
+declarations, and evidence references are not
+authenticated authority. Therefore this pure helper always emits
+`final_state=null`, `candidate_state=NOT_RELEASED`, and
+`authority.attained=false`, even when a target is preflight-eligible. A separate
+governed writer/readback path must authenticate evidence and own any final
+transition.
+
+CI and clean-machine verification use only this non-strict advisory command:
+
+```bash
+python3 scripts/final_pack_closure_state_smoke.py
+```
+
+It uses conservative unverified defaults, returns a structurally valid
+`NOT_RELEASED` packet, and performs no receipt issue, ledger write, provider
+call, deployment, or canonical promotion. The following strict command is a
+negative authority guard and must remain nonzero because the pure preflight
+cannot attain a final state; it is intentionally excluded from CI. A separate
+governed adapter/receipt-readback path is required for authoritative finalization:
+
+```bash
+python3 scripts/final_pack_closure_state_smoke.py --require-final-state COMPLETE
+```
+
+The complete contract and fixture matrix are documented in
+`docs/FINAL_PACK_CLOSURE_PREFLIGHT_ACCEPTANCE.md`. Pure fixture success proves
+the state-machine contract only; it does not establish current product,
+external-resource, remote-check, deployment, or final-receipt evidence.
 
 ### Test Command List and Summary
 
@@ -76,6 +251,9 @@ The packet includes the canonical command manifest used for release review:
 - `python3 scripts/release_branch_control_smoke.py`
 - `python3 scripts/release_freeze_protocol_smoke.py`
 - `python3 scripts/github_ci_evidence_smoke.py`
+- `python3 scripts/release_effective_state_smoke.py`
+- `python3 scripts/final_pack_closure_state_smoke.py`
+- `python3 scripts/current_release_authority_smoke.py`
 - `python3 scripts/clean_machine_rc_smoke.py`
 - `python3 scripts/run_local_stack_smoke.py`
 - `python3 scripts/private_host_owner_browser_handoff_smoke.py`

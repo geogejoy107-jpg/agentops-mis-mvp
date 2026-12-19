@@ -1,5 +1,13 @@
 # Open Source Base Index v1.1 — Evidence Compendium
 
+> Status: **HISTORICAL_RESEARCH_EVIDENCE**.
+> This is point-in-time decision support for the frozen 2026-06-22 baseline,
+> not current product, priority, or release authority. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
 > Baseline: `codex/agent-gateway-kb-demo` @ `4a4a96dc079d7d178894902626728648e73441b2`  
 > Research branch: `research-osbi-v1-1-final`  
@@ -8,7 +16,7 @@
 
 ## R1 — Current-code delta
 
-The old research baselines `169924ac...` and `3fe3c637...` are stale. At `4a4a96dc079d7d178894902626728648e73441b2` the project state is `READY_TO_MERGE`; P0-01
+The older research baselines `169924ac...` and `3fe3c637...` were stale. At the frozen 2026-06-22 `4a4a96dc079d7d178894902626728648e73441b2` baseline, the then-current declared state was `READY_TO_MERGE`; P0-01
 through P0-09 are keep-green release invariants. Repo Map, Local Coding Project Template, Command Center BFF and
 Runtime Capability Manifest are Done. Module splitting has reached slices 1–10 and remains in progress; P1-06 retrieval evaluation is ready.
 

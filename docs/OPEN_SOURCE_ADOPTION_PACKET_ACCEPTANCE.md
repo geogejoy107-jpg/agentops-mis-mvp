@@ -1,5 +1,18 @@
 # Open Source Adoption Packet Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a machine-checkable adoption packet contract for open-source
@@ -43,8 +56,9 @@ All commands passed locally before this acceptance record was added.
 This slice defines the adoption packet contract. It does not yet select a real
 experimental branch and run it through the packet from intake to merge/reject.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Pick one local experimental/open-source-base worktree and create its first
-adoption packet with a local smoke result, then decide whether it should remain
-in incubator, become an adapter/read model, or be reimplemented first-party.
+The recorded follow-up was to pick one local experimental/open-source-base
+worktree, create its first adoption packet with a local smoke result, and then
+decide whether it should remain in incubator, become an adapter/read model, or
+be reimplemented first-party.

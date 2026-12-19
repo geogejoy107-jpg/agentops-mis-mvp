@@ -4,6 +4,11 @@
 > Effective date: 2026-06-21  
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`
 
+Current repository-root authorities:
+`docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+`docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+`docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ## Purpose
 
 The project needs continuity across long conversations, multiple agents, changing branches, and external knowledge tools. Memory is useful for recall, but it is not sufficient for project governance. This document defines the durable workflow used to decide what is current, what is only proposed, and what must happen next.
@@ -14,7 +19,8 @@ The project needs continuity across long conversations, multiple agents, changin
 |---|---|
 | Code, branch, commit, PR, tests, workflow checks | GitHub |
 | Run, tool call, approval, artifact, evaluation, memory review, audit | AgentOps MIS SQLite/API ledger |
-| Approved project decisions, requirements, risks, backlog, handoff | Notion MIS Project Ledger plus versioned files under `docs/project/` |
+| Current release truth, defects, decisions, backlog, handoff | Platform exact matrix, defect ledger, and decisions/backlog; reviewed MIS/Notion evidence |
+| Historical project governance | Versioned files under `docs/project/`; subordinate to current platform truth |
 | Raw discussion history and brainstorming | ChatGPT Project conversations |
 | Candidate ideas and unreviewed lessons | Ledger `Inbox` / `Proposed` |
 
@@ -99,10 +105,10 @@ No canonical project-state change.
 
 Before coding, architecture, prioritization, or project planning:
 
-1. Read `PROJECT_STATE.md`.
-2. Read accepted entries in `DECISIONS.md`.
-3. Read active P0/P1 work in `BACKLOG.md`.
-4. Read the latest `HANDOFF.md`.
+1. Read `../templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+2. Read `../templates/platform/DEFECT_LEDGER_V1.md`.
+3. Read `../templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+4. Read `DECISIONS.md`, then project state/backlog/handoff only as retained history.
 5. Verify repository, branch, and exact commit from GitHub.
 6. Read `PROJECT_SPEC.md`, `AGENT_WORKFLOW.md`, `BASE_INDEX.md`, and task-specific specs.
 7. Search the implementation before proposing a new subsystem.
@@ -149,9 +155,9 @@ At the end of a substantive work cycle:
 1. state the exact branch and commit;
 2. summarize what changed and what did not;
 3. list verification performed and failures still open;
-4. update backlog status with evidence links;
-5. update decisions only when a real decision was made;
-6. update project state only when a current fact changed;
+4. update the platform defect ledger and decisions/backlog only with governed evidence;
+5. update platform current state only when exact-object evidence changes it;
+6. update `docs/project/` history only to correct historical provenance;
 7. write the next single recommended action;
 8. emit the Project Delta.
 
@@ -197,6 +203,6 @@ Store redacted summaries, stable IDs, hashes, evidence URLs, and approved conclu
 ## Review Cadence
 
 - Per substantive conversation: capture and deduplicate the Project Delta.
-- Per code cycle: update branch, commit, acceptance evidence, backlog, and handoff.
-- Per milestone: reconcile Notion canon with `PROJECT_STATE.md`, `DECISIONS.md`, `BACKLOG.md`, and `HANDOFF.md`.
+- Per code cycle: update exact commit evidence and the platform defect/backlog/handoff authority when facts change.
+- Per milestone: reconcile reviewed MIS/Notion evidence with the platform exact matrix, defect ledger, and decisions/backlog; keep `docs/project/` historical.
 - Weekly: process Inbox, resolve conflicts, merge duplicates, and mark superseded items.

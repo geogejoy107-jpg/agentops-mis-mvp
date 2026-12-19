@@ -1,5 +1,14 @@
 # Spatial OS Foundation v0 — Handoff
 
+> Classification: `HISTORICAL_PROJECT_EVIDENCE`
+> Status: frozen 2026-06 branch handoff; **not a current implementation,
+> synchronization, or merge instruction**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> The old branch/PR/CI facts and remaining-work list below are provenance only.
+
 ## Scope
 
 This is an isolated P2 UI architecture branch. It does not change the v1.5 release milestone, P0/P1 ordering, or canonical `PROJECT_STATE`.

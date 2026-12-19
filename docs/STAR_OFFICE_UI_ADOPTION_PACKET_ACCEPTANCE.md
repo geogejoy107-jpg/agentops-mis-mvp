@@ -1,5 +1,18 @@
 # Star Office UI Adoption Packet Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice creates the first concrete open-source adoption packet under
@@ -56,9 +69,9 @@ verification contract.
   generated export, raw prompt, raw response, private message or full transcript
   is committed.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Use the same adoption packet catalog for one more risky branch, such as the
-Spatial Research District art source or UI v2 source branch, and decide whether
-it remains an incubator, becomes a read model, or needs first-party
-reimplementation.
+The recorded follow-up was to use the same adoption packet catalog for one more
+risky branch, such as the Spatial Research District art source or UI v2 source
+branch, and decide whether it remained an incubator, became a read model, or
+needed first-party reimplementation.

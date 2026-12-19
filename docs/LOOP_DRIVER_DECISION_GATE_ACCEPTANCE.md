@@ -1,5 +1,18 @@
 # Loop Driver Decision Gate Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 Date: 2026-07-01
 
 Branch: `codex/osbi-loop-driver-decision-mainline`
@@ -35,9 +48,10 @@ Results:
 - `py_compile`: pass
 - `git diff --check`: pass
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-After this lands, run a local dogfood pass where Hermes/OpenClaw read the
-decision-gated loop-driver packet from the current local MIS server and copy the
+At that snapshot, the proposed follow-up was a local dogfood pass where
+Hermes/OpenClaw would read the decision-gated loop-driver packet from the local
+MIS server and copy the
 next bounded command sequence without bypassing Approval Wall or live-run
 confirmation gates.

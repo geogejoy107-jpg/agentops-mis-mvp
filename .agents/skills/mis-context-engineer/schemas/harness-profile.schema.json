@@ -35,9 +35,10 @@
     "retrieval": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mandatory_sources", "retrievers", "escalation_order", "lexical_first", "max_parallel_retrievers"],
+      "required": ["mandatory_sources", "historical_sources", "retrievers", "escalation_order", "lexical_first", "max_parallel_retrievers"],
       "properties": {
         "mandatory_sources": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "historical_sources": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
         "retrievers": {"type": "array", "uniqueItems": true, "items": {"enum": ["project_docs", "github", "mis_ledger", "approved_memory", "candidate_memory", "fts5", "repo_map", "semantic", "entity_graph", "external_research"]}},
         "escalation_order": {"type": "array", "uniqueItems": true, "items": {"enum": ["mandatory", "lexical", "repo_map", "rerank", "semantic", "entity_graph"]}},
         "lexical_first": {"const": true},
@@ -112,6 +113,6 @@
     }
   },
   "$defs": {
-    "authorityClass": {"enum": ["git_fact", "mis_execution_fact", "approved_project_state", "approved_memory", "candidate_memory", "external_research", "chat_source"]}
+    "authorityClass": {"enum": ["git_fact", "mis_execution_fact", "approved_project_state", "approved_memory", "historical_provenance", "candidate_memory", "external_research", "chat_source"]}
   }
 }

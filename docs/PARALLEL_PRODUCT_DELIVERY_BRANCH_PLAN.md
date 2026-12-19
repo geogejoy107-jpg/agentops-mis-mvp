@@ -1,10 +1,20 @@
 # AgentOps MIS Parallel Product Delivery Branch Plan
 
-## Purpose
+> Classification: `SUPERSEDED_PROJECT_HISTORY`
+> Status: frozen v1.5 coordination record; **do not execute any branch command,
+> merge order, live command, or handoff prompt below**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> New parallel work must bind an operator-scoped branch and exact HEAD in a
+> verified Agent Plan. The historical branch names below are provenance only.
 
-This plan lets multiple Codex threads work in parallel without rewriting each
-other's files. The base branch is `codex/agent-gateway-kb-demo` unless the
-operator explicitly chooses a newer integration branch.
+## Historical Purpose
+
+This plan recorded how multiple Codex threads once worked in parallel without
+rewriting each other's files. Its old base branch no longer identifies the
+active integration line.
 
 This thread's integration/commander responsibilities are defined in
 `docs/INTEGRATION_COMMANDER_RUNBOOK.md`.
@@ -20,7 +30,7 @@ The product contract stays fixed:
   raw prompts, raw model responses, private transcripts, `dist`, or
   `node_modules`.
 
-## Recommended Branches
+## Historical Branches (do not use)
 
 | Branch | Owner Focus | Primary Files | Avoid Editing |
 | --- | --- | --- | --- |
@@ -34,7 +44,7 @@ The product contract stays fixed:
 If a thread must touch a file outside its primary files, it should write the
 reason in its final summary and keep the edit small.
 
-## Merge Order
+## Historical Merge Order (do not execute)
 
 1. `codex/local-first-ops`
 2. `codex/rbac-workspace-hardening`
@@ -111,7 +121,7 @@ python3 scripts/customer_worker_live_dogfood.py \
   --hermes-timeout 600
 ```
 
-## Handoff Prompts
+## Frozen Handoff Prompts (do not copy or execute)
 
 ### Local-First Ops
 

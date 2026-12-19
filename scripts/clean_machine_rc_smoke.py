@@ -31,6 +31,7 @@ DEFAULT_COMMANDS = [
     [PYTHON, "scripts/agentops_pip_install_smoke.py"],
     [PYTHON, "scripts/run_local_stack_smoke.py"],
     [PYTHON, "scripts/release_freeze_protocol_smoke.py"],
+    [PYTHON, "scripts/final_pack_closure_state_smoke.py"],
     [PYTHON, "scripts/release_evidence_packet_smoke.py"],
     [PYTHON, "scripts/license_provenance_smoke.py"],
     [PYTHON, "scripts/public_claims_release_gate_smoke.py"],

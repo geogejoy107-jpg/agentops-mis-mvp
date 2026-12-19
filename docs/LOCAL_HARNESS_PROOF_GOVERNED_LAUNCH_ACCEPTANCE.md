@@ -1,5 +1,18 @@
 # Local Harness Proof Governed Launch Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a governed launch packet to the existing local harness proof
@@ -60,7 +73,8 @@ cd ui/start-building-app && npm run build
 git diff --check
 ```
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Expose launch-packet receipt status in the Worker Console as a compact operator
-hint while keeping the machine-readable API/CLI packet as the authority.
+The recorded follow-up was to expose launch-packet receipt status in the Worker
+Console as a compact operator hint while keeping the machine-readable API/CLI
+packet as the authority.

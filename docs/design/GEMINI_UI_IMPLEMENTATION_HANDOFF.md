@@ -1,14 +1,19 @@
 # Gemini UI v2 Implementation Handoff
 
-> Target implementer: Gemini coding agent  
-> Working baseline: `codex/agent-gateway-kb-demo`  
-> Design source branch: `design/gemini-ui-research-spec-v2`  
+> Classification: `HISTORICAL_UI_RESEARCH_EVIDENCE` / `SUPERSEDED_PROJECT_HISTORY`
+> Status: frozen 2026-06 handoff; **do not execute its old branch commands or prompt**
+> Current candidate: `NOT_RELEASED`
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+> Historical target implementer: Gemini coding agent
 > Required reading:
 >
-> 1. `docs/project/PROJECT_STATE.md`
-> 2. `docs/project/HANDOFF.md`
-> 3. `docs/design/UI_BENCHMARK_RESEARCH_2026.md`
-> 4. `docs/design/AGENTOPS_MIS_UI_UX_SPEC_V2.md`
+> 1. `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+> 2. `docs/templates/platform/DEFECT_LEDGER_V1.md`
+> 3. `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+> 4. `docs/design/UI_BENCHMARK_RESEARCH_2026.md` (historical reference)
+> 5. `docs/design/AGENTOPS_MIS_UI_UX_SPEC_V2.md` (historical reference)
 
 ## 1. Mission
 
@@ -28,8 +33,8 @@ This is not a decorative re-skin and not a new mock dashboard. It is a staged in
 
 ## 2. Non-negotiable constraints
 
-1. **Use the current development line.** Do not implement against stale `main`. Start from `design/gemini-ui-research-spec-v2` or from a fresh implementation branch based on it.
-2. **Read governance state first.** Respect the current security/correctness milestone in `PROJECT_STATE.md` and `HANDOFF.md`.
+1. **Resolve the implementation branch from the checked-out repository.** Do not use a branch name frozen in this historical handoff; bind work to the operator-selected branch and exact HEAD.
+2. **Read current governance state first.** Respect the platform exact matrix, defect ledger, and product decisions before using any historical design recommendation.
 3. **Do not rewrite the backend.** UI work may request a missing read model in a documented follow-up, but must not refactor `server.py`, gateway auth, approval semantics or worker execution as part of a visual PR.
 4. **Do not weaken security.** Never bypass approval, token scope, trust status, redaction or audit behavior for demo convenience.
 5. **Use live APIs where they exist.** Mock data is permitted only behind an explicit demo fixture flag and must be visibly labeled.
@@ -75,17 +80,13 @@ Before changing files, produce a short implementation note containing:
 
 Do not start by generating hundreds of lines of JSX.
 
-## 5. Branch and commit protocol
+## 5. Historical branch and commit protocol (do not execute)
 
-Recommended implementation branch:
+The old branch commands were removed because they no longer identify the current
+integration line. Create or switch branches only from explicit current operator
+scope and record the exact base HEAD in the governed plan.
 
-```bash
-git switch design/gemini-ui-research-spec-v2
-git pull
-git switch -c design/gemini-ui-v2-implementation
-```
-
-Commit by coherent slice:
+The retained commit-slice examples were:
 
 ```text
 feat(ui-v2): add semantic design tokens and shell
@@ -467,7 +468,8 @@ npm install
 npm run build
 ```
 
-If the repository contains updated smoke/acceptance commands, read `docs/project/HANDOFF.md` and execute the relevant non-destructive tests.
+Read the current platform exact matrix and checked-out CI definitions, then
+execute only the relevant non-destructive tests in the governed plan.
 
 Browser validation:
 
@@ -494,21 +496,23 @@ Every PR description must include:
 
 Do not claim a screen is production-ready unless live data, error states, permissions and security consequences are implemented.
 
-## 13. First execution prompt for Gemini
+## 13. Historical first-slice checklist (not an executable prompt)
 
-Use this exact bounded task for the first implementation PR:
+This frozen checklist preserves the intended UI slice but is not a branch,
+release, or implementation instruction. Re-authorize and re-scope it against
+the current platform authority before any coding work.
 
 ```text
-You are implementing AgentOps MIS UI v2 on branch design/gemini-ui-research-spec-v2.
-
 Read, in order:
-1. docs/project/PROJECT_STATE.md
-2. docs/project/HANDOFF.md
-3. docs/design/UI_BENCHMARK_RESEARCH_2026.md
-4. docs/design/AGENTOPS_MIS_UI_UX_SPEC_V2.md
-5. docs/design/GEMINI_UI_IMPLEMENTATION_HANDOFF.md
+1. docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md
+2. docs/templates/platform/DEFECT_LEDGER_V1.md
+3. docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md
+4. docs/design/UI_BENCHMARK_RESEARCH_2026.md (historical reference)
+5. docs/design/AGENTOPS_MIS_UI_UX_SPEC_V2.md (historical reference)
+6. docs/design/GEMINI_UI_IMPLEMENTATION_HANDOFF.md (historical reference)
 
-Do not implement against main. Do not modify backend execution, auth, approval or worker semantics.
+Bind any future implementation to the operator-selected branch and exact HEAD.
+Do not modify backend execution, auth, approval or worker semantics.
 
 Scope for this PR only:
 - Add semantic design tokens while keeping --mis-* compatibility.
@@ -532,7 +536,7 @@ Stop and report rather than guessing when:
 - A required status or relationship cannot be derived safely from current APIs.
 - A UI action would bypass approval or permission enforcement.
 - A page would need to expose raw secrets/prompts to appear complete.
-- A backend contract is inconsistent with `PROJECT_STATE.md` authority rules.
+- A backend contract is inconsistent with the current platform authority rules.
 - The work would require a big-bang rewrite instead of staged migration.
 
 The correct output in these cases is a small read-model/API proposal, not fabricated UI state.

@@ -66,10 +66,16 @@ def main() -> int:
     require(runtime.get("written_runtime_events") == 1, f"runtime concurrent event missing: {runtime}", failures)
     require(static.get("transaction_statements") == [], f"explicit transaction statements found: {static}", failures)
     allowed_transactions = static.get("allowed_transaction_statements") or []
+    allowed_transaction_pairs = {
+        (item.get("function"), item.get("sql_prefix"))
+        for item in allowed_transactions
+    }
     require(
-        len(allowed_transactions) == 1
-        and allowed_transactions[0].get("function") == "sqlite_atomic_write"
-        and allowed_transactions[0].get("sql_prefix") == "BEGIN IMMEDIATE",
+        allowed_transaction_pairs
+        == {
+            ("sqlite_atomic_write", "BEGIN IMMEDIATE"),
+            ("_seed_under_process_lock", "BEGIN IMMEDIATE"),
+        },
         f"atomic write transaction contract changed: {static}",
         failures,
     )
@@ -81,6 +87,7 @@ def main() -> int:
             "server.db() applies the local SQLite pragma baseline.",
             "100 concurrent reads and 20 short writes complete without locked/busy failures.",
             "A mocked long subprocess workflow does not hold a write transaction that blocks a concurrent runtime event.",
+            "The serialized demo seed owns one bounded all-or-nothing population transaction.",
         ],
         "pragmas": pragmas,
         "concurrency": concurrency,

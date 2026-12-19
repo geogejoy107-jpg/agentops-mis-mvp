@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -4651,6 +4652,75 @@ def cmd_experiment(args, client: AgentOpsClient) -> dict:
     )
 
 
+def cmd_template_research_lab(args, client: AgentOpsClient) -> dict:
+    from templates.research_lab.api import ROUTE_PREFIX
+    from templates.research_lab.operations import READ_RESOURCES, WRITE_OPERATIONS
+
+    refs = {
+        "project_id": args.project_id,
+        "task_id": args.task_id,
+        "plan_id": args.plan_id,
+        "run_id": args.run_id,
+    }
+    target = str(args.template_target or "").strip("/")
+    if args.template_action == "read":
+        if target not in READ_RESOURCES and not re.fullmatch(
+            r"attempts/[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}/logs", target
+        ):
+            raise RuntimeError("Research template read resource is not registered")
+        return client.get(f"{ROUTE_PREFIX}/{target}", query=refs)
+    if target not in WRITE_OPERATIONS:
+        raise RuntimeError("Research template write operation is not registered")
+    input_path = Path(args.input).expanduser()
+    input_limit = 1_048_576
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    try:
+        descriptor = os.open(input_path, flags)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise RuntimeError("Research template input must be a regular file")
+            if metadata.st_size > input_limit:
+                raise RuntimeError("Research template input exceeds the 1 MiB limit")
+            actual_size = os.lseek(descriptor, 0, os.SEEK_END)
+            if actual_size > input_limit:
+                raise RuntimeError("Research template input exceeds the 1 MiB limit")
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            encoded_body = bytearray()
+            while len(encoded_body) < input_limit:
+                chunk = os.read(
+                    descriptor,
+                    min(65_536, input_limit - len(encoded_body)),
+                )
+                if not chunk:
+                    break
+                encoded_body.extend(chunk)
+            if os.lseek(descriptor, 0, os.SEEK_END) > input_limit:
+                raise RuntimeError("Research template input exceeds the 1 MiB limit")
+            body = json.loads(encoded_body.decode("utf-8"))
+        finally:
+            os.close(descriptor)
+    except RuntimeError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Research template input is not valid UTF-8 JSON") from exc
+    if not isinstance(body, dict):
+        raise RuntimeError("Research template input must be a JSON object")
+    authority_fields = {
+        "workspace_id", "project_id", "task_id", "plan_id", "run_id", "actor_id"
+    }
+    if authority_fields.intersection(body):
+        raise RuntimeError("Research template input cannot supply Core authority references")
+    return client.request(
+        "POST", f"{ROUTE_PREFIX}/{target}", payload=body, query=refs
+    )
+
+
 def cmd_knowledge_search(args, client: AgentOpsClient) -> dict:
     return client.get("/api/agent-gateway/knowledge/search", query={
         "q": args.query,
@@ -6581,6 +6651,29 @@ def build_parser() -> argparse.ArgumentParser:
     experiment_sync.add_argument("--confirm-sync", action="store_true", help="Publish bounded evidence. The default only returns a sync plan.")
     experiment_sync.set_defaults(handler="experiment")
 
+    research_template = template_sub.add_parser(
+        "research-lab",
+        help="Use the Research Lab API with a bound Agent token/session; global or local header identity is refused.",
+    )
+    research_sub = research_template.add_subparsers(dest="template_action", required=True)
+    for action, help_text in (
+        ("read", "Read a registered Research Lab resource."),
+        ("execute", "Execute one registered governed Research Lab operation."),
+    ):
+        command = research_sub.add_parser(action, help=help_text)
+        command.add_argument("template_target")
+        command.add_argument("--project-id", required=True)
+        command.add_argument("--task-id", required=True)
+        command.add_argument("--plan-id", required=True)
+        command.add_argument("--run-id", required=True)
+        if action == "execute":
+            command.add_argument(
+                "--input",
+                required=True,
+                help="UTF-8 JSON body file; Core authority references are forbidden.",
+            )
+        command.set_defaults(handler="template_research_lab")
+
     knowledge = sub.add_parser("knowledge", help="Knowledge base and Markdown index commands.")
     knowledge_sub = knowledge.add_subparsers(dest="action", required=True)
     knowledge_search = knowledge_sub.add_parser("search", help="Search indexed specs, base notes, runbooks and shared memory.")
@@ -7275,6 +7368,7 @@ HANDLERS = {
     "artifact_list": cmd_artifact_list,
     "artifact_record": cmd_artifact_record,
     "experiment": cmd_experiment,
+    "template_research_lab": cmd_template_research_lab,
     "knowledge_search": cmd_knowledge_search,
     "knowledge_index": cmd_knowledge_index,
     "knowledge_evidence_packet": cmd_knowledge_evidence_packet,

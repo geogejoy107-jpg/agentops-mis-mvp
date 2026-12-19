@@ -38,9 +38,17 @@ dependency.
 - Agent plan
 - Knowledge document
 
-## Current Priority
+## Current Priority Authority
 
-The current module is the Agent Work Method Block. It makes every agent follow:
+Current priority, blockers, and release state are defined only by:
+
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+
+The current candidate state is **NOT_RELEASED**. The Agent Work Method Block is
+a retained foundational baseline, not the current single module or backlog. It
+makes every agent follow:
 
 READ -> PLAN -> RETRIEVE -> COMPARE -> EXECUTE -> VERIFY -> RECORD
 

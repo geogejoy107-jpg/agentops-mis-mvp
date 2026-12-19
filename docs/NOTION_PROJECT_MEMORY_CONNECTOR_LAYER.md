@@ -1,12 +1,26 @@
-# Notion Project Memory Connector Layer
+# Historical Notion Project Memory Connector Layer
+
+> Status: **HISTORICAL_PROJECT_EVIDENCE**.
+> This document retains a bounded Notion collaboration contract and an old
+> preview proposal. It is not current release truth, current project authority,
+> or executable backlog. Current candidate state: **NOT_RELEASED**. Current
+> release truth, defects, decisions, and executable backlog come only from:
+>
+> - `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+> - `docs/templates/platform/DEFECT_LEDGER_V1.md`
+> - `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
 
 ## Purpose
 
-Notion Project Memory is the collaboration layer for human operators and Web GPT conversations. AgentOps MIS remains the execution governance system for agent work, runtime evidence, approvals, artifacts, evaluations, and audit.
+Notion Project Memory is a candidate collaboration layer for human operators and
+Web GPT conversations. AgentOps MIS remains the execution governance system for
+agent work, runtime evidence, approvals, artifacts, evaluations, and audit.
 
-This document turns the current Notion Project Knowledge Hub, Project Control Center, Project Ledger, and Data Governance Policy into a product boundary that can be implemented safely later without confusing Notion with the MIS authority ledger.
+This document records how the Notion Project Knowledge Hub, Project Control
+Center, Project Ledger, and Data Governance Policy may be used without confusing
+historical or candidate collaboration material with current platform authority.
 
-## Current Notion Surfaces
+## Recorded Notion Collaboration Surfaces
 
 | Surface | Role in the product |
 | --- | --- |
@@ -24,11 +38,13 @@ These surfaces are useful because Web GPT can read and write them through Notion
 | --- | --- | --- | --- |
 | Code, branch, commit, PR, diff, tests | GitHub | Reference and project-state summary | Link evidence only |
 | Task, run, tool call, approval, artifact, evaluation, audit | AgentOps MIS SQLite/API | Summary, link, candidate follow-up | Primary authority |
-| Reviewed project decision, requirement, risk, backlog, handoff | Notion Project Ledger plus `docs/project/` | Collaboration authority after review | May ingest as candidate/project context |
+| Reviewed project decision, requirement, risk, backlog, handoff | Current platform authorities named above; Notion and `docs/project/` retain candidate or historical context only | Candidate collaboration and provenance | May ingest as candidate/project context; cannot select current priority |
 | Raw chat, model suggestion, temporary idea | ChatGPT Project / conversations | Context or candidate only | Never authority until reviewed |
 | External connector capability and scope | External Base Registry plus versioned manifest | Human-readable registry | Enforced connector trust/readiness gate |
 
-Notion is allowed to become the product-memory collaboration layer. It must not become the source of truth for runtime execution, approval wall state, delivery readiness, or audit evidence.
+Notion may remain a product-memory collaboration layer. It is not the source of
+truth for current release state, defects, decisions, backlog, handoff, runtime
+execution, Approval Wall state, delivery readiness, or audit evidence.
 
 ## Web GPT Collaboration Flow
 
@@ -46,8 +62,12 @@ Use Notion as the bridge when a Web GPT conversation produces useful project sta
    - `External Base ID` when applicable
    - `Evidence Hash` or source link when available
 4. Local Codex/MIS reads the item as a candidate, compares it with GitHub and MIS ledger evidence, and records conflicts or duplicate relationships.
-5. A human reviewer promotes the item to `Approved` or `Implemented` only when evidence matches.
-6. MIS may create tasks, memory candidates, or agent plans from approved or explicitly selected proposed items, but external content cannot auto-promote itself.
+5. A human reviewer may mark the Notion item `Approved` or `Implemented` only
+   when evidence matches; that external label still cannot override the current
+   platform authorities.
+6. MIS may create tasks, memory candidates, or agent plans from explicitly
+   selected items, but external content cannot auto-promote itself or select
+   current priority.
 
 ## Connector Modes
 
@@ -112,16 +132,20 @@ Use Notion as the bridge when a Web GPT conversation produces useful project sta
 - Project-memory import is not allowed to ingest full private chats, full transcripts, full prompts, full raw responses, or raw customer material.
 - Notion `Approved` is not enough for runtime claims; runtime claims must be verified against MIS runs, runtime events, evaluations, artifacts, and audit logs.
 - Conflicted or stale Notion items must be treated as blocked candidates.
-- `Canonical=true` in Notion means project-memory canonical, not execution-ledger canonical.
+- `Canonical=true` in Notion is an external collaboration label only. Relative
+  to this repository it remains candidate or historical context until the
+  current platform authorities are updated through governed evidence.
 
-## Current Product Use
+## Bounded Candidate Collaboration Use
 
-For now, use Notion as a collaboration channel with Web GPT:
+Notion may be used as a candidate collaboration channel with Web GPT:
 
 - Web GPT can help organize project deltas, decisions, risks, and handoffs in Notion.
 - Codex can read Notion as context, then verify against local repo and MIS ledger before acting.
 - MIS can export safe summaries back to Notion through the existing dry-run/prepared-action export path.
-- The user can use Notion to coordinate across conversations, while MIS keeps the agent execution record.
+- The user can use Notion to coordinate across conversations, while MIS keeps
+  the agent execution record and the platform documents keep current release,
+  defect, decision, and backlog authority.
 
 ## Implementation Notes
 
@@ -136,19 +160,32 @@ Existing local support:
 - `POST /api/integrations/notion/sync-tasks`
 - `POST /api/integrations/notion/export-report`
 
-Next implementation slice should add a read-only Project Ledger preview:
+## Historical Preview Proposal — Not Current Priority
+
+The old component proposal suggested a read-only Project Ledger preview:
 
 - `GET /api/integrations/notion/project-memory/status`
 - `POST /api/integrations/notion/project-memory/preview`
 - `POST /api/integrations/notion/project-memory/import-candidates`
 
-The first slice should remain dry-run/read-only unless the user explicitly authorizes a live Notion write path.
+That proposal is retained for provenance only. It is not a current next action,
+and the endpoints above must not be scheduled from this document. Any new Notion
+work requires a newly verified Agent Plan sourced from
+`docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md` and must remain
+dry-run/read-only unless the user explicitly authorizes a live Notion write
+path.
+
+Current Notion component recommendation: **none**.
 
 ## Acceptance
 
-- Notion Project Memory is documented as a Web GPT collaboration layer.
+- Notion Project Memory is documented as a historical/candidate Web GPT
+  collaboration layer, not current project authority.
+- Current release, defect, decision, and executable-backlog authority points to
+  the three platform documents named in the preamble.
 - MIS runtime ledger remains authoritative for execution evidence.
 - External Base Registry / manifest model remains the bridge between Notion and MIS.
 - Existing Notion export remains safe by default.
 - Future live writes require prepared-action approval and token omission.
-- CI can verify this boundary without calling Notion or storing credentials.
+- CI can verify this boundary without calling Notion or storing credentials and
+  without emitting the historical preview proposal as a current next action.

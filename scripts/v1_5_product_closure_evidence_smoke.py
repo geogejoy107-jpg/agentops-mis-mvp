@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Verify v1.5's eight product-closure items still have evidence coverage.
+"""Verify the historical v1.5 items retain component-evidence coverage.
 
 This is a static, CI-safe evidence matrix. It does not prove every runtime path
-by itself; it prevents the product closure spec from drifting away from the
-actual implementation, smokes, and runbooks that carry the stronger evidence.
+or current release readiness; it preserves traceability between the superseded
+v1.5 plan and implementation checks that remain useful.
 """
 from __future__ import annotations
 
@@ -81,6 +81,10 @@ def main() -> int:
     ci_text = CI_WORKFLOW.read_text(encoding="utf-8")
 
     require(SPEC.exists(), "closure spec missing", failures)
+    require("SUPERSEDED_PROJECT_HISTORY" in spec_text, "closure spec must be explicitly superseded", failures)
+    require("docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md" in spec_text, "closure spec missing current exact-matrix pointer", failures)
+    require("docs/templates/platform/DEFECT_LEDGER_V1.md" in spec_text, "closure spec missing current defect-ledger pointer", failures)
+    require("docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md" in spec_text, "closure spec missing current decisions pointer", failures)
     require(has_all(spec_text, [f"### {i}. " for i in range(1, 9)]), "closure spec must keep all eight numbered items", failures)
 
     items = [
@@ -307,10 +311,10 @@ def main() -> int:
     require(current_code_command in release_text, "release evidence packet missing current-code product evidence command", failures)
     require(current_code_command not in ci_text, "current-code live product evidence must remain manual-live and out of CI", failures)
 
-    output = json.dumps({"operation": "v1_5_product_closure_evidence", "ok": not failures, "evidence_class": "static_ci_matrix", "product_readiness_proof": False, "items": items, "failures": failures, "safety": {"read_only": True, "ledger_mutated": False, "live_execution_performed": False, "token_omitted": True}}, ensure_ascii=False, indent=2)
+    output = json.dumps({"operation": "historical_v1_5_component_coverage", "ok": not failures, "candidate_state": "NOT_RELEASED", "evidence_class": "historical_static_ci_matrix", "product_readiness_proof": False, "release_authority": False, "items": items, "failures": failures, "safety": {"read_only": True, "ledger_mutated": False, "live_execution_performed": False, "token_omitted": True}}, ensure_ascii=False, indent=2)
     require(not any(pattern.search(output) for pattern in SECRET_PATTERNS), "evidence output leaked token-like material", failures)
     if failures:
-        output = json.dumps({"operation": "v1_5_product_closure_evidence", "ok": False, "evidence_class": "static_ci_matrix", "product_readiness_proof": False, "items": items, "failures": failures, "safety": {"read_only": True, "ledger_mutated": False, "live_execution_performed": False, "token_omitted": True}}, ensure_ascii=False, indent=2)
+        output = json.dumps({"operation": "historical_v1_5_component_coverage", "ok": False, "candidate_state": "NOT_RELEASED", "evidence_class": "historical_static_ci_matrix", "product_readiness_proof": False, "release_authority": False, "items": items, "failures": failures, "safety": {"read_only": True, "ledger_mutated": False, "live_execution_performed": False, "token_omitted": True}}, ensure_ascii=False, indent=2)
     print(output)
     return 0 if not failures else 1
 

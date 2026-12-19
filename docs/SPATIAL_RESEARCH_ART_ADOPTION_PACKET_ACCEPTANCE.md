@@ -1,5 +1,18 @@
 # Spatial Research Art Adoption Packet Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice applies the concrete open-source adoption packet flow to PR #23,
@@ -66,9 +79,9 @@ git diff --check
 - Existing Pixel Office and spatial semantic-contract authority remain
   unchanged.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-If the product still wants the advanced spatial art direction, rebuild one
-first-party source-only slice on current main: no PNG outputs, no direct PR #23
-merge, no route replacement, and a UI smoke proving the formal MIS routes remain
-authoritative.
+The recorded follow-up, conditional on retaining the advanced spatial art
+direction, was to rebuild one first-party source-only slice on that mainline:
+no PNG outputs, no direct PR #23 merge, no route replacement, and a UI smoke
+proving the formal MIS routes remained authoritative.

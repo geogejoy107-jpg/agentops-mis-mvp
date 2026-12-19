@@ -1,5 +1,18 @@
 # Pixel Operating Map Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 Date: 2026-06-16
 Scope: v1.3 acceptance pass for the current Pixel Operating Map implementation.
 
@@ -49,7 +62,9 @@ Scope: v1.3 acceptance pass for the current Pixel Operating Map implementation.
 - npm reports 3 high severity audit findings after install. Dependency audit and remediation should be handled separately from this map acceptance pass.
 - The current working tree may include local post-v1.3 workflow changes from adjacent demo work; this document validates the Pixel Operating Map acceptance boundary only.
 
-## Next Recommended Work
+## Historical Next Recommended Work — Not Current Priority
+
+The recorded follow-up backlog was:
 
 ### v1.4
 

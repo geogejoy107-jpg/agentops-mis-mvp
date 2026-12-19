@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Verify the v1.5 release freeze and merge-check protocol.
+"""Verify the retained v1.5 freeze record and generic merge-check gates.
 
-Default mode is CI-safe: it verifies that the freeze protocol is documented,
-that hardening-only scope is explicit, and that the release command chain knows
-about this gate. Strict mode is for final RC/merge review and requires a clean
-tree, green current-head CI, and remote branch protection or rulesets that
-require checks before merge.
+Default mode is CI-safe: it verifies that the old freeze is explicitly
+historical, that its hardening boundaries remain documented, and that the
+release command chain knows about this regression gate. Strict mode verifies a
+clean tree, green checkout-head CI, and remote branch protection or rulesets;
+it never advances the current platform candidate from NOT_RELEASED.
 """
 from __future__ import annotations
 
@@ -30,6 +30,10 @@ CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 RELEASE_SCRIPT = ROOT / "scripts" / "release_evidence_packet_smoke.py"
 THIS_COMMAND = "python3 scripts/release_freeze_protocol_smoke.py"
 STRICT_COMMAND = "python3 scripts/release_freeze_protocol_smoke.py --require-clean --require-green-ci --require-remote-checks"
+CURRENT_CANDIDATE_STATE = "NOT_RELEASED"
+CURRENT_RELEASE_AUTHORITY = "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+CURRENT_DEFECT_AUTHORITY = "docs/templates/platform/DEFECT_LEDGER_V1.md"
+CURRENT_DECISIONS_AUTHORITY = "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
 
 SECRET_PATTERNS = [
     re.compile(r"Authorization:", re.IGNORECASE),
@@ -48,6 +52,8 @@ REQUIRED_CI_COMMANDS = [
     "python3 scripts/release_branch_control_smoke.py",
     "python3 scripts/release_freeze_protocol_smoke.py",
     "python3 scripts/github_ci_evidence_smoke.py",
+    "python3 scripts/release_effective_state_smoke.py",
+    "python3 scripts/final_pack_closure_state_smoke.py",
     "python3 scripts/clean_machine_rc_smoke.py",
     "python3 scripts/release_evidence_packet_smoke.py",
     "python3 scripts/merge_readiness_status_smoke.py",
@@ -206,8 +212,8 @@ def remote_required_checks() -> dict[str, Any]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-clean", action="store_true", help="Fail if the working tree is dirty.")
-    parser.add_argument("--require-green-ci", action="store_true", help="Fail unless current HEAD has completed successful CI evidence.")
-    parser.add_argument("--require-remote-checks", action="store_true", help="Fail unless branch protection or rulesets require checks before merge.")
+    parser.add_argument("--require-green-ci", action="store_true", help="Fail unless the checkout HEAD has completed successful CI evidence.")
+    parser.add_argument("--require-remote-checks", action="store_true", help="Fail unless branch protection or rulesets require checks before merge; this does not advance release state.")
     return parser.parse_args()
 
 
@@ -229,14 +235,30 @@ def main() -> int:
 
     require(FREEZE_DOC.exists(), "missing docs/RELEASE_FREEZE_PROTOCOL.md", failures)
     for phrase in [
-        "Freeze status: `ACTIVE_HARDENING_FREEZE`",
+        "Status: **SUPERSEDED_PROJECT_HISTORY**.",
+        "Historical declared freeze status: `ACTIVE_HARDENING_FREEZE`",
+        "Historical branch: `codex/agent-gateway-kb-demo`",
+        "Current candidate state: **NOT_RELEASED**",
+        CURRENT_RELEASE_AUTHORITY,
+        CURRENT_DEFECT_AUTHORITY,
+        CURRENT_DECISIONS_AUTHORITY,
         "Allowed During Freeze",
         "Forbidden During Freeze",
-        "not `READY_TO_MERGE` until remote repository protection",
+        "regression evidence only",
         STRICT_COMMAND,
         "raw credentials",
     ]:
         require(phrase in freeze_doc, f"freeze protocol missing phrase: {phrase}", failures)
+    require(
+        "Freeze status: `ACTIVE_HARDENING_FREEZE`" not in freeze_doc,
+        "historical freeze is still presented with an unqualified current status field",
+        failures,
+    )
+    require(
+        "Branch: `codex/agent-gateway-kb-demo`" not in freeze_doc,
+        "historical branch is still presented with an unqualified current branch field",
+        failures,
+    )
     for command in REQUIRED_CI_COMMANDS:
         require(command in ci_text, f"CI workflow missing required command: {command}", failures)
     require(THIS_COMMAND in release_script, "release evidence manifest missing freeze protocol smoke", failures)
@@ -259,11 +281,20 @@ def main() -> int:
         "operation": "release_freeze_protocol_smoke",
         "branch": branch,
         "head_sha": head_sha,
-        "freeze": {
-            "status": "ACTIVE_HARDENING_FREEZE" if "ACTIVE_HARDENING_FREEZE" in freeze_doc else "UNKNOWN",
+        "candidate_state": CURRENT_CANDIDATE_STATE,
+        "current_authority": {
+            "release_truth": CURRENT_RELEASE_AUTHORITY,
+            "defects": CURRENT_DEFECT_AUTHORITY,
+            "decisions_and_backlog": CURRENT_DECISIONS_AUTHORITY,
+        },
+        "historical_freeze": {
+            "classification": "SUPERSEDED_PROJECT_HISTORY",
+            "declared_status_recorded": "Historical declared freeze status: `ACTIVE_HARDENING_FREEZE`" in freeze_doc,
+            "declared_branch_recorded": "Historical branch: `codex/agent-gateway-kb-demo`" in freeze_doc,
             "baseline_sha_recorded": bool(re.search(r"Baseline reviewed SHA:\s*`[0-9a-f]{40}`", freeze_doc)),
-            "authoritative_sha_source": "git rev-parse HEAD",
+            "checkout_sha_source": "git rev-parse HEAD",
             "hardening_only_scope_documented": "Allowed During Freeze" in freeze_doc and "Forbidden During Freeze" in freeze_doc,
+            "can_advance_current_release": False,
         },
         "upstream_sync": upstream,
         "working_tree_entries": len(status),

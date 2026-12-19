@@ -1,5 +1,10 @@
 schema_version: '1.1'
 canonical: false
+classification: HISTORICAL_RESEARCH_EVIDENCE
+current_candidate_state: NOT_RELEASED
+current_release_authority: docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md
+current_defect_authority: docs/templates/platform/DEFECT_LEDGER_V1.md
+current_decisions_authority: docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md
 repository: geogejoy107-jpg/agentops-mis-mvp
 base_branch: codex/agent-gateway-kb-demo
 frozen_product_commit: 4a4a96dc079d7d178894902626728648e73441b2

@@ -1,0 +1,160 @@
+line: career
+LINE_COMPLETE: false
+line_status: INTEGRATION_PENDING
+current_candidate_state: NOT_RELEASED
+current_truth_authority: docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md
+repository: geogejoy107-jpg/agentops-mis-mvp
+branch: integration/template-platform-int002
+base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
+reviewed_head: 2181e9c870c109e09c126b832feea7e540d83785
+reviewed_head_scope: C2_SOURCE_ONLY_NOT_FINAL_INTEGRATION_OR_RELEASE
+head_commit: null # self-referential commit IDs cannot be embedded; delivery reports exact git readback
+reviewed_predecessor: 16751a53c94e795d6c4b7baebe635399494bc95e
+reviewed_predecessor_boundary: second_exact_review_rejected_four_p1_findings_superseded_by_2181e9c_exact_fix
+local_successor_source_commit: 2181e9c870c109e09c126b832feea7e540d83785
+local_successor_review: INDEPENDENT_SPEC_CONFORMANCE_APPROVED_P0_P1_P2_ZERO
+final_integration_review: PENDING
+pr: null
+target_branch: main
+manifest_version: template-manifest/v1
+profile_versions:
+  - bdci_2026_career@1.0.0
+shared_contract_versions:
+  manifest: template-manifest/v1
+  api: template-platform-api/v1
+  event: template-event/v1
+  runtime: openjiuwen-runtime/v1
+  migration: template-migration/v1
+  profile: product-profile/v1
+files_changed:
+  - templates/career_sim/**
+  - profiles/bdci_2026_career/**
+  - tests/templates/career_sim/**
+  - docs/templates/career_sim/**
+migrations:
+  - career_sim.migration_initial_v1
+api_changes:
+  - career-api/v1 SDK handler registrations (14 typed routes)
+  - authenticated persisted report read
+  - Admin plus Core-terminal-bound official submission export
+ui_routes:
+  - /solutions/career_sim/* (20 registered page descriptors)
+real_integrations:
+  - name: local SQLite persistence and recovery
+    status: PASS
+    receipt: unit and restart/replay test evidence on exact commit
+  - name: deterministic offline/reference Career simulator
+    status: PASS_OFFLINE_REFERENCE_ONLY
+    receipt: 48-month, restart, replay and multiseed test evidence on exact commit
+  - name: official Career simulator
+    status: NOT_AVAILABLE
+    receipt: null
+  - name: shared openJiuwen runtime
+    status: LOCAL_UPSTREAM_SMOKE_ONLY
+    receipt: pinned upstream no-provider TeamRuntime example passed; no governed Career runtime or MIS receipt exists
+  - name: frozen C0 TemplateSDK compatibility
+    status: PASS_FROZEN_COMMIT_ONLY
+    receipt: exact hardened C0 git object fc7882adad2fae96309df70b7db66c7384abaa53 exported with git archive; sibling index clean
+    integration_claim: false
+  - name: C0 public-key official composition verification
+    status: PASS_INTERNAL_PROTOCOL_ONLY
+    receipt: real TrustedCoreReceiptVerifier Ed25519 compatibility test on exact archived C0 object, including composition/monthly/terminal purposes
+    official_distribution_verified: false
+tests:
+  passed:
+    - exact C2 source successor 2181e9c passed independent focused regressions 5/5 plus one real SIGTERM-ignoring subprocess kill-fallback probe with exitcode -9
+    - provisional C0 integration object 896aacf passed Career 89/89 and Career HTTP 11/11 on each of Python 3.11 and 3.14; it is not the final integration object and must be replaced by final-successor evidence after C3 integration
+    - exact 7df8400f full matrix passed 420 tests plus two skips per interpreter, including Career 78/78; 840/four skips total
+    - real three-manifest same-workspace lifecycle/isolation/restart gate passed on Python 3.11 and 3.14
+    - frontend production build transformed 2294 modules and shared bridge smoke passed 156 checks with credential/database/environment/network readiness false
+    - existing Career grants fail closed on each resolve after disable, uninstall, registry drift or frozen-manifest drift
+    - Career runtime-health remains 503/degraded with false success omitted
+    - Python 3.11 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
+    - Python 3.14 shared template runtime suite (26 passed, 0 skipped; jsonschema 4.25.1 isolated verification environment)
+    - JSON Schema Draft 2020-12 manifest/profile validation
+    - frozen dependency-free manifest/profile semantic validation
+    - production exact-class monkeypatch/same-path fake verifier rejection
+    - MemoryReview unsigned/forged/tampered/wrong-purpose/binding/revocation negatives and real C0 Ed25519 positive
+    - Python 3.11 and 3.14 compile
+    - git diff/check, exact path-scope and secret-pattern gates
+  failed: []
+  skipped:
+    - official simulator real 48-month acceptance (external distribution/version unavailable; the process-isolated execution candidate is not release evidence, does not claim atomic verify-and-execute on a mutable filesystem, and production acceptance/export remain disabled pending the complete DoF receipt suite)
+    - mutation-complete authenticated shared AppShell browser E2E (bounded read UI passes on exact a66d9a87 evidence)
+    - shared openJiuwen real run (external/shared runtime gate)
+source_successor_review: EXACT_2181E9C_INDEPENDENT_SPEC_CONFORMANCE_APPROVED_P0_P1_P2_ZERO
+security_review: SOURCE_SUCCESSOR_FINDINGS_CLOSED_FINAL_INTEGRATION_SECURITY_REVIEW_PENDING
+concurrency_recovery_review: EXACT_2181E9C_TERM_JOIN_KILL_JOIN_FINAL_LIVENESS_PASS
+domain_review: EXACT_2181E9C_SOURCE_SCOPE_APPROVED_FINAL_INTEGRATION_REVIEW_PENDING
+integration_evidence_object: 7df8400f696f58a5ee8dc99b803e78da18f6fac0
+audit_implementation_lineage: [2d3501b9c86ccbe7e375967787d9bc15c244a513, 87a95d9d7a8ae87aa2dd91c9e155584a03f4522a, 1ba58e558a78bde24f00e768bc7c89fead226070]
+packaging_evidence_ancestor: 89162a900cce51b9722a13252740cb58db128d12
+independent_reviewed_parent: 3809747e0f52d0c25c40912f2356701ab8304e9e
+open_defects:
+  p0:
+    - id: CUR-C2-001
+      state: READ_ONLY_FAIL_CLOSED
+      prerequisites:
+        - one canonical domain-intent hash
+        - side effects bound to C0 resume
+        - Career identifiers and project binding aligned with the native C0 graph
+        - domain-specific least-privilege permissions instead of generic templates:write
+  p1: []
+  p2: []
+  p3: []
+closed_source_findings:
+  - governed_export_must_enforce_the_global_disable_and_reject_test_trust
+  - worker_shutdown_requires_kill_fallback_and_final_liveness_proof
+  - health_c0_verified_language_requires_production_service_trust_and_fresh_c0_reverification
+  - official_replay_response_must_reject_reserved_extras_and_cannot_override_service_owned_truth_fields
+internal_release_gates:
+  - final_integration_commit_exact_object_review
+  - mutable_filesystem_atomic_verify_and_execute_is_not_claimed_by_the_pre_and_post_digest_guards
+  - signed_recovery_replay_multiseed_leakage_and_independent_score_receipts_bound_to_terminal_acceptance
+  - official_acceptance_and_export_must_remain_disabled_until_every_gate_is_closed
+provenance:
+  tracked_candidate_source_commit: 0000000000000000000000000000000000000000
+  meaning: unbuilt candidate sentinel; not a source claim
+  c0_dependency_commit: fc7882adad2fae96309df70b7db66c7384abaa53
+  c0_export_rule: exact object must exist and be exported with git archive; sibling index must be clean, while mutable sibling HEAD/worktree is never imported
+  production_verifier_rule: service/workflow factories accept no caller verifier and retain none on the returned service; every governed verification obtains fresh exact C0 trust through module-private state, while production mount rejects test-only injection and post-factory attributes cannot alter trust
+  release_requirement: governed packager stamps exact reviewed commit and recomputes manifest integrity in the release artifact
+docs:
+  - ACCEPTANCE_MATRIX.md
+  - README.md
+  - ARCHITECTURE.md
+  - API_CLI.md
+  - OPERATIONS.md
+  - SECURITY.md
+  - OFFICIAL_SIMULATOR_INTEGRATION.md
+  - RELEASE_NOTES_1.0.0.md
+operations:
+  - migration dry-run/readback
+  - restart/reconcile
+  - backup/restore/rollback
+  - degraded official integration health
+artifacts: []
+memory_candidates: []
+change_requests:
+  - complete episode-bound/mutation composition with authenticated Core and shared outbox dependencies, then run exact-head browser E2E
+  - C0 fault-inject the reliable dual-write protocol across domain/Core crash boundaries
+  - rerun C0 UI dependency audit on the exact integration head (current C0 candidate reports 0 vulnerabilities)
+  - exact authorized official Career simulator distribution/version
+  - preserve exact independent review for any future runtime-code change; exact 2181e9c is independently approved only as the C2 source object and the final integration object still requires review
+  - retain fresh-database Career HTTP 200 and authenticated Playwright read-UI evidence while adding mutation coverage
+known_product_boundaries:
+  - not for real hiring, firing, promotion or sensitive employee decisions
+  - simulated outcomes do not predict real life
+  - episode-bound and mutation surfaces remain declared unavailable pending complete Core composition
+  - shared outbox external readback remains a release boundary
+  - exact 2181e9c C2 source object is independently APPROVED with P0/P1/P2 zero; the retained exact 1ba58e55 integration evidence is historical and neither object is release authorization
+remaining_work:
+  - provide and authorize exact official/target Career simulator
+  - pass real official 48-month/restart/replay/multiseed/independent-score acceptance
+  - integrate and run through C0 shared openJiuwen runtime
+  - complete episode-bound/mutation API/CLI composition and run UI E2E at integration head
+  - pass C0 shared outbox adapter crash/restart/idempotent reconciliation fault injection
+  - confirm C0 shared UI audit remains at 0 vulnerabilities after integration
+  - retain the exact-2181e9c C2 source approval and independently review the final integrated exact object
+  - create Draft PR and complete cross-template/release gates in C0
+canonical: false

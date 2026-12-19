@@ -19,23 +19,31 @@ ROOT = Path(__file__).resolve().parents[1]
 
 REQUIRED_FRAGMENTS = {
     "docs/NOTION_PROJECT_MEMORY_CONNECTOR_LAYER.md": [
+        "Status: **HISTORICAL_PROJECT_EVIDENCE**.",
+        "Current candidate state: **NOT_RELEASED**",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DEFECT_LEDGER_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "Web GPT",
         "Notion Project Ledger",
         "AgentOps MIS SQLite/API",
         "Authority Model",
         "prepared-action approval",
-        "Project Ledger preview",
-        "project-memory canonical",
+        "Historical Preview Proposal — Not Current Priority",
+        "Current Notion component recommendation: **none**",
     ],
     "docs/project/CHATGPT_PROJECT_INSTRUCTIONS.md": [
-        "Notion MIS Project Ledger",
-        "Canonical=false",
-        "Inbox",
-        "Proposed",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DEFECT_LEDGER_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
+        "retain reviewed project history",
     ],
     "docs/project/PROJECT_OPERATING_RULES.md": [
-        "Notion MIS Project Ledger",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DEFECT_LEDGER_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "AgentOps MIS SQLite/API",
+        "Historical project governance",
     ],
     "docs/API_SPEC.md": [
         "POST /api/integrations/notion/sync-memory-candidates",
@@ -58,6 +66,10 @@ REQUIRED_FRAGMENTS = {
 FORBIDDEN_DOC_FRAGMENTS = [
     "Notion is the runtime authority",
     "Notion owns runtime execution",
+    "Collaboration authority after review",
+    "Next implementation slice should add",
+    "## Current Notion Surfaces",
+    "## Current Product Use",
     "store full prompt",
     "store full raw response",
     "commit NOTION_TOKEN",
@@ -96,7 +108,16 @@ def main() -> int:
     payload = {
         "operation": "notion_project_memory_connector_layer_smoke",
         "ok": not failures,
-        "contract": "Notion Project Memory is a Web GPT/human collaboration layer; MIS remains execution-ledger authority.",
+        "classification": "HISTORICAL_PROJECT_EVIDENCE",
+        "candidate_state": "NOT_RELEASED",
+        "contract": "Notion Project Memory is candidate/historical Web GPT collaboration context; current platform documents and MIS execution ledgers retain their respective authority.",
+        "current_authority": {
+            "release_truth": "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+            "defects": "docs/templates/platform/DEFECT_LEDGER_V1.md",
+            "decisions_and_backlog": "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
+        },
+        "current_recommendation": None,
+        "current_recommendation_source": "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "evidence": {
             "fragment_results": fragment_results,
             "forbidden_doc_fragment_hits": forbidden_hits,
@@ -109,10 +130,10 @@ def main() -> int:
             "raw_prompt_omitted": True,
             "raw_response_omitted": True,
         },
-        "recommended_next": [
-            "Add a read-only Project Ledger preview endpoint before any live sync.",
-            "Map Notion Inbox/Proposed entries to MIS candidates, not canonical runtime facts.",
-            "Use prepared-action approval before any real Notion writeback.",
+        "historical_preview_notes": [
+            "The old read-only Project Ledger preview proposal is provenance, not current priority.",
+            "Notion Inbox/Proposed entries remain candidates, not current platform facts.",
+            "Any future live Notion writeback still requires prepared-action approval.",
         ],
         "failures": failures,
     }

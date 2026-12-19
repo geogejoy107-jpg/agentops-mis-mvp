@@ -11,6 +11,7 @@ from template_runtime.openjiuwen_runtime import (
     OpenJiuwenRuntimeService,
 )
 from template_runtime.platform import TemplatePlatformService
+from template_runtime.protocols import RuntimeState
 
 from test_contracts import manifest
 from test_platform_service import versioned_manifest
@@ -23,6 +24,9 @@ CREATE TABLE approvals (
     subject_type TEXT,
     subject_id TEXT,
     subject_hash TEXT,
+    task_id TEXT,
+    requested_by_agent_id TEXT,
+    expires_at TEXT,
     run_id TEXT
 );
 CREATE TABLE runs (
@@ -47,12 +51,14 @@ CREATE TABLE prepared_actions (
     action_id TEXT PRIMARY KEY,
     approval_id TEXT,
     workspace_id TEXT,
+    task_id TEXT,
     run_id TEXT,
     requested_by_agent_id TEXT,
     action_type TEXT,
     target_resource TEXT,
     action_hash TEXT,
-    status TEXT
+    status TEXT,
+    expires_at TEXT
 );
 """
 
@@ -62,11 +68,37 @@ class FakeProvider:
         self.resume_calls = 0
         self.reconcile_calls = 0
 
-    def start(self, request):
-        return {"state": "completed", "output_ref": "artifact:artifact_output"}
+    def capabilities(self):
+        return {
+            "schema_version": "openjiuwen-gateway-capabilities/v1",
+            "status": "ready",
+            "runtime_contract_version": "openjiuwen-runtime/v1",
+            "openjiuwen_version": OPENJIUWEN_PINNED_VERSION,
+            "capabilities": {
+                "start_intent_token": True,
+                "start_reconcile": True,
+                "interrupt_intent_token": True,
+                "interrupt_reconcile": True,
+                "resume_intent_token": True,
+                "resume_reconcile": True,
+                "cancel_intent_token": True,
+                "cancel_reconcile": True,
+            },
+            "read_only_probe": True,
+        }
 
-    def interrupt(self, runtime_request_id, reason):
-        return {"state": "interrupted", "checkpoint_ref": "checkpoint_1"}
+    def start(self, request):
+        return {
+            "state": "completed",
+            "output_ref": "artifact:artifact_output",
+            "start_intent_token": request["start_intent_token"],
+        }
+
+    def interrupt(self, runtime_request_id, reason, interrupt_intent_token):
+        return {
+            "state": "interrupted", "checkpoint_ref": "checkpoint_1",
+            "interrupt_intent_token": interrupt_intent_token,
+        }
 
     def resume(self, runtime_request_id, checkpoint_ref, resume_intent_token):
         self.resume_calls += 1
@@ -82,7 +114,9 @@ class FakeProvider:
         }
 
     def reconcile(
-        self, runtime_request_id, resume_intent_token=None, cancel_intent_token=None
+        self, runtime_request_id, resume_intent_token=None, cancel_intent_token=None,
+        start_intent_token=None,
+        interrupt_intent_token=None,
     ):
         self.reconcile_calls += 1
         return {
@@ -90,6 +124,11 @@ class FakeProvider:
             "output_ref": "artifact:artifact_output",
             **({"resume_intent_token": resume_intent_token} if resume_intent_token else {}),
             **({"cancel_intent_token": cancel_intent_token} if cancel_intent_token else {}),
+            **({"start_intent_token": start_intent_token} if start_intent_token else {}),
+            **({
+                "state": "interrupted", "checkpoint_ref": "checkpoint_1",
+                "interrupt_intent_token": interrupt_intent_token,
+            } if interrupt_intent_token else {}),
         }
 
 
@@ -125,7 +164,11 @@ class TemplateAPITests(unittest.TestCase):
         status: str = "approved",
     ) -> None:
         self.conn.execute(
-            "INSERT INTO prepared_actions VALUES(?,?,?,?,?,?,?,?,?)",
+            """INSERT INTO prepared_actions(
+                   action_id,approval_id,workspace_id,run_id,
+                   requested_by_agent_id,action_type,target_resource,
+                   action_hash,status
+               ) VALUES(?,?,?,?,?,?,?,?,?)""",
             (
                 action_id,
                 approval_id,
@@ -171,6 +214,51 @@ class TemplateAPITests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(runtime_health["contract_version"], "openjiuwen-runtime/v1")
         self.assertFalse(runtime_health["false_success"])
+        provider = FakeProvider()
+        runtime = OpenJiuwenRuntimeService(
+            self.conn,
+            provider=provider,
+            version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
+            python_version_probe=lambda: (3, 11),
+        )
+        runtime_health, status = handle_template_get(
+            self.conn,
+            "/api/v1/templates/runtime/health",
+            {},
+            workspace_id="ws_1",
+            runtime_service=runtime,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(runtime_health["status"], "ready")
+        self.assertTrue(runtime_health["provider_ready"])
+        self.assertEqual(
+            runtime_health["provider_capability_probe"],
+            {"state": "ready", "method": "GET", "read_only": True},
+        )
+        self.assertEqual(
+            runtime_health["remote_openjiuwen_version"], OPENJIUWEN_PINNED_VERSION
+        )
+        class FailingProbeProvider(FakeProvider):
+            def capabilities(self):
+                raise RuntimeError("remote secret")
+
+        degraded_runtime = OpenJiuwenRuntimeService(
+            self.conn,
+            provider=FailingProbeProvider(),
+            version_probe=lambda: OPENJIUWEN_PINNED_VERSION,
+            python_version_probe=lambda: (3, 11),
+        )
+        runtime_health, status = handle_template_get(
+            self.conn,
+            "/api/v1/templates/runtime/health",
+            {},
+            workspace_id="ws_1",
+            runtime_service=degraded_runtime,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(runtime_health["status"], "degraded")
+        self.assertFalse(runtime_health["provider_ready"])
+        self.assertNotIn("remote secret", repr(runtime_health))
         metrics, status = handle_template_get(
             self.conn,
             "/api/v1/templates/metrics",
@@ -236,7 +324,9 @@ class TemplateAPITests(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertEqual(prepared["next_action"], "request_mis_approval")
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             (
                 "approval_1",
                 "approved",
@@ -288,7 +378,9 @@ class TemplateAPITests(unittest.TestCase):
             },
         )
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             (
                 "approval_revoke",
                 "approved",
@@ -340,7 +432,9 @@ class TemplateAPITests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             (
                 "approval_consume",
                 "approved",
@@ -428,7 +522,9 @@ class TemplateAPITests(unittest.TestCase):
             },
         )
         self.conn.execute(
-            "INSERT INTO approvals VALUES('approval_bad','approved','template_lifecycle',?,'bad','run_1')",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES('approval_bad','approved','template_lifecycle',?,'bad','run_1')""",
             (prepared["operation_id"],),
         )
         self.conn.commit()
@@ -504,7 +600,9 @@ class TemplateAPITests(unittest.TestCase):
             (("audit_1", "runs", "run_1"), ("audit_other", "runs", "run_other")),
         )
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             (
                 "approval_wrong_run",
                 "approved",
@@ -523,7 +621,9 @@ class TemplateAPITests(unittest.TestCase):
         self.assertEqual(payload["error"], "template.action_hash_mismatch")
 
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             (
                 "approval_bound",
                 "approved",
@@ -572,7 +672,9 @@ class TemplateAPITests(unittest.TestCase):
             },
         )
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             ("approval_install", "approved", "template_lifecycle", install["operation_id"], install["action_hash"], "run_1"),
         )
         self.insert_prepared(approval_id="approval_install", operation=install)
@@ -630,7 +732,9 @@ class TemplateAPITests(unittest.TestCase):
             (operation["operation_id"],),
         )
         self.conn.execute(
-            "INSERT INTO approvals VALUES(?,?,?,?,?,?)",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,run_id
+               ) VALUES(?,?,?,?,?,?)""",
             ("approval_restore", "approved", "template_lifecycle", operation["operation_id"], operation["action_hash"], "run_1"),
         )
         self.insert_prepared(
@@ -710,6 +814,12 @@ class TemplateAPITests(unittest.TestCase):
             "policy_hash": policy_hash,
             "idempotency_key": "runtime_key_1",
             "input_ref": "artifact:artifact_input",
+            "expected_output_schema": {
+                "type": "object",
+                "properties": {"summary": {"type": "string"}},
+                "required": ["summary"],
+            },
+            "expected_output_schema_version": "research-summary/v1",
         }
         payload, status = handle_template_post(
             self.conn,
@@ -731,6 +841,10 @@ class TemplateAPITests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         self.assertEqual(payload["state"], "completed")
+        self.assertEqual(payload["output_schema_version"], "research-summary/v1")
+        self.assertEqual(
+            payload["expected_output_schema"], body["expected_output_schema"]
+        )
         self.assertEqual(
             payload["cancel_action_hash"],
             canonical_json_sha256(
@@ -738,6 +852,7 @@ class TemplateAPITests(unittest.TestCase):
             ),
         )
 
+        runtime._set_state("runtime_1", RuntimeState.RUNNING)
         runtime.interrupt("runtime_1", "prepare governed resume")
         runtime.wait_for_approval(
             "runtime_1",
@@ -760,11 +875,21 @@ class TemplateAPITests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(payload["error"], "template.approval_invalid")
         self.conn.execute(
-            "INSERT INTO approvals VALUES('approval_resume','approved','template_runtime','runtime_1',?,'run_runtime')",
+            """INSERT INTO approvals(
+                   approval_id,decision,subject_type,subject_id,subject_hash,
+                   task_id,requested_by_agent_id,run_id
+               ) VALUES('approval_resume','approved','template_runtime','runtime_1',?,
+                        'task_runtime','agent_1','run_runtime')""",
             ("e" * 64,),
         )
         self.conn.execute(
-            "INSERT INTO prepared_actions VALUES('action_1','approval_resume','ws_1','run_runtime','agent_1','template_runtime.resume','runtime_1',?,'approved')",
+            """INSERT INTO prepared_actions(
+                   action_id,approval_id,workspace_id,task_id,run_id,
+                   requested_by_agent_id,action_type,target_resource,
+                   action_hash,status
+               ) VALUES('action_1','approval_resume','ws_1','task_runtime',
+                        'run_runtime','agent_1','template_runtime.resume',
+                        'runtime_1',?,'approved')""",
             ("e" * 64,),
         )
         self.conn.commit()

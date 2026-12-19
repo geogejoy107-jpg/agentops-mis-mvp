@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "codex/**"
+      - "integration/**"
 
 permissions:
   contents: read
@@ -15,6 +16,192 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  template-platform-python:
+    name: Template Platform / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    # Five suites run sequentially with a 300s ceiling each. Keep the job
+    # ceiling above their combined worst-case budget so the failing suite owns
+    # the timeout diagnosis.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - "3.11"
+          - "3.14"
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONHASHSEED: "0"
+      TZ: UTC
+      AGENTOPS_DEPLOYMENT_MODE: local
+      HERMES_ALLOW_REAL_RUN: "false"
+      HERMES_REQUIRE_CONFIRM_RUN: "true"
+      DIFY_ALLOW_REAL_UPLOAD: "false"
+      NOTION_TOKEN: ""
+      NOTION_PARENT_PAGE_ID: ""
+      NOTION_DATABASE_ID: ""
+      AGENTOPS_OPENJIUWEN_GATEWAY_URL: ""
+      AGENTOPS_OPENJIUWEN_GATEWAY_TOKEN: ""
+      AGENTOPS_OPENJIUWEN_GATEWAY_PINNED_IP: ""
+      AGENTOPS_RESEARCH_EXECUTION_GATEWAY_URL: ""
+      AGENTOPS_RESEARCH_EXECUTION_GATEWAY_TOKEN: ""
+      AGENTOPS_RESEARCH_EXECUTION_GATEWAY_PINNED_IP: ""
+      AGENTOPS_RESEARCH_EXECUTION_GATEWAY_SIGNER_KEY_ID: ""
+      AGENTOPS_RESEARCH_EXECUTION_GATEWAY_SIGNER_FINGERPRINT_SHA256: ""
+      AGENTOPS_CORE_RECEIPT_SIGNING_KEY: ""
+      AGENTOPS_CORE_RECEIPT_SIGNING_KEY_ID: ""
+      AGENTOPS_CORE_RECEIPT_TRUST_STORE: ""
+      AGENTOPS_CROSSREF_MAILTO: ""
+      # Research and Career use the frozen sibling directly. Quant's exact C0
+      # gate stays isolated in template-platform-exact-c0 below.
+      AGENTOPS_C0_TEMPLATE_RUNTIME_REPOSITORY: ""
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          path: candidate
+          persist-credentials: false
+
+      - name: Checkout frozen C0 runtime
+        uses: actions/checkout@v4
+        with:
+          ref: fc7882adad2fae96309df70b7db66c7384abaa53
+          fetch-depth: 0
+          path: agentops-mis-template-platform-runtime
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install pinned schema verifier
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          python --version
+          python -m pip install \
+            --disable-pip-version-check \
+            --no-input \
+            "jsonschema==4.26.0"
+          python - <<'PY'
+          from importlib.metadata import version
+          from jsonschema import Draft202012Validator
+          assert version("jsonschema") == "4.26.0"
+          assert Draft202012Validator is not None
+          PY
+          python -m pip check
+          command -v openssl
+          openssl version
+
+      - name: Runtime contracts
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          timeout 300s python -m unittest discover \
+            -s tests/template_runtime -p 'test_*.py' -v
+
+      - name: Research contracts
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          timeout 300s python -m unittest discover \
+            -s tests/templates/research_lab -t . -p 'test_*.py' -v
+
+      - name: Research CLI contracts
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          timeout 300s python -m unittest -v \
+            tests.agentops_mis_cli.test_template_research_cli
+
+      - name: Career contracts
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          timeout 300s python -m unittest discover \
+            -s tests/templates/career_sim -t . -p 'test_*.py' -v
+
+      - name: Quant contracts
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          timeout 300s python -m unittest discover \
+            -s tests/templates/quant_research -t . -p 'test_*.py' -v
+
+      - name: Verify test isolation
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          git diff --check
+          status="$(git status --porcelain=v1 --untracked-files=all)"
+          if [[ -n "$status" ]]; then
+            printf '%s\n' "$status"
+            exit 1
+          fi
+          c0_status="$(git -C "$GITHUB_WORKSPACE/agentops-mis-template-platform-runtime" status --porcelain=v1 --untracked-files=all)"
+          if [[ -n "$c0_status" ]]; then
+            printf '%s\n' "$c0_status"
+            exit 1
+          fi
+
+  template-platform-exact-c0:
+    name: Template Platform exact C0 / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - "3.11"
+          - "3.14"
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONHASHSEED: "0"
+      TZ: UTC
+      AGENTOPS_DEPLOYMENT_MODE: local
+      AGENTOPS_C0_TEMPLATE_RUNTIME_REPOSITORY: ${{ github.workspace }}/c0
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          path: candidate
+          persist-credentials: false
+
+      - name: Checkout frozen C0 runtime
+        uses: actions/checkout@v4
+        with:
+          ref: fc7882adad2fae96309df70b7db66c7384abaa53
+          fetch-depth: 0
+          path: c0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify frozen C0 mount
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          python --version
+          python -m unittest -v \
+            tests.templates.quant_research.test_sdk_integration.SDKIntegrationTests.test_real_c0_frozen_registry_mounts_exact_quant_objects
+          git diff --check
+          candidate_status="$(git status --porcelain=v1 --untracked-files=all)"
+          if [[ -n "$candidate_status" ]]; then
+            printf '%s\n' "$candidate_status"
+            exit 1
+          fi
+          c0_status="$(git -C "$AGENTOPS_C0_TEMPLATE_RUNTIME_REPOSITORY" status --porcelain=v1 --untracked-files=all)"
+          if [[ -n "$c0_status" ]]; then
+            printf '%s\n' "$c0_status"
+            exit 1
+          fi
+
   worker-python-compatibility:
     name: Runtime compatibility (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -324,6 +511,9 @@ jobs:
           timeout 120s python3 scripts/release_branch_control_smoke.py
           timeout 120s python3 scripts/release_freeze_protocol_smoke.py
           timeout 120s python3 scripts/github_ci_evidence_smoke.py
+          timeout 120s python3 scripts/release_effective_state_smoke.py
+          timeout 120s python3 scripts/final_pack_closure_state_smoke.py
+          timeout 120s python3 scripts/current_release_authority_smoke.py
           timeout 120s python3 scripts/clean_machine_rc_smoke.py
           timeout 120s python3 scripts/release_evidence_packet_smoke.py
           timeout 120s python3 scripts/merge_readiness_status_smoke.py

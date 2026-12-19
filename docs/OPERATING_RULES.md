@@ -1,10 +1,25 @@
 # AgentOps MIS Delivery Operating Rules
 
-## Objective
+> Classification: `SUPERSEDED_MVP_HISTORY`
+> Status: frozen classroom-delivery record; **not current operating, branch, or
+> deadline authority**.
+> Current candidate: `NOT_RELEASED`.
+> Current operating rules: repository `AGENTS.md`, `AGENT_WORKFLOW.md`, and the
+> platform exact matrix/defect ledger/product decisions under
+> `docs/templates/platform/`.
+> Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> The old deadline, branch names, ownership, and merge order below must not be
+> executed.
+
+## Historical Objective
 
 Finish a presentable AgentOps MIS project package today, while allowing parallel Codex threads and branches to accelerate work without corrupting the demo, research narrative, or project memory.
 
-## Current Deadline Context
+## Historical Deadline Context
 
 Class presentation is limited to 10 minutes. The suggested structure is:
 

@@ -1,13 +1,18 @@
 # AgentOps MIS UI Benchmark Research 2026
 
-> Status: design research baseline for Gemini implementation  
+> Classification: `HISTORICAL_UI_RESEARCH_EVIDENCE`
+> Status: frozen design-research reference; **not a current implementation plan**
 > Date: 2026-06-21  
-> Product baseline: `codex/agent-gateway-kb-demo`  
+> Product baseline: historical 2026-06 repository state
+> Current candidate: `NOT_RELEASED`
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
 > Scope: product UI, operator UX, information architecture, observability, approvals, workforce, knowledge, gateway, templates, delivery and Pixel Office integration
 
 ## 1. Research objective
 
-AgentOps MIS is no longer a simple dashboard prototype. The current development branch already contains a local-first Agent Gateway, worker fleet, runtime adapters, Commander Work Packages, human review queue, customer delivery board, Run Ledger, Tool Call Ledger, approvals, evaluation, memory, audit and Pixel Office state mapping.
+At the frozen research baseline, AgentOps MIS was no longer a simple dashboard prototype. That repository state already contained a local-first Agent Gateway, worker fleet, runtime adapters, Commander Work Packages, human review queue, customer delivery board, Run Ledger, Tool Call Ledger, approvals, evaluation, memory, audit and Pixel Office state mapping.
 
 The design task is therefore not to make the current pages “more colorful”. It is to turn a growing control plane into a coherent operating system for a small human + AI organization.
 

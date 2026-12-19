@@ -1,30 +1,44 @@
-# Loop Work Packet Decision Acceptance
+# Historical Loop Work Packet Decision Acceptance
+
+> Status: **HISTORICAL_PROJECT_EVIDENCE**.
+> This file preserves the result of a point-in-time implementation slice. Its
+> branch, recorded command results, release label, limitations, and proposed
+> follow-up are not current instructions and cannot advance release state.
+> Current candidate state: **NOT_RELEASED**. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`; current decisions and
+> executable backlog: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 Date: 2026-07-01
 
-Branch: `codex/osbi-loop-decision-mainline`
+Historical branch: `codex/osbi-loop-decision-mainline`
 
-## Slice
+## Historical Slice
 
-This slice ports the smallest useful OSBI loop-decision layer onto current
-`origin/main`. It adds a read-only `agent_work_packet_decision_v1` projection
-for Hermes/OpenClaw/Codex local loop callers so agents can consume the compact
-work packet without scraping the full supervision payload.
+This slice recorded the smallest useful OSBI loop-decision layer that was
+ported onto the then-current `origin/main`. It added a read-only
+`agent_work_packet_decision_v1` projection for Hermes/OpenClaw/Codex local loop
+callers so agents could consume the compact work packet without scraping the
+full supervision payload.
 
-## Boundary
+## Historical Slice Boundary
 
-- Adds `GET /api/operator/loop-supervision?decision=1`.
-- Adds `agentops operator loop-supervision --decision`.
-- Keeps the server copy-only: no shell execution, no live Hermes/OpenClaw run,
+- Added `GET /api/operator/loop-supervision?decision=1`.
+- Added `agentops operator loop-supervision --decision`.
+- Kept the server copy-only: no shell execution, no live Hermes/OpenClaw run,
   no approval decision, no ledger mutation, and no raw prompt/response/token
   persistence.
-- Keeps Research Lab consumption as an optional explicit contract only. Missing
-  `research_lab_consumption` metadata on current main does not force ordinary
-  packets into `record_research_consumption_first`.
-- Does not port the loop-driver decision consumer from the OSBI branch; that is
-  the next separable slice.
+- Kept Research Lab consumption as an optional explicit contract only. Missing
+  `research_lab_consumption` metadata on the then-current main did not force
+  ordinary packets into `record_research_consumption_first`.
+- Did not port the loop-driver decision consumer from the OSBI branch; the old
+  record proposed that work as a later slice.
 
-## Verification
+## Historical Verification
+
+The commands and results below are retained only as evidence for that old
+slice. They do not attest the current checkout or authorize execution of the
+historical branch plan.
 
 ```bash
 python3 -m py_compile server.py agentops_mis_cli/agentops.py
@@ -34,27 +48,33 @@ python3 scripts/secret_scan_smoke.py
 git diff --check
 ```
 
-Results:
+Historical recorded results:
 
 - `py_compile`: pass
 - `operator_loop_supervision_smoke`: pass, no failures, `secret_leaked=false`
-- `release_evidence_packet_smoke`: pass, `release_status=READY_TO_MERGE`
+- `release_evidence_packet_smoke`: then recorded pass with
+  `release_status=READY_TO_MERGE`; this legacy label is superseded and does not
+  override the current platform state **NOT_RELEASED**
 - `secret_scan_smoke`: pass, 0 findings
 - `git diff --check`: pass
 
-## Known Limitations
+## Historical Known Limitations
 
-- The decision projection classifies the next copyable command; it does not run
+- The decision projection classified the next copyable command; it did not run
   the command.
-- Loop-driver consumption of `agent_work_packet_decision_v1` remains a separate
-  v1.5 follow-up slice.
-- Real Hermes/OpenClaw runtime execution is intentionally out of scope for this
-  read-only governance projection.
+- Loop-driver consumption of `agent_work_packet_decision_v1` was left as a
+  separate v1.5 follow-up proposal, not current backlog.
+- Real Hermes/OpenClaw runtime execution was intentionally out of scope for the
+  historical read-only governance projection.
 
-## Next Slice
+## Historical Proposed Next Slice — Not Executable
 
-Port the loop-driver consumer from the OSBI branch after this decision
-projection is merged:
+The following was the proposed follow-up at the time. It is retained as
+provenance only and must not be scheduled or executed as current backlog. Any
+new work must be selected from the current platform authorities listed above.
+
+Historical proposal: port the loop-driver consumer from the OSBI branch after
+that decision projection was merged:
 
 - fetch decision gate in loop-driver preview and confirmed paths
 - expose before/after/final decision readback

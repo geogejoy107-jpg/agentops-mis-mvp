@@ -1,5 +1,18 @@
 # Spatial Research Semantic Contract Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice rebuilds the safe part of the Spatial Research District experiment
@@ -57,9 +70,9 @@ Expected result:
 - the contract states `visualAuthority: "spatial-map-is-not-ledger"`
 - no third-party visual asset references
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-After this contract lands, the next safe Spatial branch extraction is either:
+At that snapshot, the proposed Spatial branch extraction was either:
 
 - a small UI readback that displays the semantic authority class in the Zone
   Inspector, or

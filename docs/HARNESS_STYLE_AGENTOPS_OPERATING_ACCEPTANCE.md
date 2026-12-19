@@ -1,5 +1,18 @@
 # Harness-Style AgentOps Operating Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This acceptance record covers the Harness-style AgentOps operating spec slice.
@@ -52,8 +65,8 @@ and release review will continue to check the operating spec boundary.
   operating rules for that next implementation.
 - This slice does not add remote worker revocation or heartbeat timeout UI.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Add a machine-readable commander lane packet endpoint and use it as the input
-for one real Hermes/OpenClaw dogfood task, with run/evidence/scorecard writeback
-recorded through AgentOps MIS.
+The recorded follow-up was to add a machine-readable commander lane packet
+endpoint and use it as the input for one real Hermes/OpenClaw dogfood task, with
+run/evidence/scorecard writeback recorded through AgentOps MIS.

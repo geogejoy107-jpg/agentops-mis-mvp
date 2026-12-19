@@ -7,7 +7,7 @@ and Audit references in every receipt.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
@@ -152,6 +152,10 @@ class RuntimeRequest:
     idempotency_key: str
     checkpoint_ref: str | None
     input_ref: str
+    expected_output_schema: Mapping[str, Any] = field(
+        default_factory=lambda: {"type": "object"}
+    )
+    expected_output_schema_version: str = "template-runtime-output/v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +183,9 @@ class RuntimeReceipt:
     receipt_hash: str
     created_at: str
     error_code: TemplateErrorCode | None
+    expected_output_schema: Mapping[str, Any] = field(
+        default_factory=lambda: {"type": "object"}
+    )
 
 
 @runtime_checkable

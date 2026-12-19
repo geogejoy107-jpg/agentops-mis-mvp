@@ -1,5 +1,20 @@
 # Private Host + Codex Bridge Integration Acceptance
 
+Record date: 2026-07-29.
+
+Classification: **HISTORICAL_PRIVATE_HOST_CODEX_BRIDGE_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this record preserves the exact integration and
+installed-package observations below, but does not choose current priority,
+installed-version authority, or release status. Current authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This acceptance records the local integration of:
@@ -224,7 +239,7 @@ The installed Host then completed a real governed Codex task:
 This is installed-package evidence against the preserved real Host ledger, not
 an isolated CI fixture.
 
-## Acceptance Checklist
+## Historical acceptance checklist (recorded 2026-07-29)
 
 - [x] Private Host human authentication remains the browser authority.
 - [x] Host machine credentials and Human Sessions remain separate.
@@ -252,23 +267,27 @@ an isolated CI fixture.
 - [ ] Run exact-head CI after the final acceptance update is pushed.
 - [ ] Merge only after owner authorization and exact-head green checks.
 
-## Remaining Boundaries
+## Boundaries recorded on 2026-07-29
 
-- PR `#112` remains a Draft until its final exact-head checks pass.
+- PR `#112` was recorded as a Draft pending its final exact-head checks.
 - Notion remains a collaboration and handoff surface, not source-code
   authority.
-- The latest installed receipt covers Codex. Existing Hermes/OpenClaw service
-  Workers are healthy, but their earlier Runs are not reclassified as
+- The preview.44 installed receipt recorded on 2026-07-29 covered Codex.
+  Existing Hermes/OpenClaw service Workers were healthy, but their earlier Runs
+  were not reclassified as
   preview.44 execution evidence.
 - No credential issuance, owner bootstrap, password recovery, or remote device
   enrollment behavior is changed by this slice.
 - Physical second-Mac browser acceptance remains a separate device gate.
 
-## Next Safe Slice
+## Open gates recorded on 2026-07-29
 
-1. Push this final acceptance update and let GitHub Actions verify its exact
-   head.
-2. Update the non-Canonical Notion Handoff with the installed preview.44
-   receipt and final CI state.
-3. Mark PR `#112` ready only after all exact-head checks pass.
-4. Merge only through the reviewed GitHub path; do not bypass branch review.
+The following were the dated record's unclosed conditions. They are retained
+for provenance only and do not select present work, authorize a push or merge,
+or override the platform decisions/backlog authority:
+
+1. exact-head GitHub Actions verification for the final acceptance update;
+2. a non-Canonical Notion Handoff carrying the installed preview.44 receipt
+   and final CI state;
+3. PR `#112` readiness only after all exact-head checks passed; and
+4. merge only through the reviewed GitHub path with no branch-review bypass.

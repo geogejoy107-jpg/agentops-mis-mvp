@@ -70,6 +70,17 @@ SOURCE_FRAGMENTS = {
         "Runtime Experiment Lane",
         "No hosted SaaS claims",
         "No Dify/Notion live sync",
+        "historical",
+        "non-mutating tombstone",
+        "cannot produce it",
+    ],
+    "scripts/openclaw_v1_experiment.py": [
+        "HISTORICAL_EXPERIMENT_EVIDENCE",
+        "legacy_live_probe_disabled_use_governed_agent_gateway",
+        "this legacy path can never call a live runtime",
+        '"filesystem_read": False',
+        '"ledger_mutated": False',
+        '"report_written": False',
     ],
     ".github/workflows/ci.yml": [
         "python3 scripts/local_open_source_experiment_base_smoke.py",
@@ -88,6 +99,17 @@ FORBIDDEN_TRACKED_HINTS = [
     ".env",
     "agentops_mis.db",
     ".agentops_runtime/",
+]
+
+
+FORBIDDEN_LEGACY_EXPERIMENT_FRAGMENTS = [
+    "import sqlite3",
+    "DB_PATH",
+    "OPENCLAW_HOME",
+    "Path.home",
+    "write_text",
+    "insert_experiment",
+    "subprocess",
 ]
 
 
@@ -138,6 +160,19 @@ def main() -> int:
     if forbidden_hits:
         failures.append(f"local experiment base points at forbidden runtime/generated paths: {forbidden_hits}")
     evidence["forbidden_runtime_path_hits"] = forbidden_hits
+
+    legacy_experiment = read("scripts/openclaw_v1_experiment.py")
+    legacy_mutation_hits = [
+        fragment
+        for fragment in FORBIDDEN_LEGACY_EXPERIMENT_FRAGMENTS
+        if fragment in legacy_experiment
+    ]
+    if legacy_mutation_hits:
+        failures.append(
+            "historical OpenClaw tombstone retains filesystem/runtime/ledger mutation code: "
+            f"{legacy_mutation_hits}"
+        )
+    evidence["legacy_experiment_mutation_hits"] = legacy_mutation_hits
 
     payload = {
         "ok": not failures,

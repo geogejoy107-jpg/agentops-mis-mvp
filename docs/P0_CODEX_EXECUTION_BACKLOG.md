@@ -1,5 +1,14 @@
 # AgentOps MIS P0 Codex 执行任务书
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 > 配套文档：`docs/P0_OPEN_SOURCE_RESEARCH_AND_DELIVERY_PLAN.md`  
 > 执行原则：一项 PR 一个可验收增量；禁止一次性重写整个项目。
 
@@ -7,7 +16,7 @@
 
 在开始任何实现任务之前，Codex 必须：
 
-1. 阅读根目录 `README.md`、`docs/TECHNICAL_SOLUTION.md`、`docs/RISK_REGISTER.md`、本任务书和对应 feature spec；
+1. 阅读根目录 `README.md`、`docs/templates/platform/ARCHITECTURE_V1.md`、`docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`、`docs/templates/platform/DEFECT_LEDGER_V1.md`、`docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`，再把本任务书仅作为历史来源与对应 feature spec 交叉核对；
 2. 搜索并阅读当前实现，不得假设接口不存在；
 3. 输出“现状证据、拟复用底座、拟改文件、风险、验证计划”；
 4. 保留现有本地零依赖 demo 的可运行性，除非对应 PR 的 spec 明确增加依赖；

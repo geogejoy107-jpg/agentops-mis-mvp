@@ -1,5 +1,18 @@
 # Private Host Background Service Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds an optional macOS user-level LaunchAgent for the AgentOps MIS
@@ -174,7 +187,7 @@ OpenClaw LaunchAgent units showed both still running. This proves an explicit
 installed-service restart without implicit Runtime or Worker ownership. It
 still does not substitute for a physical logout/reboot receipt.
 
-## Current Preview 29
+## Historical Preview 29
 
 On 2026-07-15, the real Host upgraded from preview.28 to
 `v1.6.0-private-host-preview.29` at exact commit
@@ -197,7 +210,7 @@ real physical logout/reboot persistence remains open.
 preview.29 was published through the manual prerelease path; the Private Host
 Preview Release workflow did not run.
 
-## Current Preview 31
+## Historical Preview 31
 
 On 2026-07-15, the real Host upgraded from preview.30 to public prerelease
 `v1.6.0-private-host-preview.31` at exact commit
@@ -231,9 +244,9 @@ still does not substitute for a physical logout/reboot receipt.
   the existing `.app` remains the normal low-friction way to initialize, start
   safely and open the same React Workspace.
 
-## Next Gate
+## Historical Next Gate — Not Executable
 
-On a clean macOS account, install the exact prerelease, confirm the service,
-load it only after stopping any independently managed Host, log out/reboot, and
-record that the same Workspace becomes reachable without any live Worker
-starting implicitly.
+The recorded gate was to install the exact prerelease on a clean macOS account,
+confirm the service, load it only after stopping any independently managed
+Host, log out/reboot, and record that the same Workspace became reachable
+without any live Worker starting implicitly.

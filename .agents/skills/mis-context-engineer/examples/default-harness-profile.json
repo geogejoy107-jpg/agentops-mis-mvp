@@ -9,6 +9,7 @@
       "mis_execution_fact",
       "approved_project_state",
       "approved_memory",
+      "historical_provenance",
       "candidate_memory",
       "external_research",
       "chat_source"
@@ -25,14 +26,20 @@
   },
   "retrieval": {
     "mandatory_sources": [
-      "docs/project/PROJECT_STATE.md",
-      "docs/project/DECISIONS.md",
-      "docs/project/BACKLOG.md",
-      "docs/project/HANDOFF.md",
+      "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+      "docs/templates/platform/DEFECT_LEDGER_V1.md",
+      "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
       "AGENTS.md",
       "PROJECT_SPEC.md",
       "AGENT_WORKFLOW.md",
       "BASE_INDEX.md"
+    ],
+    "historical_sources": [
+      "docs/project/DECISIONS.md",
+      "docs/project/PROJECT_STATE.md",
+      "docs/project/BACKLOG.md",
+      "docs/project/HANDOFF.md",
+      "docs/project/CURRENT_CONTEXT_SNAPSHOT.md"
     ],
     "retrievers": ["project_docs", "github", "mis_ledger", "approved_memory", "fts5", "repo_map", "candidate_memory", "external_research"],
     "escalation_order": ["mandatory", "lexical", "repo_map", "rerank", "semantic", "entity_graph"],

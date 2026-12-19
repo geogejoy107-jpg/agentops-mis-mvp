@@ -1,5 +1,18 @@
 # Spatial Zone Authority Readback Acceptance
 
+Classification: **HISTORICAL_OPEN_SOURCE_UI_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice implements the safe UI follow-up from the Research District semantic
@@ -55,8 +68,8 @@ Expected result:
 - visual authority remains `spatial-map-is-not-ledger`
 - no third-party asset reference or live runtime marker is introduced
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-The next Spatial slice can add an original first-party sprite/art manifest
-pipeline or a small visual regression smoke for the Pixel Office map. Do not
-copy Star Office or other third-party assets into the repo.
+The recorded follow-up was an original first-party sprite/art manifest pipeline
+or a small visual regression smoke for the Pixel Office map, with no Star
+Office or other third-party assets copied into the repository.

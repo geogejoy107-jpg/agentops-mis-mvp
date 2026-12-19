@@ -1,12 +1,25 @@
 # AgentOps MIS v1.5 Merge Readiness Checklist
 
+> Current candidate state: **NOT_RELEASED**. Current release authority is
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> blockers are in `docs/templates/platform/DEFECT_LEDGER_V1.md`. The two
+> machine-parsed `Current status` / `Current state` fields retained below are
+> legacy v1.5 declared-state inputs only. They do not state current release
+> truth and cannot override the platform authority.
+
 > Frozen source: `8d1827e00629bdca4779794121ca4a31dfa3f1e1`  
 > Current status: `READY_TO_MERGE`
 
-Hardening overlay:
-`docs/V1_5_AGENT_GATEWAY_HARDENING_OBJECTIVE.md`. Use it as the P0 objective
-and acceptance-gate map for the first `audit/v1-5-agent-gateway-hardening`
-findings before marking this branch release-candidate ready.
+The header status above and the final value in section 15 are declared state,
+not a runtime promotion verdict. Missing, stale, dirty, unsynchronized, or
+non-green runtime evidence keeps the effective state `NOT_READY` even when both
+declared values say `READY_TO_MERGE`.
+
+Historical hardening overlay:
+`docs/V1_5_AGENT_GATEWAY_HARDENING_OBJECTIVE.md`. It preserves the first
+`audit/v1-5-agent-gateway-hardening` findings but is no longer a current P0
+objective or release-candidate gate. Current blockers and authorization come
+only from the platform defect ledger and exact matrix named above.
 
 ## 1. Branch control
 
@@ -17,14 +30,19 @@ findings before marking this branch release-candidate ready.
 - [x] Confirm no databases, runtime state, credentials, generated service files or logs are tracked. Guarded by `scripts/release_branch_control_smoke.py`; `.env.example` is the only allowed env-like tracked file and secret-like content remains covered by `scripts/secret_scan_smoke.py`.
 - [x] Preserve reviewable functional history; do not turn all commits into one opaque change. Guarded by `scripts/release_branch_control_smoke.py`, which requires a merge-base and more than one reviewable commit ahead of `origin/main` on release/feature branches, while allowing the post-merge `main` context when `HEAD` is exactly synchronized with `origin/main`.
 
+The former branch-specific command block targeted a frozen v1.5 branch and has
+been removed so it cannot be copied as current execution scope. For local
+read-only inspection, resolve the checked-out exact object at runtime:
+
 ```bash
-git fetch origin
-git rev-parse codex/agent-gateway-kb-demo
+git rev-parse HEAD
 git status --short
-git diff --check main...codex/agent-gateway-kb-demo
-python3 scripts/release_branch_control_smoke.py --expected-branch codex/agent-gateway-kb-demo --require-upstream-synced
+git diff --check
 python3 scripts/release_freeze_protocol_smoke.py
 ```
+
+Fetching, PR creation, upstream checks, merge, tag, release, or deployment are
+separate governed actions and are not authorized by this legacy checklist.
 
 ## 2. Agent Plan integrity
 
@@ -430,10 +448,32 @@ useful command-center summary       <1 s
 ## 10. Automated CI
 
 - [x] Add GitHub Actions.
-- [x] Require checks before merge. `main` is protected with strict required status checks for `Backend deterministic smokes` and `UI build`; guarded by `scripts/github_required_checks_smoke.py`. CI may report `ci_permission_limited` when the workflow token cannot read branch protection, while final local review must read the live rule with authenticated `gh`.
+- [x] Preserve the historical branch-protection record. It required only `Backend deterministic smokes` and `UI build`; that historical two-check set is insufficient for current release authority. `scripts/github_required_checks_smoke.py` now fails closed unless a live authenticated read of canonical `main` proves strict protection for the exact ten-context set below. A permission-limited response always fails; `--allow-ci-permission-limited` is a deprecated diagnostic flag and cannot authorize readiness. GitHub Actions environment fields and public HTML are diagnostic only and cannot prove canonical CI success.
 - [x] Use clean temporary database/runtime directories.
 - [x] Keep deterministic CI free of external runtime/provider credentials. GitHub's short-lived workflow token may be used only for normal workflow metadata/current-run evidence; branch-protection readback stays in the strict final RC command path with local/admin GitHub credentials. No Hermes/OpenClaw/Dify/Notion/customer secrets are present.
 - [x] Keep live Hermes/OpenClaw as protected local/manual jobs.
+
+Canonical required contexts, derived from `.github/workflows/ci.yml` and matched
+exactly by the offline CI evidence contract:
+
+```text
+Template Platform / Python 3.11
+Template Platform / Python 3.14
+Template Platform exact C0 / Python 3.11
+Template Platform exact C0 / Python 3.14
+Runtime compatibility (Python 3.10)
+Runtime compatibility (Python 3.11)
+Relay recovery on real Linux systemd
+Relay production install and systemd recovery on real Linux
+Backend deterministic smokes
+UI build
+```
+
+The canonical evidence reader additionally binds repository, workflow name,
+workflow path and ID, `push` event, exact branch, exact head SHA, a unique run,
+and the same positive run attempt on list/readback. Every context above must
+occur exactly once with `completed` / `success`; missing, failed, duplicate,
+unexpected or malformed jobs remain non-green.
 
 Current automation:
 
@@ -462,16 +502,19 @@ confirmation and no default credentials.
 Merge readiness state itself is also machine-checked:
 
 ```bash
+python3 scripts/release_effective_state_smoke.py
 python3 scripts/merge_readiness_status_smoke.py
 python3 scripts/github_required_checks_smoke.py
 python3 scripts/merge_readiness_status_smoke.py --require-ready-to-merge
 ```
 
-The first command is CI-safe and may pass while the branch is still
-`NOT_READY`; it proves the checklist state is internally consistent and the
-remaining blockers are explicit. The strict command is for the final merge
-candidate and must fail until no unchecked blocker remains, the exact HEAD has
-green CI, the working tree is clean and the branch is upstream-synced.
+The pure fixture smoke is CI-safe but does not prove the current checkout. The
+default readiness report may also pass while the branch is still `NOT_READY`;
+it proves the report is structurally valid and keeps remaining blockers
+explicit. The strict command is for the final merge candidate and must fail
+until no unchecked blocker remains, the exact HEAD has green CI, the working
+tree is clean and the branch is upstream-synced. Remote required-check readback
+and protected live-product proof remain independent gates.
 
 Minimum jobs:
 
@@ -617,6 +660,7 @@ Optional live runtime checks occur only after preflight and explicit human confi
 ## 14. Release evidence packet
 
 - [x] Exact RC SHA. Guarded by `scripts/release_evidence_packet_smoke.py`, which emits the current `git rev-parse HEAD` value at runtime with branch, upstream sync and working-tree summary instead of storing a stale tracked SHA.
+- [x] Declared/effective release-state separation. `scripts/release_effective_state.py` is a pure helper guarded by `scripts/release_effective_state_smoke.py`; effective `READY_TO_MERGE` requires both declared states, zero unchecked items, a clean working tree, synchronized upstream, exact-head CI, completed CI, and successful CI. A structurally valid default report exits `0` while remaining effective `NOT_READY` when any requirement is false or unavailable. Fixture success does not prove the current checkout, remote required checks, or protected live-product evidence.
 - [x] Hardening freeze protocol. Guarded by `scripts/release_freeze_protocol_smoke.py` and `docs/RELEASE_FREEZE_PROTOCOL.md`; default mode proves the freeze protocol and CI-backed release chain, while strict mode requires clean tree, green current-head CI and remote required-check enforcement.
 - [x] CI links and status. Guarded by `scripts/release_evidence_packet_smoke.py` and `docs/RELEASE_EVIDENCE_PACKET.md`; CI run URL/status is derived from GitHub Actions env or `gh run list`, and missing/non-green current-head CI keeps the release in `NOT_READY` unless the stricter RC flags pass.
 - [x] Test command list and summary. Guarded by `scripts/release_evidence_packet_smoke.py`, which verifies the canonical release command manifest is backed by `.github/workflows/ci.yml` and that referenced script files exist.
@@ -646,8 +690,8 @@ MERGED
 `READY_TO_MERGE` requires:
 
 ```text
-[x] all blocking security/correctness gates pass. Guarded by the CI-backed command manifest in `scripts/release_evidence_packet_smoke.py`, the required `Backend deterministic smokes` and `UI build` checks, and the strict local RC gates: `scripts/github_required_checks_smoke.py`, `scripts/release_evidence_packet_smoke.py --require-clean --require-green-ci`, and `scripts/release_freeze_protocol_smoke.py --require-clean --require-green-ci --require-remote-checks`.
-[x] CI is green on the exact HEAD. Guarded by `scripts/merge_readiness_status_smoke.py --require-ready-to-merge` and `scripts/release_evidence_packet_smoke.py --require-clean --require-green-ci`, which read the current `git rev-parse HEAD` at runtime and require both protected PR checks to pass: `Backend deterministic smokes` and `UI build`.
+[x] all blocking security/correctness gates pass. Guarded by the CI-backed command manifest in `scripts/release_evidence_packet_smoke.py`, the exact ten canonical contexts in section 10 (the historical Backend/UI-only pair is insufficient), and the strict local RC gates: `scripts/github_required_checks_smoke.py`, `scripts/release_evidence_packet_smoke.py --require-clean --require-green-ci`, and `scripts/release_freeze_protocol_smoke.py --require-clean --require-green-ci --require-remote-checks`.
+[x] CI is green on the exact HEAD. Guarded by `scripts/merge_readiness_status_smoke.py --require-ready-to-merge` and `scripts/release_evidence_packet_smoke.py --require-clean --require-green-ci`, which require the unique canonical `push` workflow run and exact attempt to complete all ten contexts in section 10 successfully; permission-limited branch-protection reads fail closed, while Actions environment fields and public HTML remain diagnostic only.
 [x] clean-machine RC passes. Guarded by `scripts/clean_machine_rc_smoke.py`, which clones the current repository into a temporary directory, checks out the exact current `HEAD`, rejects tracked runtime/generated files, verifies installable CLI entrypoints, runs core RC evidence gates with isolated SQLite state, creates safe closure evidence, starts a reset server, inspects the delivery board, and relies on the dedicated CI UI build job for frontend build evidence.
 [x] migration and rollback pass. Guarded by `scripts/migration_rollback_smoke.py`, which uses isolated SQLite state, writes migration preview/audit evidence, verifies backup integrity, requires explicit restore confirmation, and checks restored migration/audit counts.
 [x] public claims match tested behavior. Guarded by `scripts/public_claims_release_gate_smoke.py`, which keeps public/demo copy aligned with local-MVP/NOT_READY, no-hosted-SaaS, no-billing, no-production-fleet, protected-runtime and no-raw-secret boundaries.
@@ -659,3 +703,10 @@ Current state:
 ```text
 READY_TO_MERGE
 ```
+
+This final value is declared state only. Runtime release reports must still
+derive `effective_state`; insufficient current-checkout, upstream, or exact-head
+CI evidence keeps that effective value `NOT_READY` and cannot be promoted by
+this tracked declaration alone. Even effective `READY_TO_MERGE` does not replace
+independently required remote-check enforcement or separately authorized
+live-product proof.

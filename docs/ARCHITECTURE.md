@@ -1,5 +1,16 @@
 # 系统架构
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as the current architecture, product decision, or implementation plan.
+> Current architecture: `docs/templates/platform/ARCHITECTURE_V1.md`.
+> Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger:
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ```mermaid
 flowchart TB
   U[Founder / Team User] --> UI[Web Dashboard]

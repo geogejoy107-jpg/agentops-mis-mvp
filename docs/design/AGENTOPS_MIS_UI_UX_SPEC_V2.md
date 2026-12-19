@@ -1,14 +1,20 @@
 # AgentOps MIS UI / UX Specification v2
 
-> Status: implementation specification  
-> Intended implementer: Gemini working in the existing React/Vite application  
-> Base branch: `codex/agent-gateway-kb-demo`  
+> Classification: `HISTORICAL_UI_RESEARCH_EVIDENCE`
+> Status: frozen 2026-06 reference; **not a current implementation plan**
+> Current candidate: `NOT_RELEASED`
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+> Historical implementer/baseline: Gemini on the then-current UI research line
 > Related research: `docs/design/UI_BENCHMARK_RESEARCH_2026.md`  
-> Constraint: redesign and decomposition must not weaken the current local-first governance/hardening work
+> Boundary: retain the design findings as reference evidence only. Resolve any
+> new UI scope, branch, and acceptance commands from the checked-out repository
+> and the current platform authority above.
 
 ## 0. Executive summary
 
-The current UI has reached the point where visual cleanup alone will not solve the problem. The product now contains several distinct operator systems inside one shell, especially inside `AIEmployees.tsx`.
+At the frozen 2026-06 baseline, the UI had reached the point where visual cleanup alone would not solve the problem. The product contained several distinct operator systems inside one shell, especially inside `AIEmployees.tsx`.
 
 UI v2 reorganizes AgentOps MIS around four operator domains:
 

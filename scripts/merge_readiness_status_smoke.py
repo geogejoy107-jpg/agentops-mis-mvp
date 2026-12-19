@@ -16,7 +16,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from current_release_authority import bind_current_release_authority
 from github_ci_evidence import ci_status as shared_ci_status
+from legacy_merge_readiness_evidence import (
+    current_state_from_final_section as parse_current_state_from_final_section,
+    current_status_from_header as parse_current_status_from_header,
+    unchecked_items as parse_unchecked_items,
+)
+from release_effective_state import build_legacy_merge_readiness_state
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,23 +71,15 @@ def git_status_entries() -> list[str]:
 
 
 def current_status_from_header(text: str) -> str:
-    match = re.search(r"Current status:\s*`([^`]+)`", text)
-    return match.group(1).strip() if match else "UNKNOWN"
+    return parse_current_status_from_header(text)
 
 
 def current_state_from_final_section(text: str) -> str:
-    match = re.search(r"Current state:\s*```text\s*([A-Z_]+)\s*```", text, re.MULTILINE)
-    return match.group(1).strip() if match else "UNKNOWN"
+    return parse_current_state_from_final_section(text)
 
 
 def unchecked_items(text: str) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    for line_no, line in enumerate(text.splitlines(), start=1):
-        stripped = line.strip()
-        if stripped.startswith("- [ ]") or stripped.startswith("[ ]"):
-            label = stripped.replace("- [ ]", "", 1).replace("[ ]", "", 1).strip()
-            items.append({"line": line_no, "label": label})
-    return items
+    return parse_unchecked_items(text)
 
 
 def final_required_items(text: str) -> list[str]:
@@ -118,6 +117,22 @@ def main() -> int:
     upstream = upstream_sync()
     ci = shared_ci_status(ROOT, head_sha, branch)
     green_ci = ci.get("head_matches") is True and ci.get("status") == "completed" and ci.get("conclusion") == "success"
+    legacy_effective = build_legacy_merge_readiness_state(
+        declared_release_status=header_status,
+        declared_final_state=final_state,
+        unchecked_count=len(unchecked),
+        working_tree_entries=len(status_entries),
+        upstream_ahead=upstream.get("ahead"),
+        upstream_behind=upstream.get("behind"),
+        ci_head_matches=ci.get("head_matches"),
+        ci_status=ci.get("status"),
+        ci_conclusion=ci.get("conclusion"),
+    )
+    effective = bind_current_release_authority(
+        legacy_effective,
+        root=ROOT,
+        expected_commit=head_sha,
+    )
 
     if not CHECKLIST.exists():
         failures.append("missing docs/V1_5_MERGE_READINESS_CHECKLIST.md")
@@ -133,8 +148,6 @@ def main() -> int:
         failures.append("NOT_READY checklist should expose at least one unchecked blocker")
     if not required:
         failures.append("READY_TO_MERGE required-condition block is missing")
-    if ci.get("head_matches") is False and ci.get("head_sha"):
-        failures.append(f"CI head does not match current HEAD: {ci}")
     if args.require_clean:
         if status_entries:
             failures.append(f"working tree is not clean: {len(status_entries)} entries")
@@ -142,25 +155,18 @@ def main() -> int:
         if not green_ci:
             failures.append(f"current HEAD lacks completed successful CI evidence: {ci}")
     if args.require_ready_to_merge:
-        if header_status != "READY_TO_MERGE":
-            failures.append(f"expected READY_TO_MERGE, got {header_status}")
-        if unchecked:
-            failures.append(f"unchecked checklist items remain: {len(unchecked)}")
-        if upstream.get("ahead") != 0 or upstream.get("behind") != 0:
-            failures.append(f"upstream is not synchronized: {upstream}")
-        if not green_ci:
-            failures.append(f"current HEAD lacks green CI: {ci}")
-        if status_entries:
-            failures.append(f"working tree is not clean: {status_entries}")
+        if not effective["promotion_ready"]:
+            failures.append(
+                "current authority is not promotion-ready: "
+                f"{effective['promotion_blocking_reasons']}"
+            )
 
     output = {
         "ok": not failures,
         "operation": "merge_readiness_status_smoke",
         "release_state": {
-            "header_status": header_status,
-            "final_state": final_state,
+            **effective,
             "allowed_states": sorted(ALLOWED_STATES),
-            "ready_to_merge": header_status == "READY_TO_MERGE" and not unchecked and green_ci and not status_entries,
         },
         "branch": branch,
         "head_sha": head_sha,
@@ -185,7 +191,7 @@ def main() -> int:
         },
         "failures": failures,
     }
-    print(json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True))
+    print(json.dumps(output, ensure_ascii=False, indent=2))
     return 1 if failures else 0
 
 

@@ -1849,7 +1849,7 @@ def main() -> int:
             "server_started_after_source_mtime": True,
             "git_head_sha": "abc123",
             "git_head_short": "abc123",
-            "git_branch": "codex/agent-gateway-kb-demo",
+            "git_branch": "integration/example-exact-head",
             "git_dirty_entries": 0,
             "latest_source_path": "server.py",
             "safety": {"read_only": True, "server_executes_shell": False, "token_omitted": True},

@@ -1,5 +1,15 @@
 # Pixel Office Template Foundation — Handoff
 
+> Classification: `HISTORICAL_PROJECT_EVIDENCE`
+> Status: frozen 2026-06 branch handoff; **not a current implementation or
+> review instruction**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> All branch, PR, remaining-risk, and required-review text below is dated
+> provenance only.
+
 ## Scope
 
 Parallel draft UI branch only. It does not change the current hardening milestone or displace P0/P1 correctness work.

@@ -1,8 +1,16 @@
 # Notion, Open Source Base, and Local Loop Convergence Plan
 
+> Status: **SUPERSEDED_PROJECT_HISTORY**.
+> This June 2026 merge-order plan is retained for provenance only. Do not use
+> its PR numbers, branches, lane board, or next actions as current instructions.
+> Current candidate state: **NOT_RELEASED**. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`; current decisions and
+> backlog: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ## Purpose
 
-This plan connects three currently separate lanes:
+At its June 2026 baseline, this plan connected three then-separate lanes:
 
 1. Notion Project Memory as the Web GPT / human collaboration layer.
 2. Local Open Source Experiment Base as the safe way to borrow open-source methods and run local experiments.
@@ -10,7 +18,7 @@ This plan connects three currently separate lanes:
 
 The goal is not to add another product feature. The goal is to make the current local-first system easier to coordinate across Codex, Web GPT, Notion, GitHub, and the MIS runtime ledger.
 
-## Current Lane Board
+## Historical Lane Board
 
 | Lane | Branch / PR | Current state | Merge posture |
 | --- | --- | --- | --- |
@@ -57,7 +65,7 @@ Minimum Project Ledger fields for this convergence lane:
 - `Summary`: redacted summary only
 - `Next Action`: next safe merge/run step
 
-## GitHub Integration Order
+## Historical GitHub Integration Order
 
 1. Keep PR #25 and PR #26 as separate clean draft PRs until the user is ready to merge.
 2. Merge or cherry-pick #25 first because `codex/loop-bootstrap-fast-path` already contains the open-source base commit `a411bc0`.
@@ -94,11 +102,10 @@ Live Hermes/OpenClaw execution should be used for product-readiness claims only 
 - Keep open-source experiments as local evidence until MIS has a reviewable plan, evidence packet, and evaluation case.
 - Keep fast loop bootstrap copy-only/read-only until deep verification passes.
 
-## Next Safe Actions
+## Historical Next Actions
 
 1. Record this convergence plan in Notion Project Ledger as a `Proposed` project delta.
 2. Keep PR #25 and PR #26 visible as clean merge candidates.
 3. Open or refresh a focused PR for `codex/loop-bootstrap-fast-path` after the two clean base PRs are settled.
 4. Use the local loop acceptance commands above to prove the convergence path on the current machine.
 5. Feed any stable result back into Notion as a short Project Ledger update and into MIS as ledger evidence when it involves runtime execution.
-

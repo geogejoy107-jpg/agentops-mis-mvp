@@ -577,6 +577,13 @@ def handle_template_post(
                 idempotency_key=str(body.get("idempotency_key") or ""),
                 checkpoint_ref=body.get("checkpoint_ref"),
                 input_ref=str(body.get("input_ref") or ""),
+                expected_output_schema=body.get("expected_output_schema")
+                if "expected_output_schema" in body
+                else {"type": "object"},
+                expected_output_schema_version=str(
+                    body.get("expected_output_schema_version")
+                    or "template-runtime-output/v1"
+                ),
             )
             return _runtime_receipt(runtime.start(request)), 201
         runtime_action_match = re.fullmatch(
@@ -749,11 +756,22 @@ def _require_runtime_resume_approval(
     approval_id: str,
     action_hash: str,
 ) -> dict[str, Any]:
-    approval = conn.execute(
-        "SELECT * FROM approvals WHERE approval_id=?", (approval_id,)
-    ).fetchone()
+    try:
+        approval = conn.execute(
+            "SELECT * FROM approvals WHERE approval_id=?", (approval_id,)
+        ).fetchone()
+    except sqlite3.OperationalError as exc:
+        raise TemplatePlatformError(
+            TemplateErrorCode.APPROVAL_INVALID,
+            "Core Approval authority store is unavailable.",
+        ) from exc
+    approval_columns = set(approval.keys()) if approval else set()
+    required_approval_columns = {
+        "decision", "subject_type", "subject_id", "subject_hash", "run_id"
+    }
     if (
         not approval
+        or not required_approval_columns.issubset(approval_columns)
         or approval["decision"] != "approved"
         or approval["subject_type"] != "template_runtime"
         or approval["subject_id"] != runtime_request_id

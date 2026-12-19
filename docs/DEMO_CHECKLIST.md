@@ -1,5 +1,14 @@
 # Demo Checklist
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ## Before Class
 
 Start the local service:
@@ -151,8 +160,8 @@ If browser demo fails:
 
 - Use API responses and SQLite counts.
 - Open docs:
-  - `docs/PRESENTATION_BRIEF.md`
+  - `docs/templates/platform/CURRENT_STATE_AND_HANDOFF_V1.md`
   - `docs/DEMO_VIDEO_SCRIPT.md`
   - `docs/REPRODUCIBLE_DEMO.md`
-  - `docs/ARCHITECTURE.md`
-  - `docs/CHINESE_PRESENTATION_SCRIPT.md`
+  - `docs/templates/platform/ARCHITECTURE_V1.md`
+  - `docs/templates/platform/RELEASE_CHECKLIST_V1.md`

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static smoke for Notion/open-source/loop convergence planning."""
+"""Static smoke for retained Notion/open-source/loop convergence history."""
 
 from __future__ import annotations
 
@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 REQUIRED = {
     "docs/NOTION_OPEN_SOURCE_LOOP_CONVERGENCE_PLAN.md": [
+        "Status: **SUPERSEDED_PROJECT_HISTORY**.",
+        "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "docs/templates/platform/DEFECT_LEDGER_V1.md",
+        "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
         "Notion Project Memory",
         "Local Open Source Experiment Base",
         "Local Hermes/OpenClaw loop convergence",
@@ -66,7 +70,7 @@ def main() -> int:
         failures.append({"file": "docs/NOTION_OPEN_SOURCE_LOOP_CONVERGENCE_PLAN.md", "reason": "forbidden_fragments", "hits": forbidden_hits})
 
     payload = {
-        "operation": "notion_open_source_loop_convergence_smoke",
+        "operation": "notion_open_source_loop_history_smoke",
         "ok": not failures,
         "contract": "Notion collaboration, open-source experiments, and local Hermes/OpenClaw loops converge through explicit authority boundaries.",
         "evidence": {
@@ -83,9 +87,9 @@ def main() -> int:
             "raw_response_omitted": True,
         },
         "recommended_next": [
-            "Record a short Proposed Project Ledger entry in Notion.",
-            "Resolve PR #25 and PR #26 before rebasing the fast loop branch.",
-            "Open a focused PR for codex/loop-bootstrap-fast-path after base layers land.",
+            "Read the platform exact release matrix and defect ledger.",
+            "Treat the June PR and branch order as provenance only.",
+            "Create a new verified Agent Plan for any current convergence work.",
         ],
         "failures": failures,
     }

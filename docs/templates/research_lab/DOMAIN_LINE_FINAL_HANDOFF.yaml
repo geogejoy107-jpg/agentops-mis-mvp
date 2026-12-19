@@ -1,0 +1,97 @@
+line: research
+LINE_COMPLETE: false
+LINE_STATE: IN_PROGRESS
+current_candidate_state: NOT_RELEASED
+current_truth_authority: docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md
+repository: geogejoy107-jpg/agentops-mis-mvp
+branch: integration/template-platform-int002
+base_commit: 1bce8f9e0312df9a29635a6988b62cd297b1ab14
+c0_implementation_dependency: aa667fcc012a5eed4a6e823741d8867f750417a1
+integrated_c0_dependency: fc7882adad2fae96309df70b7db66c7384abaa53
+candidate_commit: a9fa0f02deeab9b3f0f0c90ea4edcd314e644bd0
+integration_evidence_object: 7df8400f696f58a5ee8dc99b803e78da18f6fac0
+audit_implementation_lineage: [2d3501b9c86ccbe7e375967787d9bc15c244a513, 87a95d9d7a8ae87aa2dd91c9e155584a03f4522a, 1ba58e558a78bde24f00e768bc7c89fead226070]
+packaging_evidence_ancestor: 89162a900cce51b9722a13252740cb58db128d12
+independent_reviewed_parent: 3809747e0f52d0c25c40912f2356701ab8304e9e
+pr: not_created_by_c1
+target_branch: main
+manifest_version: template-manifest/v1
+profile_versions:
+  - bdci_2026_research/1.0.0
+  - research_lab_full/1.0.0
+shared_contract_versions:
+  api: template-platform-api/v1
+  event: template-event/v1
+  runtime: openjiuwen-runtime/v1
+  migration: template-migration/v1
+  profile: product-profile/v1
+mis_task_id: tsk_tpl_v1_research_20260810
+real_integrations:
+  - name: local_process_executor
+    status: verified_local
+    receipt: covered by test_executors_security.py
+  - name: openjiuwen_runtime
+    status: local_upstream_smoke_only
+    receipt: pinned upstream installed and no-provider TeamRuntime example passed, but no governed provider, MIS gateway or Research workflow receipt exists
+  - name: ssh_gpu
+    status: unavailable
+    receipt: no authorized target or secret reference supplied
+  - name: slurm
+    status: boundary_unknown
+    receipt: target infrastructure not selected
+tests:
+  passed:
+    - 90 Research unit/contract/security/API/AppShell/BDCI/runtime/migration/remote-wrapper tests on Python 3.11 and 3.14 using `python -m unittest discover -s tests/templates/research_lab -t . -p test_*.py`
+    - Python 3.14 suite passes with warnings promoted to errors
+    - exact 7df8400f full matrix passed 420 tests with two skips on each of Python 3.11 and 3.14; 840/four skips total
+    - real three-manifest same-workspace lifecycle/isolation/restart gate passed on Python 3.11 and 3.14
+    - exact 1ba58e55 pins canonical Audit chain/head to one SQLite snapshot with explicit transaction and WAL concurrent-append regression over streaming-only O(1) cursor verification; strict trust/Core issuer/Research Core suite passed 35 on each Python version
+    - warning-as-error Core receipt/trust suite 21 tests on Python 3.11 and 3.14
+    - frontend production build with 2294 modules transformed
+    - shared bridge smoke 156 checks passed while credential/database/environment/network readiness remained false
+    - authenticated Playwright Research UI with degraded health diagnostics and expected 503 runtime-health resource
+    - fresh-database Research settings HTTP 200 and runtime-health HTTP 503 degraded
+    - project and experiment CRUD writes through ResearchService/Core
+    - manifest generated JSON exact readback
+    - Python compileall and git diff check
+  failed: []
+  skipped:
+    - live MIS ledger write chain blocked by Human worker-status session
+    - real openJiuwen/SSH GPU/Slurm acceptance unavailable
+security_review: internal contract tests cover purpose-separated cryptographic Core receipts with key revocation and exact field/document bindings; exact executable/root/hash/cwd/env/resource approval binding; signed private-target registration; resolved-IP SSH with HostKeyAlias; request/target/authorization-bound remote receipts; rejection of caller booleans, self-hashed terminal success, generic credential-shaped payloads and Slurm substring states; socket-only secret transport and nested redaction; real infrastructure penetration acceptance remains external
+concurrency_recovery_review: internal tests cover project-scoped atomic records+outbox with per-record signed receipt verification, Core admission, concurrent reservation, deterministic migration replay, a WAL/FULL restart journal, fsynced pre-launch intent/fence, atomic no-clobber receipt creation, after-fence and after-launch-before-receipt crashes, cancel and attempt/request-authoritative adoption; real restart/disconnect/preemption acceptance remains external
+domain_review: Claim stage is derived from frozen Protocol and requires current Core Run plus completed Protocol/Trial/JobAttempt, metric and figure/table Artifacts, Claim/statement/metric-direction/support-strength-bound Evaluation and independent reviewer Identity/Permission; full chain is persisted atomically
+open_defects:
+  p0: []
+  p1:
+    - id: CUR-C1-001
+      rejected_candidate: 1caf25539...
+      required_plan: plan_3a3561b8ccc3188a
+      state: INTERNAL_REMEDIATION_REQUIRED
+  p2: []
+  p3: []
+shared_blockers:
+  - CUR-C0-001
+  - CUR-JS-001
+  - CUR-PKG-001
+  - CUR-REL-001
+known_product_boundaries:
+  - candidate and canonical=false
+  - manifest provenance source_commit is all-zero candidate placeholder and must be stamped to the exact reviewed commit by governed packaging before signature/promotion
+  - fixtures do not satisfy real integration gates
+  - production receipt verification is C0-owned Ed25519 public-key-only verification with purpose allowlists, exact bindings and revocation; the Research domain contains no signing secret and test signing material remains fixture-only
+  - exact attempt logs are mounted; fifteen write operations are declared, but the effective mount is CONFIGURATION_DEPENDENT and without injected capabilities only budgets/evaluate is mounted; settings/health mounted_write_operations is authoritative; attempts/execute remains unmounted without a protected Gateway producer
+  - mounted local attempts/reconcile is exact-scope, no-replay and no-signal; live identity reclaim remains supervision_deferred because no durable supervisor owns terminal collection after worker restart
+  - mounted local attempts/cancel atomically records an approved durable intent under a dedicated deny-by-default stop-control permission, but sends no signal, leaves Run/Task and the domain Attempt unchanged and reports cancellation_confirmed=false
+  - independently signed local supervisor terminal consumption is contract-only; pre-release identity/key binding, append-only full provenance and legacy-finalize bypass rejection are implemented, but protected producer/key custody and Worker-restart acceptance are absent and health remains unavailable
+  - exact 7df8400f three-manifest same-workspace lifecycle/isolation/restart gate passes; governed external acceptance remains a release gate
+  - C0 tests use an immutable git archive of the exact implementation dependency and require exact C0 HEAD plus a clean C0 index
+remaining_work:
+  - provision and externally accept the protected `attempts/execute` Gateway producer, independent key custody and global durable request-hash idempotency for the existing conditional mount; independently provision durable local supervision and signal dispatch before claiming terminal recovery
+  - after Human session restores MIS preflight, create governed Plan/Run and record Artifact/Evaluation readback
+  - run real openJiuwen, SSH GPU, restart/disconnect, checkpoint/resume and Claim acceptance
+  - decide Slurm target boundary and run or approve exclusion ADR
+  - C0 satisfy C0_INTEGRATION_CHANGE_REQUEST.md and run mounted API/CLI/AppShell E2E
+change_requests:
+  - docs/templates/research_lab/C0_INTEGRATION_CHANGE_REQUEST.md
+canonical: false

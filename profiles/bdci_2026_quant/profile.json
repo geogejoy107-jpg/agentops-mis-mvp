@@ -1,0 +1,36 @@
+{
+  "schema_version": "product-profile/v1",
+  "id": "bdci_2026_quant",
+  "template_id": "quant_research",
+  "name": "BDCI 2026 Quant Research",
+  "version": "1.0.0",
+  "description": "Reproducible research-only BDCI Quant profile; official stock pool and data remain external inputs until governed receipts exist.",
+  "configuration": {
+    "research_only": true,
+    "live_trading": false,
+    "broker_order_execution": "deny",
+    "stock_pool": {"source": "official_profile_input_required", "membership": "point_in_time"},
+    "data": {"provider": "official_or_customer_import", "snapshot_required": true, "cutoff_required": true, "silent_update": false},
+    "selection": {"signal": "point_in_time_momentum", "lookback_sessions": 3, "top_n": 2},
+    "portfolio": {"weighting": "equal_weight", "cash_weight": 0.0, "max_position_weight": 0.6, "max_sector_weight": 0.8, "max_turnover": 1.0},
+    "risk": {"max_drawdown": 0.6, "max_volatility": 2.0, "stress_required": true, "risk_officer_required": true},
+    "backtest": {"rebalance_every": 2, "transaction_cost_bps": 10.0, "slippage_bps": 5.0, "annualization": 252, "out_of_sample_required": true, "seed": 2026},
+    "report": {"evidence_coverage": 1.0, "limitations_required": true, "disclaimer_required": true}
+  },
+  "budgets": {"runtime_usd": 3.0, "wall_time_sec": 3600, "artifact_bytes": 268435456},
+  "policies": [
+    {"id": "quant_research.policy.research_only", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:research_policy"},
+    {"id": "quant_research.policy.risk_limits", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:risk_policy"}
+  ],
+  "evaluators": [
+    {"id": "quant_research.evaluator.evidence_coverage", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:evidence_evaluator"},
+    {"id": "quant_research.evaluator.future_leakage", "version": "1.0.0", "contract_version": "template-sdk/v1", "entrypoint": "templates.quant_research.entrypoints:leakage_evaluator"}
+  ],
+  "submission": {
+    "format": "bdci_2026_quant_research_package/v1",
+    "required": ["manifest.json", "profile.json", "snapshot-receipt.json", "protocol.json", "portfolio.json", "risk-evaluation.json", "backtest-receipt.json", "report.md", "quant-receipt.json", "README.md"],
+    "evaluation_command": "python3 -m unittest discover -v -s tests/templates/quant_research",
+    "official_data_receipt_required": true,
+    "real_backtest_receipt_required": true
+  }
+}

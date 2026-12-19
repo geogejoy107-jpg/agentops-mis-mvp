@@ -10,7 +10,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from current_release_authority import bind_current_release_authority
 from github_ci_evidence import ci_status as shared_ci_status
+from legacy_merge_readiness_evidence import (
+    current_state_from_final_section,
+    current_status_from_header,
+    unchecked_count as strict_unchecked_count,
+)
+from release_effective_state import build_legacy_merge_readiness_state
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +57,25 @@ TEST_COMMANDS = [
     {
         "id": "github_ci_evidence",
         "command": "python3 scripts/github_ci_evidence_smoke.py",
-        "summary": "Offline contract for shared GitHub CI evidence parsing and public HTML fallback exact-head safety.",
+        "summary": "Offline contract for fixed-workflow GitHub CI evidence; public HTML remains diagnostic-only.",
+        "ci_step": "Offline safety smokes",
+    },
+    {
+        "id": "release_effective_state",
+        "command": "python3 scripts/release_effective_state_smoke.py",
+        "summary": "Pure fixture contract for declared versus effective release state, fixed-order requirements and fail-closed eligibility.",
+        "ci_step": "Offline safety smokes",
+    },
+    {
+        "id": "final_pack_closure_state",
+        "command": "python3 scripts/final_pack_closure_state_smoke.py",
+        "summary": "Advisory Final Pack closure preflight with fixed internal/external/receipt groups, two-stage receipt eligibility and fail-closed final-state semantics.",
+        "ci_step": "Offline safety smokes",
+    },
+    {
+        "id": "current_release_authority",
+        "command": "python3 scripts/current_release_authority_smoke.py",
+        "summary": "Current platform matrix and defect-ledger authority binding, externally verified pre-release publish authorization, and separate externally verified post-release Final Pack receipt.",
         "ci_step": "Offline safety smokes",
     },
     {
@@ -110,7 +135,7 @@ TEST_COMMANDS = [
     {
         "id": "private_host_rc_status",
         "command": "python3 scripts/private_host_rc_status_smoke.py",
-        "summary": "Current public Private Host prerelease provenance stays aligned while Owner, physical second-device, current-package Runtime and another-Mac gates remain explicitly open.",
+        "summary": "Historical Private Host preview RC provenance remains reviewable as non-current evidence; canonical product authority stays NOT_RELEASED and the Owner, physical second-device, current-package Runtime and another-Mac gates remain open.",
         "ci_step": "Offline safety smokes",
     },
     {
@@ -946,8 +971,15 @@ def require(condition: bool, message: str, failures: list[str]) -> None:
 
 
 def release_status(text: str) -> str:
-    match = re.search(r"Current status:\s*`([^`]+)`", text)
-    return match.group(1) if match else "UNKNOWN"
+    return current_status_from_header(text)
+
+
+def release_final_state(text: str) -> str:
+    return current_state_from_final_section(text)
+
+
+def unchecked_count(text: str) -> int:
+    return strict_unchecked_count(text)
 
 
 def status_entries() -> list[str]:
@@ -1022,6 +1054,7 @@ def validate_docs(checklist: str, packet_doc: str, ci_text: str, failures: list[
         "git rev-parse HEAD",
         "CI links and status",
         "GitHub Actions",
+        "Effective Release State",
         "Test command list and summary",
         "scripts/release_evidence_packet_smoke.py",
         "Never include raw credentials",
@@ -1037,6 +1070,7 @@ def validate_docs(checklist: str, packet_doc: str, ci_text: str, failures: list[
         "- [x] Exact RC SHA.",
         "- [x] CI links and status.",
         "- [x] Test command list and summary.",
+        "scripts/release_effective_state_smoke.py",
         "scripts/release_evidence_packet_smoke.py",
         "docs/RELEASE_EVIDENCE_PACKET.md",
     ]
@@ -1062,6 +1096,8 @@ def main() -> int:
     branch = current_branch()
     status = status_entries()
     status_name = release_status(checklist)
+    final_state_name = release_final_state(checklist)
+    unchecked = unchecked_count(checklist)
     upstream = upstream_sync()
     ci = shared_ci_status(ROOT, head_sha, branch, required_before_ready=True)
     tests = validate_test_commands(ci_text, failures)
@@ -1069,18 +1105,44 @@ def main() -> int:
 
     green_ci = ci.get("head_matches") is True and ci.get("status") == "completed" and ci.get("conclusion") == "success"
     require(status_name != "UNKNOWN", "merge readiness checklist missing current status", failures)
+    require(final_state_name != "UNKNOWN", "merge readiness checklist missing final state", failures)
+    legacy_effective = build_legacy_merge_readiness_state(
+        declared_release_status=status_name,
+        declared_final_state=final_state_name,
+        unchecked_count=unchecked,
+        working_tree_entries=len(status),
+        upstream_ahead=upstream.get("ahead"),
+        upstream_behind=upstream.get("behind"),
+        ci_head_matches=ci.get("head_matches"),
+        ci_status=ci.get("status"),
+        ci_conclusion=ci.get("conclusion"),
+    )
+    effective = bind_current_release_authority(
+        legacy_effective,
+        root=ROOT,
+        expected_commit=head_sha,
+    )
     if args.require_clean:
         require(not status, "working tree must be clean for final RC evidence", failures)
     if args.require_green_ci:
         require(green_ci, f"current HEAD does not have green CI evidence: {ci}", failures)
-    if args.require_clean or args.require_green_ci:
-        require(upstream.get("ahead") == 0 and upstream.get("behind") == 0, f"READY checklist requires upstream sync: {upstream}", failures)
-    require(not (ci.get("head_matches") is False and ci.get("head_sha")), f"CI head does not match current HEAD: {ci}", failures)
+    if args.require_clean and args.require_green_ci:
+        require(
+            effective["promotion_ready"],
+            "full strict release evidence is not promotion-ready: "
+            f"{effective['promotion_blocking_reasons']}",
+            failures,
+        )
 
     output = {
         "ok": not failures,
         "operation": "release_evidence_packet_smoke",
-        "release_status": status_name,
+        "schema_version": 2,
+        "release_status": effective["release_status"],
+        "final_state": effective["final_state"],
+        "effective_state": effective["effective_state"],
+        "legacy_declared_state": effective["legacy_declared_state"],
+        "release_state": effective,
         "rc_sha": {
             "source": "git rev-parse HEAD",
             "value": head_sha,
@@ -1097,7 +1159,7 @@ def main() -> int:
         "contracts": [
             "Exact SHA is captured at runtime, never hard-coded into a tracked stale packet.",
             "CI status may be queued, in-progress, failed or unavailable in CI-safe default mode.",
-            "Final strict evidence requires --require-clean --require-green-ci with upstream sync and successful current-head CI.",
+            "Individual strict flags check only their named condition; using both requires the complete effective-state eligibility contract.",
             "Evidence output omits raw credentials, private prompts, model responses, customer bodies, local databases and unsafe logs.",
         ],
         "safety": {
@@ -1108,12 +1170,12 @@ def main() -> int:
         },
         "failures": failures,
     }
-    serialized = json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True)
+    serialized = json.dumps(output, ensure_ascii=False, indent=2)
     secret_hits = [pattern.pattern for pattern in SECRET_PATTERNS if pattern.search(serialized)]
     if secret_hits:
         output["ok"] = False
         output["failures"].append(f"release evidence output leaked token-like material: {secret_hits}")
-        serialized = json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True)
+        serialized = json.dumps(output, ensure_ascii=False, indent=2)
     print(serialized)
     return 1 if output["failures"] else 0
 

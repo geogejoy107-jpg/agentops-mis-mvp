@@ -1,5 +1,18 @@
 # Production UI Host Foundation Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This is the first executable slice of the Local Host + Remote Console plan. It
@@ -76,8 +89,9 @@ Results:
   for the host foundation.
 - A second computer has not yet completed an authenticated acceptance run.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Freeze the human/machine route classification, add a distinct human session
-credential and bootstrap-owner flow, then enforce authenticated reads and
-role/CSRF checks before private-network publication is enabled.
+The recorded follow-up was to freeze the human/machine route classification,
+add a distinct human session credential and bootstrap-owner flow, and then
+enforce authenticated reads and role/CSRF checks before private-network
+publication.

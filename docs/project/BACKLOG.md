@@ -1,8 +1,16 @@
-# AgentOps MIS Prioritized Backlog
+# AgentOps MIS Historical Prioritized Backlog (2026-06-22)
+
+> Status: **SUPERSEDED_PROJECT_HISTORY**.
+> Retained for project-governance provenance only. It is not the current
+> priority or release authority. Current candidate state: **NOT_RELEASED**.
+> Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`; current
+> defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`; current decisions and
+> backlog: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 > Status date: 2026-06-22
 > Development line: `codex/agent-gateway-kb-demo`
-> Current release status: `READY_TO_MERGE`
+> Historical declared release status: `READY_TO_MERGE`
 > Exact release SHA source: `git rev-parse HEAD` plus strict release scripts.
 
 ## Status Vocabulary

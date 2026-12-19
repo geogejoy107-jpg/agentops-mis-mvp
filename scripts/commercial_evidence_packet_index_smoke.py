@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the commercial evidence packet index stays safe and actionable."""
+"""Validate the historical commercial evidence component catalog."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "COMMERCIAL_EVIDENCE_PACKET_INDEX.md"
 ACCEPTANCE = ROOT / "docs" / "COMMERCIAL_EVIDENCE_PACKET_INDEX_ACCEPTANCE.md"
+CURRENT_CANDIDATE_STATE = "NOT_RELEASED"
+CURRENT_RELEASE_AUTHORITY = "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+CURRENT_DEFECT_AUTHORITY = "docs/templates/platform/DEFECT_LEDGER_V1.md"
+CURRENT_DECISIONS_AUTHORITY = "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
 
 SECRET_PATTERNS = [
     re.compile(r"Authorization:", re.IGNORECASE),
@@ -23,7 +27,7 @@ SECRET_PATTERNS = [
     re.compile(r"AGENTOPS_(API|ADMIN)_KEY=", re.IGNORECASE),
 ]
 
-PACKETS = [
+HISTORICAL_COMPONENTS = [
     "Current Evidence Status",
     "Release Evidence Packet",
     "Commercial Handoff Status",
@@ -37,7 +41,7 @@ PACKETS = [
     "Prepared Action Execution Receipt",
 ]
 
-FUTURE_SMOKES = [
+RETAINED_REGRESSION_SMOKES = [
     "commercial_current_evidence_status_smoke.py",
     "release_evidence_packet_smoke.py",
     "commercial_handoff_status_smoke.py",
@@ -66,15 +70,21 @@ def main() -> int:
     require(ACCEPTANCE.exists(), "missing docs/COMMERCIAL_EVIDENCE_PACKET_INDEX_ACCEPTANCE.md", failures)
 
     required_markers = {
-        "lane": "Lane 4",
-        "current_main": "rebuild from current `origin/main`",
+        "classification": "Status: **HISTORICAL_PROJECT_EVIDENCE**.",
+        "candidate_state": "Current candidate state: **NOT_RELEASED**",
+        "release_authority": CURRENT_RELEASE_AUTHORITY,
+        "defect_authority": CURRENT_DEFECT_AUTHORITY,
+        "decisions_authority": CURRENT_DECISIONS_AUTHORITY,
+        "historical_catalog": "Historical Component Catalog",
+        "lane": "historical Lane 4",
+        "historical_main": "then-current `origin/main`",
         "pr22_reference": "PR #22 status: reference evidence only",
-        "first_party_authority": "AgentOps MIS first-party ledgers",
         "no_stale_snapshots": "stale packet snapshots copied from PR #22",
-        "exact_head_ci": "Require current-head green CI",
         "safe_storage": "Store hashes, paths, counts, and safe summaries only.",
-        "one_generator": "Add one packet generator at a time",
-        "next_slice": "commercial_current_evidence_status_smoke.py",
+        "historical_sequence": "Historical Implementation Sequence — Not Executable",
+        "not_current_priority": "must not be used as current priority",
+        "current_recommendation": "Current commercial component recommendation: **none**",
+        "no_current_queue": "exposes no current next generator, lane status, or queue",
     }
     for label, marker in required_markers.items():
         require(marker in text, f"missing index marker {label}: {marker}", failures)
@@ -91,10 +101,21 @@ def main() -> int:
     for marker in forbidden_inputs:
         require(marker in text, f"missing forbidden input marker: {marker}", failures)
 
-    for packet in PACKETS:
-        require(packet in text, f"missing packet inventory row: {packet}", failures)
-    for smoke in FUTURE_SMOKES:
-        require(smoke in text, f"missing packet smoke name: {smoke}", failures)
+    for component in HISTORICAL_COMPONENTS:
+        require(component in text, f"missing historical component row: {component}", failures)
+    for smoke in RETAINED_REGRESSION_SMOKES:
+        require(smoke in text, f"missing retained regression smoke name: {smoke}", failures)
+
+    for stale_current_marker in [
+        "## Next Implementation Slice",
+        "| Current Status |",
+        "The next generator should be",
+    ]:
+        require(
+            stale_current_marker not in text,
+            f"historical catalog still exposes current scheduling marker: {stale_current_marker}",
+            failures,
+        )
 
     unsafe_claims = [
         "hosted SaaS ready",
@@ -108,10 +129,16 @@ def main() -> int:
         require(claim not in text, f"unsafe commercial claim found: {claim}", failures)
 
     acceptance_markers = [
+        "Status: **HISTORICAL_PROJECT_EVIDENCE**.",
+        "Current candidate state: **NOT_RELEASED**",
+        CURRENT_RELEASE_AUTHORITY,
+        CURRENT_DEFECT_AUTHORITY,
+        CURRENT_DECISIONS_AUTHORITY,
         "index/gate only",
         "does not implement packet generation",
         "No packet is generated or committed",
         "No live Hermes/OpenClaw execution is required",
+        "historical generator sequence is not current",
     ]
     for marker in acceptance_markers:
         require(marker in acceptance, f"acceptance missing boundary marker: {marker}", failures)
@@ -132,8 +159,19 @@ def main() -> int:
             str(DOC.relative_to(ROOT)),
             str(ACCEPTANCE.relative_to(ROOT)),
         ],
-        "packet_count": len(PACKETS),
-        "contract": "Lane 4 packet inventory is an index-only clean-room gate; packet generators must be added one at a time from current source.",
+        "classification": "HISTORICAL_PROJECT_EVIDENCE",
+        "candidate_state": CURRENT_CANDIDATE_STATE,
+        "current_authority": {
+            "release_truth": CURRENT_RELEASE_AUTHORITY,
+            "defects": CURRENT_DEFECT_AUTHORITY,
+            "decisions_and_backlog": CURRENT_DECISIONS_AUTHORITY,
+        },
+        "packet_count": len(HISTORICAL_COMPONENTS),
+        "historical_component_count": len(HISTORICAL_COMPONENTS),
+        "contract": "The old Lane 4 packet inventory is a non-executable historical component catalog; retained commands are regression surfaces only.",
+        "catalog_is_current_priority": False,
+        "current_recommendation": None,
+        "current_recommendation_source": CURRENT_DECISIONS_AUTHORITY,
         "safety": {
             "read_only": True,
             "ledger_mutated": False,

@@ -1,5 +1,12 @@
 # V1 OpenClaw Experiment
 
+> Status: **HISTORICAL_EXPERIMENT_EVIDENCE**.
+> This receipt is scoped only to the named historical task, run, and
+> evaluation. It is not current, governed, or release evidence. Current release
+> truth: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 - Status: PASS
 - MIS task: `tsk_v1_openclaw_observability`
 - MIS run: `run_v1_openclaw_probe_20260613T122349Z`

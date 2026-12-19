@@ -2,6 +2,13 @@ schema_version: "0.1"
 scorecard_id: "agentops-mis-evaluation-scorecard-v0"
 status: "candidate"
 canonical: false
+classification: "COMPONENT_EVALUATION_SPEC"
+release_authority: false
+current_candidate_state: "NOT_RELEASED"
+current_release_authority: "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+current_defect_authority: "docs/templates/platform/DEFECT_LEDGER_V1.md"
+current_decisions_authority: "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
+baseline_evidence_class: "HISTORICAL_EVALUATION_EVIDENCE"
 base_repository: "geogejoy107-jpg/agentops-mis-mvp"
 base_branch: "codex/agent-gateway-kb-demo"
 base_commit: "4a4a96dc079d7d178894902626728648e73441b2"

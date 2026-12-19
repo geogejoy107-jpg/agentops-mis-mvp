@@ -1,5 +1,16 @@
 # Product Decisions
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as the current architecture, product decision, or implementation plan.
+> Current architecture: `docs/templates/platform/ARCHITECTURE_V1.md`.
+> Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger:
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 ## Decision 1: MVP uses mock runtime first
 
 Reason: Real runtimes create engineering noise early: Docker sandbox failures, OAuth, API keys, callback URLs, plugin marketplaces and CLI permissions. The control plane should be validated before runtime adapter integration.

@@ -1,6 +1,22 @@
-# Private Host Release Candidate Acceptance
+# Historical Private Host Release Candidate Evidence
 
-Status: preview.39 is published and installed with sustained Hermes/OpenClaw Fleet freshness, fresh real Runtime evidence and an authenticated Host-local Human Session service receipt; preview.38 remains the latest physical MacBook receipt, while ordinary browser-only Relay and current-package physical gates remain open
+> Status: **HISTORICAL_PRIVATE_HOST_RC_EVIDENCE**.
+> This document preserves point-in-time Private Host preview evidence through
+> preview.39. It does not identify the current installed package, current release
+> candidate, current version/tag/SHA, or current priority. Current candidate state:
+> **NOT_RELEASED**.
+> Current release truth, defects, decisions, and
+> executable backlog come only from:
+>
+> - `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+> - `docs/templates/platform/DEFECT_LEDGER_V1.md`
+> - `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+Historical snapshot: preview.39 was published and installed with sustained
+Hermes/OpenClaw Fleet freshness, fresh real Runtime evidence, and an
+authenticated Host-local Human Session service receipt; preview.38 was the
+latest physical MacBook receipt recorded by this snapshot, while ordinary
+browser-only Relay and preview.39-package physical gates remained open.
 
 This matrix is the requirement-by-requirement completion record for
 `LOCAL_HOST_REMOTE_CONSOLE_SPEC.md`. A deterministic smoke proves only the
@@ -9,14 +25,14 @@ physical evidence and cannot be closed by mock output.
 
 ## Functional Acceptance Matrix
 
-| # | Requirement | Current evidence | Status |
+| # | Requirement | Historical recorded evidence | Historical status |
 |---|---|---|---|
 | 1 | Clean Host installs from a versioned asset without cloning | GitHub prerelease `v1.6.0-private-host-preview.39` publishes five provenance/checksum/archive/bootstrap assets from exact commit `17801e3bbb20cdaec68e72f3e225ab5492d8f8e2`. Two candidates were byte-equal; Candidate, Draft and public downloads matched; an isolated public-network consumer passed no-repository install/start/status/stop. The real preview.38-to-preview.39 upgrade preserved data and created a verified pre-update backup. A receipt from another clean physical Mac remains missing. | Passed locally; external evidence required |
 | 2 | `agentops host start` serves production UI/API/ledger/knowledge and actionable worker state | Installed preview.39 serves the managed production UI/API/ledger/knowledge stack. Four Fleet samples spanning 105 seconds retained two fresh execution-capacity Workers and zero stale/unavailable services, closing the preview.38 regression. The real installer passed the 2 GiB storage floor and immutable backup gate. | Passed on installed package; reboot/log-rotation evidence open |
 | 3 | Browser-only second computer opens the stable per-Host HTTPS console, pairs and authenticates | A physical MacBook authenticated through the advanced Tailscale HTTPS profile with only the dedicated browser Console and no AgentOps project or Runtime dependency. The ordinary path still requires a deployed L4 Relay, Host-side TLS, one-time pairing and a physical Console with no Tailscale/VPN client. | Passed on advanced profile; ordinary Relay evidence required |
 | 4 | Unauthenticated UI/API data fails closed | `human_browser_auth_smoke.py`, `private_host_owner_browser_handoff_smoke.py`, artifact-download smoke and lifecycle acceptance cover anonymous denial, setup-code authority, role/session separation and CSRF/Origin checks. The physical MacBook received HTTP 401 for protected workspace reads and task creation before login, then again for dashboard, approved artifact and Host-receipt downloads after UI logout. | Passed locally and on physical advanced client |
-| 5 | Remote task, observation, approval, evaluation/audit review and approved artifact download | The preview.38 MacBook dedicated Console remains the latest physical Owner review/download/logout receipt. Preview.39 now has fresh Host-local Runtime and ledger closure plus an authenticated Owner Human Session service-control-preview receipt/readback. Its current-package physical review remains open. | Host-local Human receipt passed on preview.39; last physical review passed on preview.38; preview.39 physical retest open |
-| 6 | Explicitly confirmed Hermes/OpenClaw task writes complete bounded evidence | Persistent preview.39 services independently pulled metadata-only retention tasks and completed Hermes run `run_gw_0dfd8981a340` plus OpenClaw run `run_gw_a46813718b06`. Each produced one Tool Call, passing Evaluation, Artifact, Memory, eight Runtime Events, a quality-100 Agent Plan and verified plan-evidence manifest with zero Prepared Actions. | Passed on current Host package; physical current-package review open |
+| 5 | Remote task, observation, approval, evaluation/audit review and approved artifact download | The preview.38 MacBook dedicated Console was the latest physical Owner review/download/logout receipt in this snapshot. Preview.39 recorded fresh Host-local Runtime and ledger closure plus an authenticated Owner Human Session service-control-preview receipt/readback. Its preview.39-package physical review remained open. | Host-local Human receipt passed on preview.39; last physical review passed on preview.38; preview.39 physical retest open |
+| 6 | Explicitly confirmed Hermes/OpenClaw task writes complete bounded evidence | Persistent preview.39 services independently pulled metadata-only retention tasks and completed Hermes run `run_gw_0dfd8981a340` plus OpenClaw run `run_gw_a46813718b06`. Each produced one Tool Call, passing Evaluation, Artifact, Memory, eight Runtime Events, a quality-100 Agent Plan and verified plan-evidence manifest with zero Prepared Actions. | Passed on the preview.39 Host package; preview.39-package physical review remained open |
 | 7 | Browser or Relay disconnect does not stop Host Worker or lose/duplicate task | `PRIVATE_HOST_CONSOLE_DISCONNECT_ACCEPTANCE.md` covers Host-local Session loss. The physical MacBook dedicated browser was also closed while `run_gw_edfe2753846f` was running; the Host completed it, reconnect showed the same job/task/run, and bounded readback found exactly one workflow job and one run. Deployed-Relay interruption evidence remains missing. | Passed on Host and physical browser disconnect; deployed Relay evidence required |
 | 8 | Host restart preserves ledger and knowledge state | `PRIVATE_HOST_RESTART_PERSISTENCE_ACCEPTANCE.md` covers Session, task and a 194-document local Markdown/FTS index remaining searchable after managed restart. | Passed locally |
 | 9 | Backup and restore pass on isolated database | `PRIVATE_HOST_BACKUP_RESTORE_ACCEPTANCE.md` covers strict manifest/hash/schema/integrity/foreign-key checks, atomic replacement and access revocation. | Passed locally |
@@ -813,7 +829,7 @@ logout/reboot service proof remain open. The same-Host private-HTTPS Owner
 receipt does not substitute for those physical gates, and no external evidence
 is synthesized. This is a prerelease, not the final RC.
 
-## Current Preview 39
+## Historical Preview 39
 
 - Tag: `v1.6.0-private-host-preview.39`
 - Exact commit: `17801e3bbb20cdaec68e72f3e225ab5492d8f8e2`
@@ -868,10 +884,10 @@ HTTP 401. No service-control or Runtime execution occurred. Exact bounded IDs
 and hashes are recorded in
 `PRIVATE_HOST_HUMAN_SERVICE_RECEIPT_ACCEPTANCE.md`.
 
-The source branch additionally hardens Human actor binding, fresh ready service
-identity selection and fast service-closure identity handling. These changes
-have isolated regression evidence but remain outside installed preview.39 until
-the next exact-package install.
+That snapshot's source branch additionally hardened Human actor binding, fresh
+ready service identity selection and fast service-closure identity handling.
+These changes have isolated regression evidence but remain outside installed
+preview.39 until the next exact-package install.
 
 The exact package also passed the Host free-space preflight and backup
 retention/prune command gates. The earlier live prune retained five complete
@@ -880,11 +896,11 @@ database, any retained backup, credential, log or release. Generated release
 homes and ignored UI dependencies were removed after acceptance; Codex,
 OpenClaw and Docker state was not deleted.
 
-Open gates remain explicit: deployed Relay/DNS/TLS, no-Tailscale browser
-pairing, deployed-Relay interruption, current-package physical browser
-disconnect/reconnect, current-package physical browser review, Host
+The snapshot's open gates remain explicit: deployed Relay/DNS/TLS, no-Tailscale
+browser pairing, deployed-Relay interruption, preview.39-package physical
+browser disconnect/reconnect, preview.39-package physical browser review, Host
 logout/reboot recovery, another-Mac clean installation, and bounded Host log
-rotation. The current preview therefore remains a prerelease.
+rotation. Preview.39 therefore remained a prerelease at that snapshot.
 
 ## Superseded Preview 38
 
@@ -1115,7 +1131,7 @@ retention/prune command, exact-package Host free-space preflight, and bounded
 Host log rotation remain open. The Host-machine Session heartbeat observation
 package is also open.
 
-The current preview therefore remains a prerelease.
+Preview.38 therefore remained a prerelease at that snapshot.
 
 ## Superseded Preview 37
 
@@ -1165,7 +1181,7 @@ bounded correction is verified in
 until a later exact-commit package is installed. It is not attributed to
 preview.37.
 
-The current preview therefore remains a prerelease. Preview.36 remains the
+Preview.37 therefore remained a prerelease at that snapshot. Preview.36 was the
 latest package physically exercised from the advanced MacBook Console and the
 latest package with fresh real OpenClaw task evidence. Deployed Relay/DNS/TLS,
 no-Tailscale browser pairing, deployed-Relay interruption, the Worker Intake
@@ -1300,8 +1316,8 @@ ran. Current source now uses one negation-aware, fail-closed classifier for the
 server and Worker paths, but preview.35 has not been upgraded or physically
 retested with that fix.
 
-The current preview therefore remains a prerelease. The exact marker fix must
-be packaged and physically retested. Deployed Relay/DNS/TLS, no-Tailscale
+Preview.35 therefore remained a prerelease at that snapshot. The exact marker
+fix had to be packaged and physically retested. Deployed Relay/DNS/TLS, no-Tailscale
 browser pairing, deployed-Relay interruption, the separate Hermes delivery
 decision, Host logout/reboot recovery and another-Mac clean installation remain
 open.

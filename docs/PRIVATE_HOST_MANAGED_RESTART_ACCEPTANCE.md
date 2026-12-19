@@ -1,5 +1,18 @@
 # Private Host Managed Restart Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 Date: 2026-07-18
 
 ## Result
@@ -117,7 +130,7 @@ smoke passed 300 consecutive iterations on local Python 3.14 and another 300 on
 Python 3.11; the adjacent Relay control, Owner UI, post-response, managed
 restart, rollback, audit-retention and secret checks also passed.
 
-## Open Before Release
+## Historical Open Gates — Not Current Priority
 
 - prove the bounded post-restart audit projection from the exact installed
   release candidate; deterministic coverage is recorded in
@@ -130,4 +143,4 @@ restart, rollback, audit-retention and secret checks also passed.
 - complete physical MacBook browser-only pairing, disconnect/reconnect and real
   Hermes/OpenClaw task evidence.
 
-No deployed Relay or `remote_ready` claim is made by this acceptance.
+No deployed Relay or `remote_ready` claim was made by this acceptance snapshot.

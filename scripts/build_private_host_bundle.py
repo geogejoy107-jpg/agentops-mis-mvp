@@ -55,7 +55,10 @@ RUNTIME_PREFIXES = (
     "incubator/research-lab/examples/",
     "incubator/research-lab/research_lab/",
     "knowledge/",
+    "profiles/",
     "static/",
+    "template_runtime/",
+    "templates/",
 )
 FORBIDDEN_PARTS = {
     ".git",
@@ -202,7 +205,7 @@ def build(output_dir: Path, ui_dist: Path, version: str) -> dict:
 
         file_records = []
         for path in sorted(root.rglob("*")):
-            if path.is_file() and path.name != "manifest.json":
+            if path.is_file() and path.relative_to(root).as_posix() != "manifest.json":
                 rel = path.relative_to(root).as_posix()
                 if is_forbidden(safe_relative(rel)):
                     raise RuntimeError(f"forbidden file selected for bundle: {rel}")

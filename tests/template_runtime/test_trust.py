@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,8 +18,227 @@ from template_runtime.contracts import canonical_json_sha256
 from template_runtime.trust import (
     TrustedCoreReceiptVerifier,
     TrustedManifestVerifier,
+    _audit_chain_hash,
+    _build_core_bound_receipt_verifier,
+    _verify_canonical_audit_anchor,
     build_core_receipt_verifier,
 )
+from template_runtime.core_receipt_issuer import CORE_RECEIPT_AUDIT_SCHEMA_SQL
+
+
+class _StreamingOnlyCursor:
+    def __init__(self, cursor: sqlite3.Cursor) -> None:
+        self.cursor = cursor
+
+    def __iter__(self):
+        return iter(self.cursor)
+
+    def fetchall(self):
+        raise AssertionError("canonical Audit verification must stream the ledger")
+
+
+class _StreamingOnlyConnection:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self.connection = connection
+
+    def execute(self, statement: str, parameters=()):
+        cursor = self.connection.execute(statement, parameters)
+        if "FROM audit_logs ORDER BY rowid" in statement:
+            return _StreamingOnlyCursor(cursor)
+        return cursor
+
+    @property
+    def in_transaction(self) -> bool:
+        return self.connection.in_transaction
+
+    def rollback(self) -> None:
+        self.connection.rollback()
+
+
+class _ConcurrentAppendCursor(_StreamingOnlyCursor):
+    def __init__(self, cursor: sqlite3.Cursor, append) -> None:
+        super().__init__(cursor)
+        self.append = append
+
+    def __iter__(self):
+        iterator = iter(self.cursor)
+        first = next(iterator)
+        self.append()
+        yield first
+        yield from iterator
+
+
+class _ConcurrentAppendConnection(_StreamingOnlyConnection):
+    def __init__(self, connection: sqlite3.Connection, append) -> None:
+        super().__init__(connection)
+        self.append = append
+
+    def execute(self, statement: str, parameters=()):
+        cursor = self.connection.execute(statement, parameters)
+        if "FROM audit_logs ORDER BY rowid" in statement:
+            return _ConcurrentAppendCursor(cursor, self.append)
+        return cursor
+
+
+class CanonicalAuditStreamingTests(unittest.TestCase):
+    def test_anchor_verification_streams_without_fetchall(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.executescript(CORE_RECEIPT_AUDIT_SCHEMA_SQL)
+        payload = {"core_audit_id": "aud_stream_anchor", "committed": True}
+        payload_hash = canonical_json_sha256(payload)
+        purpose = "research.domain-record-commit.v1"
+        key_id = "core-stream"
+        key_fingerprint = "f" * 64
+        metadata = {
+            "schema": "template.core-receipt-audit/v2",
+            "purpose": purpose,
+            "payload_sha256": payload_hash,
+            "issuer_key_id": key_id,
+            "issuer_key_fingerprint_sha256": key_fingerprint,
+        }
+        row = {
+            "actor_type": "system",
+            "actor_id": "mis_core",
+            "action": "template_core.receipt.issue",
+            "entity_type": "template_core_receipt",
+            "entity_id": "aud_stream_anchor",
+            "before_hash": None,
+            "after_hash": payload_hash,
+            "metadata_json": json.dumps(metadata, sort_keys=True),
+        }
+        chain_hash = _audit_chain_hash(row, "genesis")
+        connection.execute(
+            """INSERT INTO audit_logs(
+                   audit_id,actor_type,actor_id,action,entity_type,entity_id,
+                   before_hash,after_hash,metadata_json,tamper_chain_hash,created_at
+               ) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                "audit-row-stream",
+                row["actor_type"],
+                row["actor_id"],
+                row["action"],
+                row["entity_type"],
+                row["entity_id"],
+                row["before_hash"],
+                row["after_hash"],
+                row["metadata_json"],
+                chain_hash,
+                "2026-08-12T00:00:00Z",
+            ),
+        )
+        verified = _verify_canonical_audit_anchor(
+            payload,
+            purpose=purpose,
+            key_id=key_id,
+            key_fingerprint=key_fingerprint,
+            core_connection=_StreamingOnlyConnection(connection),
+        )
+        self.assertTrue(verified["audit_readback_verified"])
+        self.assertEqual(verified["audit_id"], "aud_stream_anchor")
+        connection.close()
+
+    def test_wal_append_during_stream_uses_one_consistent_read_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "core.sqlite3"
+            setup = sqlite3.connect(database)
+            setup.executescript(CORE_RECEIPT_AUDIT_SCHEMA_SQL)
+            setup.execute("PRAGMA journal_mode=WAL")
+            setup.close()
+            reader = sqlite3.connect(database)
+            writer = sqlite3.connect(database)
+            reader.row_factory = sqlite3.Row
+            writer.row_factory = sqlite3.Row
+            payload = {"core_audit_id": "aud_wal_anchor", "committed": True}
+            payload_hash = canonical_json_sha256(payload)
+            purpose = "research.domain-record-commit.v1"
+            key_id = "core-wal"
+            key_fingerprint = "a" * 64
+            metadata = {
+                "schema": "template.core-receipt-audit/v2",
+                "purpose": purpose,
+                "payload_sha256": payload_hash,
+                "issuer_key_id": key_id,
+                "issuer_key_fingerprint_sha256": key_fingerprint,
+            }
+            anchor = {
+                "actor_type": "system",
+                "actor_id": "mis_core",
+                "action": "template_core.receipt.issue",
+                "entity_type": "template_core_receipt",
+                "entity_id": "aud_wal_anchor",
+                "before_hash": None,
+                "after_hash": payload_hash,
+                "metadata_json": json.dumps(metadata, sort_keys=True),
+            }
+            anchor_hash = _audit_chain_hash(anchor, "genesis")
+            writer.execute(
+                """INSERT INTO audit_logs VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    "audit-wal-anchor",
+                    anchor["actor_type"],
+                    anchor["actor_id"],
+                    anchor["action"],
+                    anchor["entity_type"],
+                    anchor["entity_id"],
+                    anchor["before_hash"],
+                    anchor["after_hash"],
+                    anchor["metadata_json"],
+                    anchor_hash,
+                    "2026-08-12T00:00:00Z",
+                ),
+            )
+            writer.commit()
+            appended = False
+
+            def append_concurrently() -> None:
+                nonlocal appended
+                self.assertFalse(appended)
+                appended = True
+                later = {
+                    "actor_type": "system",
+                    "actor_id": "mis_core",
+                    "action": "later.audit",
+                    "entity_type": "run",
+                    "entity_id": "run_later",
+                    "before_hash": None,
+                    "after_hash": "b" * 64,
+                    "metadata_json": "{}",
+                }
+                writer.execute(
+                    """INSERT INTO audit_logs VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        "audit-wal-later",
+                        later["actor_type"],
+                        later["actor_id"],
+                        later["action"],
+                        later["entity_type"],
+                        later["entity_id"],
+                        later["before_hash"],
+                        later["after_hash"],
+                        later["metadata_json"],
+                        _audit_chain_hash(later, anchor_hash),
+                        "2026-08-12T00:00:01Z",
+                    ),
+                )
+                writer.commit()
+
+            verified = _verify_canonical_audit_anchor(
+                payload,
+                purpose=purpose,
+                key_id=key_id,
+                key_fingerprint=key_fingerprint,
+                core_connection=_ConcurrentAppendConnection(
+                    reader, append_concurrently
+                ),
+            )
+            self.assertTrue(verified["audit_readback_verified"])
+            self.assertTrue(appended)
+            self.assertEqual(
+                writer.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0], 2
+            )
+            reader.close()
+            writer.close()
 
 
 class TrustedCoreReceiptVerifierTests(unittest.TestCase):
@@ -38,6 +260,12 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
             check=True,
             capture_output=True,
         )
+        public_der = subprocess.run(
+            [self.openssl, "pkey", "-pubin", "-in", str(self.public_key), "-outform", "DER"],
+            check=True,
+            capture_output=True,
+        ).stdout
+        self.key_fingerprint = hashlib.sha256(public_der).hexdigest()
         self.store = self.root / "trust.json"
         self.store.write_text(json.dumps({"keys": {"core-1": {
             "algorithm": "ed25519", "revoked": False,
@@ -62,6 +290,7 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
         )
         return {
             "algorithm": "ed25519", "key_id": "core-1", "purpose": purpose,
+            "key_fingerprint_sha256": self.key_fingerprint,
             "payload_sha256": canonical_json_sha256(payload),
             "value": base64.b64encode(signature.read_bytes()).decode("ascii"),
         }
@@ -113,6 +342,52 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
         self.assertTrue(result["revocation_checked"])
         self.assertEqual(len(result["verification_receipt_hash"]), 64)
 
+    def test_supervisor_terminal_purpose_enforces_key_epoch_and_revocation(self) -> None:
+        purpose = "research.local-supervisor-terminal.v1"
+        store = json.loads(self.store.read_text(encoding="utf-8"))
+        store["keys"]["core-1"]["purposes"].append(purpose)
+        self.store.write_text(json.dumps(store), encoding="utf-8")
+        payload = {
+            "authority": "local_supervisor",
+            "execution_id": "local_exec_1",
+            "execution_version": 7,
+        }
+        proof = self._proof(payload, purpose)
+        verifier = self._verifier()
+        result = verifier.verify(
+            payload, proof, purpose=purpose,
+            expected_bindings={
+                "authority": "local_supervisor",
+                "execution_id": "local_exec_1",
+                "execution_version": 7,
+            },
+        )
+        self.assertEqual(
+            (
+                result["verified"], result["key_id"],
+                result["key_fingerprint_sha256"],
+                result["revocation_checked"],
+            ),
+            (True, "core-1", self.key_fingerprint, True),
+        )
+        with self.assertRaises(ValueError):
+            verifier.verify(
+                payload, {**proof, "key_fingerprint_sha256": "0" * 64},
+                purpose=purpose, expected_bindings={"execution_id": "local_exec_1"},
+            )
+        with self.assertRaises(ValueError):
+            verifier.verify(
+                payload, proof, purpose="research.operation-execute.v1",
+                expected_bindings={"execution_id": "local_exec_1"},
+            )
+        store["keys"]["core-1"]["revoked"] = True
+        self.store.write_text(json.dumps(store), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            verifier.verify(
+                payload, proof, purpose=purpose,
+                expected_bindings={"execution_id": "local_exec_1"},
+            )
+
     def test_tamper_wrong_purpose_and_wrong_binding_fail(self) -> None:
         verifier = self._verifier()
         cases = (
@@ -154,6 +429,29 @@ class TrustedCoreReceiptVerifierTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 build_core_receipt_verifier()
 
+    def test_c0_bound_factory_rejects_foreign_or_in_memory_ledger(self) -> None:
+        database = self.root / "core.sqlite3"
+        foreign = self.root / "foreign.sqlite3"
+        with closing(sqlite3.connect(database)) as configured, configured, closing(sqlite3.connect(foreign)) as other, other:
+            configured.executescript(CORE_RECEIPT_AUDIT_SCHEMA_SQL)
+            other.executescript(CORE_RECEIPT_AUDIT_SCHEMA_SQL)
+            with patch.dict(
+                os.environ,
+                {
+                    "AGENTOPS_CORE_RECEIPT_TRUST_STORE": str(self.store),
+                    "AGENTOPS_DB_PATH": str(database),
+                },
+                clear=False,
+            ):
+                verifier = _build_core_bound_receipt_verifier(configured)
+                self.assertIs(type(verifier), TrustedCoreReceiptVerifier)
+                self.assertFalse(hasattr(verifier, "__dict__"))
+                with self.assertRaisesRegex(RuntimeError, "configured MIS Core"):
+                    _build_core_bound_receipt_verifier(other)
+                with closing(sqlite3.connect(":memory:")) as memory, memory:
+                    memory.executescript(CORE_RECEIPT_AUDIT_SCHEMA_SQL)
+                    with self.assertRaisesRegex(RuntimeError, "configured MIS Core"):
+                        _build_core_bound_receipt_verifier(memory)
     def test_exact_verifier_rejects_arbitrary_unsafe_path_and_store_replacement(self) -> None:
         unsafe = self.root / "unsafe.json"
         unsafe.write_bytes(self.store.read_bytes())

@@ -1,5 +1,18 @@
 # Commercial Prepared Action Execution Receipt Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Purpose
 
 This slice proves that a commercial post-action receipt can require a consumed
@@ -74,8 +87,9 @@ git diff --check
 - This is a local/isolated SQLite proof, not hosted or commercial deployment
   readiness.
 
-## Next Recommended Slice
+## Historical Next Recommended Slice — Not Current Priority
 
-Use the same `required_prepared_action_status=consumed` receipt pattern in a
-runtime connector adapter path, so OpenClaw/Hermes/Dify-style external actions
-can write post-action receipts after exact Approval Wall resume.
+The recorded follow-up was to use the same
+`required_prepared_action_status=consumed` receipt pattern in a runtime
+connector adapter path, so OpenClaw/Hermes/Dify-style external actions could
+write post-action receipts after exact Approval Wall resume.

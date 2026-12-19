@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emit and guard the commercial handoff status packet."""
+"""Emit and guard a historical commercial component-catalog packet."""
 from __future__ import annotations
 
 import json
@@ -20,6 +20,11 @@ CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 INDEX_ACCEPTANCE = ROOT / "docs" / "COMMERCIAL_EVIDENCE_PACKET_INDEX_ACCEPTANCE.md"
 CURRENT_ACCEPTANCE = ROOT / "docs" / "COMMERCIAL_CURRENT_EVIDENCE_STATUS_ACCEPTANCE.md"
 HANDOFF_ACCEPTANCE = ROOT / "docs" / "COMMERCIAL_HANDOFF_STATUS_ACCEPTANCE.md"
+CURRENT_CANDIDATE_STATE = "NOT_RELEASED"
+CURRENT_RELEASE_AUTHORITY = "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+CURRENT_DEFECT_AUTHORITY = "docs/templates/platform/DEFECT_LEDGER_V1.md"
+CURRENT_DECISIONS_AUTHORITY = "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
+DECISIONS_BACKLOG = ROOT / CURRENT_DECISIONS_AUTHORITY
 
 SOURCE_DOCS = [
     INDEX,
@@ -41,7 +46,7 @@ EXPECTED_LANES = [
     "Deployment And BYOC Readiness",
 ]
 
-PACKET_STATUS = {
+HISTORICAL_COMPONENT_STATUS = {
     "Current Evidence Status": "generator_smoke_added",
     "Release Evidence Packet": "existing_generator",
     "Commercial Handoff Status": "generator_smoke_added",
@@ -50,7 +55,14 @@ PACKET_STATUS = {
     "Receipt Plan": "generator_smoke_added",
     "Receipt Recording": "generator_smoke_added",
     "Rerun Bundle Preview": "generator_smoke_added",
+    "Confirmed Receipt Recording": "generator_smoke_added",
+    "Prepared Action Receipt Binding": "generator_smoke_added",
+    "Prepared Action Execution Receipt": "generator_smoke_added",
 }
+
+PLATFORM_RECOMMENDATION_RE = re.compile(
+    r"(?m)^- Current commercial component recommendation:\s*`([^`]+)`\s*$"
+)
 
 SECRET_PATTERNS = [
     re.compile(r"Authorization:", re.IGNORECASE),
@@ -142,9 +154,31 @@ def has_hardcoded_sha(text: str) -> bool:
     return bool(re.search(r"\b[0-9a-f]{40}\b", text))
 
 
-def validate_sources(texts: dict[Path, str], failures: list[str]) -> None:
+def platform_current_recommendation(
+    decisions_text: str,
+    failures: list[str],
+) -> str | None:
+    matches = PLATFORM_RECOMMENDATION_RE.findall(decisions_text)
+    require(
+        len(matches) <= 1,
+        "platform decisions/backlog has multiple current commercial recommendations",
+        failures,
+    )
+    return matches[0].strip() if len(matches) == 1 else None
+
+
+def validate_sources(
+    texts: dict[Path, str],
+    decisions_text: str,
+    failures: list[str],
+) -> None:
     for path in SOURCE_DOCS:
         require(path.exists(), f"missing source: {path.relative_to(ROOT)}", failures)
+    require(
+        DECISIONS_BACKLOG.exists(),
+        f"missing current recommendation authority: {CURRENT_DECISIONS_AUTHORITY}",
+        failures,
+    )
 
     index_text = texts.get(INDEX, "")
     breakdown_text = texts.get(BREAKDOWN, "")
@@ -152,21 +186,57 @@ def validate_sources(texts: dict[Path, str], failures: list[str]) -> None:
     ci_text = texts.get(CI_WORKFLOW, "")
     handoff_text = texts.get(HANDOFF_ACCEPTANCE, "")
 
-    require("Commercial Handoff Status" in index_text, "index missing Commercial Handoff Status row", failures)
+    for marker in [
+        "Status: **HISTORICAL_PROJECT_EVIDENCE**.",
+        "Current candidate state: **NOT_RELEASED**",
+        CURRENT_RELEASE_AUTHORITY,
+        CURRENT_DEFECT_AUTHORITY,
+        CURRENT_DECISIONS_AUTHORITY,
+        "Historical Component Catalog",
+        "Current commercial component recommendation: **none**",
+    ]:
+        require(marker in index_text, f"historical catalog boundary missing: {marker}", failures)
+    require("Commercial Handoff Status" in index_text, "catalog missing Commercial Handoff Status row", failures)
     require("generator smoke added" in index_text, "index must mark handoff status as generator-smoke guarded", failures)
     require(COMMAND in index_text, "index missing handoff command", failures)
     require(COMMAND in release_text, "release packet doc missing handoff command", failures)
     require(COMMAND in ci_text, "CI workflow missing handoff command", failures)
-    require("read-only handoff packet" in handoff_text, "handoff acceptance missing read-only packet boundary", failures)
+    for marker in [
+        "Status: **HISTORICAL_PROJECT_EVIDENCE**.",
+        "read-only handoff packet",
+        "does not publish current lane status, queue, or next generator",
+        CURRENT_DECISIONS_AUTHORITY,
+    ]:
+        require(marker in handoff_text, f"handoff acceptance boundary missing: {marker}", failures)
 
     for lane in EXPECTED_LANES:
         require(f"Lane {EXPECTED_LANES.index(lane) + 1}: {lane}" in breakdown_text, f"missing clean-room lane: {lane}", failures)
     require("Do not merge PR #22 directly." in breakdown_text, "PR #22 direct-merge block missing", failures)
-    require("Start with Lane 1 or Lane 4." in breakdown_text, "recommended starting lane missing", failures)
+    for marker in [
+        "Status: **HISTORICAL_PROJECT_EVIDENCE**.",
+        "Historical Component Lane Catalog",
+        "Historical Recorded Order — Not Current Priority",
+        "Historical Proposed Next Slice — Not Executable",
+        "Current commercial component recommendation: **none**",
+        CURRENT_DECISIONS_AUTHORITY,
+    ]:
+        require(marker in breakdown_text, f"historical breakdown boundary missing: {marker}", failures)
+    for stale_current_heading in ["## Recommended Order", "## Next Slice"]:
+        require(
+            stale_current_heading not in breakdown_text,
+            f"breakdown still exposes current scheduling heading: {stale_current_heading}",
+            failures,
+        )
 
-    for packet, status in PACKET_STATUS.items():
-        require(packet in index_text, f"missing packet row: {packet}", failures)
+    for packet, status in HISTORICAL_COMPONENT_STATUS.items():
+        require(packet in index_text, f"missing historical component row: {packet}", failures)
         require(status != "generator_smoke_added" or "generator smoke added" in index_text, f"missing generator status for packet: {packet}", failures)
+
+    require(
+        "# Template Platform v1 Decisions and Backlog" in decisions_text,
+        "current recommendation authority has unexpected document identity",
+        failures,
+    )
 
     joined = "\n".join(texts.values())
     for claim in unsafe_claim_hits(joined):
@@ -179,43 +249,31 @@ def validate_sources(texts: dict[Path, str], failures: list[str]) -> None:
     require(not hardcoded, f"hard-coded SHA found in commercial handoff docs: {hardcoded}", failures)
 
 
-def lane_status() -> list[dict[str, str]]:
+def historical_lane_catalog() -> list[dict[str, str]]:
     return [
         {
             "lane": "Lane 1",
             "name": "Commercial Read Models",
-            "status": "partially_started",
-            "evidence": "commercial config status and current-evidence status readbacks exist; no billing or cleanup.",
         },
         {
             "lane": "Lane 4",
             "name": "Commercial Evidence Packets",
-            "status": "active",
-            "evidence": "packet index, current evidence status and handoff status are generator-smoke guarded.",
         },
         {
             "lane": "Lane 2",
             "name": "Workspace And RBAC Scope",
-            "status": "queued",
-            "evidence": "requires separate workspace/RBAC scope slice.",
         },
         {
             "lane": "Lane 3",
             "name": "Storage Boundary",
-            "status": "queued",
-            "evidence": "requires separate storage helper parity slice.",
         },
         {
             "lane": "Lane 5",
             "name": "UI Route Retirement And Parity",
-            "status": "queued",
-            "evidence": "requires separate route inventory and parity slice.",
         },
         {
             "lane": "Lane 6",
             "name": "Deployment And BYOC Readiness",
-            "status": "queued",
-            "evidence": "requires separate local/customer deployment slice; hosted readiness stays unclaimed.",
         },
     ]
 
@@ -223,14 +281,20 @@ def lane_status() -> list[dict[str, str]]:
 def main() -> int:
     failures: list[str] = []
     texts = {path: read(path) for path in SOURCE_DOCS}
-    validate_sources(texts, failures)
+    decisions_text = read(DECISIONS_BACKLOG)
+    validate_sources(texts, decisions_text, failures)
+    current_recommendation = platform_current_recommendation(decisions_text, failures)
 
     head_sha = git_text(["rev-parse", "HEAD"])
     branch = current_branch()
     ci = shared_ci_status(ROOT, head_sha, branch, required_before_ready=True)
-    packets = [
-        {"packet": packet, "status": status, "source": "docs/COMMERCIAL_EVIDENCE_PACKET_INDEX.md"}
-        for packet, status in PACKET_STATUS.items()
+    historical_components = [
+        {
+            "component": packet,
+            "historical_recorded_status": status,
+            "source": "docs/COMMERCIAL_EVIDENCE_PACKET_INDEX.md",
+        }
+        for packet, status in HISTORICAL_COMPONENT_STATUS.items()
     ]
 
     output: dict[str, Any] = {
@@ -238,6 +302,14 @@ def main() -> int:
         "ok": not failures,
         "evidence_class": "commercial_handoff_status",
         "handoff_class": "commercial_handoff_status",
+        "catalog_class": "historical_component_catalog",
+        "classification": "HISTORICAL_PROJECT_EVIDENCE",
+        "candidate_state": CURRENT_CANDIDATE_STATE,
+        "current_authority": {
+            "release_truth": CURRENT_RELEASE_AUTHORITY,
+            "defects": CURRENT_DEFECT_AUTHORITY,
+            "decisions_and_backlog": CURRENT_DECISIONS_AUTHORITY,
+        },
         "head": {
             "sha": head_sha,
             "branch": branch,
@@ -245,10 +317,18 @@ def main() -> int:
             "working_tree_entries": len(status_entries()),
         },
         "ci": ci,
-        "source_docs": [str(path.relative_to(ROOT)) for path in SOURCE_DOCS],
-        "clean_room_lanes": lane_status(),
-        "packet_status": packets,
-        "next_recommended_generator": "operator_confirmed_receipt_recording",
+        "source_docs": [
+            *[str(path.relative_to(ROOT)) for path in SOURCE_DOCS],
+            CURRENT_DECISIONS_AUTHORITY,
+        ],
+        "historical_component_catalog": {
+            "is_current_priority": False,
+            "lanes": historical_lane_catalog(),
+            "components": historical_components,
+        },
+        "current_recommendation": current_recommendation,
+        "current_recommendation_source": CURRENT_DECISIONS_AUTHORITY,
+        "current_recommendation_available": current_recommendation is not None,
         "commercial_limits": {
             "hosted_ready": False,
             "billing_ready": False,

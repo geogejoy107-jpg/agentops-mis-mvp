@@ -1,5 +1,14 @@
 # 输出总结
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defects: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current decisions:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 本次输出包括：
 
 1. 一个可运行的零依赖 AgentOps MIS mock prototype。

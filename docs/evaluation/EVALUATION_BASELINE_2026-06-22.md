@@ -1,5 +1,14 @@
 # Evaluation Baseline — 2026-06-22
 
+> Classification: `HISTORICAL_EVALUATION_EVIDENCE`
+> Status: frozen point-in-time baseline; **not current release or metric truth**
+> Current candidate: `NOT_RELEASED`
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+> The old `READY_TO_MERGE` field below is a dated input only and cannot advance
+> current merge, release, deploy, or promotion state.
+>
 > Baseline scope: AgentOps MIS v1.5 development line  
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
 > Branch: `codex/agent-gateway-kb-demo`  

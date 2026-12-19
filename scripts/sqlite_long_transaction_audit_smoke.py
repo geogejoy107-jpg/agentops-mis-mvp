@@ -19,6 +19,7 @@ SERVER_PATH = ROOT / "server.py"
 TRANSACTION_PREFIXES = ("BEGIN", "SAVEPOINT", "START TRANSACTION")
 ALLOWED_TRANSACTION_STATEMENTS = {
     ("sqlite_atomic_write", "BEGIN IMMEDIATE"),
+    ("_seed_under_process_lock", "BEGIN IMMEDIATE"),
 }
 
 
@@ -143,9 +144,14 @@ def static_audit() -> dict:
         failures.append(
             f"unexpected explicit transaction statements found: {unexpected_transaction_statements}"
         )
-    if len(allowed_transaction_statements) != 1:
+    observed_allowed = {
+        (item["function"], item["sql_prefix"])
+        for item in allowed_transaction_statements
+    }
+    if observed_allowed != ALLOWED_TRANSACTION_STATEMENTS:
         failures.append(
-            "sqlite_atomic_write must own exactly one BEGIN IMMEDIATE statement"
+            "the atomic API helper and serialized demo seed must each own "
+            "exactly one BEGIN IMMEDIATE statement"
         )
     if not any(item["function"] == "db" and item["isolation_level"] is None for item in sqlite_connects):
         failures.append("server.db() does not create an explicit autocommit SQLite connection")

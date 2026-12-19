@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -147,6 +148,29 @@ from agentops_mis_core.operator_start_check import (
 from agentops_mis_core.read_model_cache import ReadModelCache
 from template_runtime.api import handle_template_get, handle_template_post
 from template_runtime.openjiuwen_runtime import RUNTIME_SCHEMA_SQL
+from template_runtime.research_http import dispatch_research_http
+from template_runtime.quant_http import dispatch_quant_http
+from template_runtime.career_http import dispatch_career_http
+from template_runtime.permission_grants import (
+    PERMISSION_GRANT_SCHEMA_SQL,
+    TemplateCorePermissionGrantStore,
+)
+from template_runtime.contracts import manifest_content_sha256
+from template_runtime.core_receipt_issuer import CORE_RECEIPT_AUDIT_SCHEMA_SQL
+from template_runtime.research_core import (
+    RESEARCH_CORE_SCHEMA_SQL,
+    ResearchCoreAdapter,
+    migrate_research_local_execution_schema_v1,
+    migrate_research_memory_candidate_hashes_v1,
+    validate_research_runtime_output_attestation_schema_v1,
+    validate_research_runtime_resume_authorization_schema_v1,
+    validate_research_runtime_resume_attestation_schema_v1,
+)
+from templates.research_lab.contracts import CoreRefs, ResearchError
+from templates.research_lab.trust import reject_sensitive_text
+from template_runtime.launch_template_http import dispatch_unavailable_launch_template
+from templates.career_sim.store import CareerStore
+from templates.quant_research.repository import QuantRepository
 from template_runtime.platform import (
     SCHEMA_SQL as TEMPLATE_PLATFORM_SCHEMA_SQL,
     TemplatePlatformService,
@@ -210,6 +234,9 @@ from agentops_mis_runtime.trust import (
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("AGENTOPS_DB_PATH") or (ROOT / "agentops_mis.db"))
+CAREER_DB_PATH = Path(
+    os.environ.get("AGENTOPS_CAREER_DB_PATH") or f"{DB_PATH}.career.sqlite3"
+)
 SERVER_STARTED_AT = dt.datetime.now(dt.timezone.utc)
 SERVER_STARTED_AT_EPOCH = time.time()
 SQLITE_SCHEMA_BASELINE_ID = "2026-06-22-v1.5-sqlite-reliability"
@@ -2407,7 +2434,17 @@ def init_schema():
         conn.executescript(SCHEMA_SQL)
         conn.executescript(TEMPLATE_PLATFORM_SCHEMA_SQL)
         conn.executescript(RUNTIME_SCHEMA_SQL)
+        conn.executescript(CORE_RECEIPT_AUDIT_SCHEMA_SQL)
+        migrate_research_local_execution_schema_v1(conn)
+        conn.executescript(RESEARCH_CORE_SCHEMA_SQL)
+        validate_research_runtime_output_attestation_schema_v1(conn)
+        validate_research_runtime_resume_authorization_schema_v1(conn)
+        validate_research_runtime_resume_attestation_schema_v1(conn)
+        migrate_research_memory_candidate_hashes_v1(conn)
+        conn.executescript(PERMISSION_GRANT_SCHEMA_SQL)
         TemplatePlatformService(conn).initialize()
+        QuantRepository(conn, owns_connection=False).migrate()
+        CareerStore(CAREER_DB_PATH).migrate()
         human_auth.init_schema(conn)
         ensure_research_schema(conn)
         ensure_schema_migrations(conn)
@@ -3045,14 +3082,142 @@ def default_template_packages() -> list[dict]:
     ]
 
 
+@contextmanager
+def seed_process_lock(timeout_seconds: float = 120):
+    """Serialize destructive/demo seed setup across local processes."""
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = DB_PATH.with_name(DB_PATH.name + ".seed.lock")
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    deadline = time.monotonic() + timeout_seconds
+    try:
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("seed_process_lock_timeout")
+                time.sleep(0.05)
+        yield
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
+
+
 def seed(reset=False):
+    with seed_process_lock():
+        _seed_under_process_lock(reset=reset)
+
+
+def _seed_under_process_lock(reset=False):
     if reset and DB_PATH.exists():
         DB_PATH.unlink()
     init_schema()
     with db_session() as conn:
+        legacy_mock_first_text = (
+            "MVP uses mock runtime first; real Claude Code/OpenHands adapters "
+            "are phase 2."
+        )
+        superseded_mock_first_text = (
+            "Superseded historical MVP decision: " + legacy_mock_first_text
+        )
+        # Upgrade only the legacy row with the exact seeded semantic identity.
+        # Operator-rewritten/repurposed decisions are left unchanged; review
+        # metadata that is not overwritten here does not veto the truth fix.
+        legacy_seed_semantic_predicate = """workspace_id='local-demo'
+                 AND scope='project'
+                 AND memory_type='decision'
+                 AND canonical_text=?
+                 AND source_type='meeting'
+                 AND source_ref='mtg://planning/001'
+                 AND project_id='proj_mvp'
+                 AND task_id='tsk_prd'
+                 AND agent_id='agt_cos'
+                 AND review_status='approved'
+                 AND owner_user_id='usr_founder'
+                 AND supersedes_memory_id IS NULL"""
+        legacy_seed_predicate = (
+            "memory_id='mem_seed_02' AND " + legacy_seed_semantic_predicate
+        )
+        with sqlite_atomic_write(conn, "seed_mem_seed_02_truth_v1"):
+            semantic_matches = conn.execute(
+                f"""SELECT memory_id FROM memories
+                    WHERE {legacy_seed_semantic_predicate}
+                    ORDER BY memory_id""",
+                (legacy_mock_first_text,),
+            ).fetchall()
+            semantic_match_ids = [row["memory_id"] for row in semantic_matches]
+            if semantic_match_ids not in ([], ["mem_seed_02"]):
+                raise RuntimeError("seed_memory_truth_duplicate_conflict")
+            legacy_seed_row = conn.execute(
+                f"""SELECT memory_id, canonical_text, review_status, updated_at
+                    FROM memories WHERE {legacy_seed_predicate}""",
+                (legacy_mock_first_text,),
+            ).fetchone()
+            if legacy_seed_row is not None:
+                upgraded_at = now_iso()
+                updated = conn.execute(
+                    """UPDATE memories
+                       SET canonical_text=?, review_status='superseded', updated_at=?
+                       WHERE """ + legacy_seed_predicate,
+                    (
+                        superseded_mock_first_text,
+                        upgraded_at,
+                        legacy_mock_first_text,
+                    ),
+                )
+                if updated.rowcount != 1:
+                    raise RuntimeError("seed_memory_truth_upgrade_conflict")
+                upgraded_seed_row = conn.execute(
+                    """SELECT memory_id, canonical_text, review_status, updated_at
+                       FROM memories WHERE memory_id='mem_seed_02'"""
+                ).fetchone()
+                if upgraded_seed_row is None:
+                    raise RuntimeError("seed_memory_truth_upgrade_readback_missing")
+                if dict(upgraded_seed_row) != {
+                    "memory_id": "mem_seed_02",
+                    "canonical_text": superseded_mock_first_text,
+                    "review_status": "superseded",
+                    "updated_at": upgraded_at,
+                }:
+                    raise RuntimeError("seed_memory_truth_upgrade_readback_mismatch")
+                audit(
+                    conn,
+                    "system",
+                    "seed-truth-upgrade",
+                    "seed.memory_truth_superseded",
+                    "memories",
+                    "mem_seed_02",
+                    {
+                        "memory_id": legacy_seed_row["memory_id"],
+                        "canonical_text_hash": stable_hash(
+                            legacy_seed_row["canonical_text"]
+                        ),
+                        "review_status": legacy_seed_row["review_status"],
+                        "updated_at": legacy_seed_row["updated_at"],
+                    },
+                    {
+                        "memory_id": upgraded_seed_row["memory_id"],
+                        "canonical_text_hash": stable_hash(
+                            upgraded_seed_row["canonical_text"]
+                        ),
+                        "review_status": upgraded_seed_row["review_status"],
+                        "updated_at": upgraded_seed_row["updated_at"],
+                    },
+                    {
+                        "migration_id": "seed_mem_seed_02_truth_v1",
+                        "exact_legacy_seed_only": True,
+                        "raw_memory_text_omitted": True,
+                    },
+                )
         count = conn.execute("SELECT COUNT(*) FROM agents").fetchone()[0]
         if count and not reset:
             return
+        # db() uses autocommit so the complete demo population needs one
+        # explicit transaction.  db_session() rolls it back on any exception.
+        conn.execute("BEGIN IMMEDIATE")
         # clear in dependency order
         for table in ["audit_logs", "evaluation_case_runs", "artifacts", "evaluations", "evaluation_case_candidates", "memories", "approvals", "tool_calls", "runs", "tasks", "agent_gateway_tokens", "agents", "users"]:
             conn.execute(f"DELETE FROM {table}")
@@ -3173,7 +3338,7 @@ def seed(reset=False):
 
         memory_examples = [
             ("org", "sop", "All external claims in competitor research must include a URL and source type.", "manual", None, None, "agt_research", 0.92, "approved"),
-            ("project", "decision", "MVP uses mock runtime first; real Claude Code/OpenHands adapters are phase 2.", "meeting", "mtg://planning/001", "tsk_prd", "agt_cos", 0.88, "approved"),
+            ("project", "decision", "Superseded historical MVP decision: MVP uses mock runtime first; real Claude Code/OpenHands adapters are phase 2.", "meeting", "mtg://planning/001", "tsk_prd", "agt_cos", 0.88, "superseded"),
             ("task", "commitment", "QA Agent must block any high-risk tool call that lacks approval.", "run_log", "run_seed_03", "tsk_risk", "agt_qa", 0.84, "candidate"),
             ("org", "risk", "Hidden telemetry is not allowed; outbound telemetry must be documented and opt-in.", "github", "crewai-telemetry-issue", None, None, 0.86, "candidate"),
             ("project", "failure_case", "Self-hosted plugin marketplaces can fail with 404/500; cache plugin manifests locally for demos.", "github", "dify-plugin-404", "tsk_issue", "agt_research", 0.81, "candidate"),
@@ -3923,6 +4088,8 @@ VALID_AGENT_GATEWAY_SCOPES = {
     "research:write",
     "templates:read",
     "templates:write",
+    "career_sim.permission.read",
+    "quant_research.permission.read",
     "tasks:create",
     "tasks:read",
     "tasks:claim",
@@ -3941,6 +4108,8 @@ AGENT_GATEWAY_OBSERVER_SCOPES = {
     "knowledge:read",
     "research:read",
     "templates:read",
+    "career_sim.permission.read",
+    "quant_research.permission.read",
     "agent_plans:read",
     "plan_evidence:read",
     "tasks:read",
@@ -4440,6 +4609,103 @@ def human_session_workspace(auth_context: dict | None) -> str | None:
     if not isinstance(auth_context, dict) or auth_context.get("mode") != "human_session":
         return None
     return normalize_workspace_id(auth_context.get("workspace_id") or "local-demo")
+
+
+_BUILTIN_TEMPLATE_MANIFESTS = {
+    "career_sim": ROOT / "templates" / "career_sim" / "manifest.json",
+    "quant_research": ROOT / "templates" / "quant_research" / "manifest.json",
+}
+
+
+def materialize_template_read_grant(
+    conn: sqlite3.Connection,
+    *,
+    template_id: str,
+    auth_context: Mapping[str, Any],
+    scope_id: str,
+) -> bool:
+    """Materialize a frozen manifest default only at Core's auth boundary."""
+
+    mode = str(auth_context.get("mode") or "")
+    workspace_id = str(auth_context.get("workspace_id") or "").strip()
+    if mode == "human_session":
+        subject_kind = "human"
+        subject_id = str(auth_context.get("account_id") or "").strip()
+    elif mode in {"agent_token", "agent_session"}:
+        subject_kind = "agent"
+        subject_id = str(auth_context.get("agent_id") or "").strip()
+    else:
+        return False
+    action = f"{template_id}.permission.read"
+    scopes = auth_context.get("scopes")
+    if subject_kind == "agent" and (
+        not isinstance(scopes, list) or action not in scopes
+    ):
+        return False
+    installation = conn.execute(
+        """SELECT publisher,version FROM template_installations_v1
+           WHERE workspace_id=? AND template_id=? AND state='active'""",
+        (workspace_id, template_id),
+    ).fetchone()
+    if installation is None or not workspace_id or not subject_id:
+        return False
+    manifest_path = _BUILTIN_TEMPLATE_MANIFESTS.get(template_id)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (AttributeError, OSError, json.JSONDecodeError):
+        return False
+    frozen_hash = str((manifest.get("integrity") or {}).get("content_sha256") or "")
+    if frozen_hash != manifest_content_sha256(manifest):
+        return False
+    registry = conn.execute(
+        """SELECT manifest_hash,status FROM template_registry_packages_v1
+           WHERE publisher=? AND template_id=? AND version=?""",
+        (installation["publisher"], template_id, installation["version"]),
+    ).fetchone()
+    if (
+        registry is None
+        or registry["status"] != "validated"
+        or registry["manifest_hash"] != frozen_hash
+        or installation["publisher"] != manifest.get("publisher")
+        or installation["version"] != manifest.get("version")
+    ):
+        return False
+    declarations = [
+        item for item in manifest.get("permissions", ())
+        if isinstance(item, dict) and item.get("action") == action
+    ]
+    if len(declarations) != 1:
+        return False
+    declaration = declarations[0]
+    scope_kind = str(declaration.get("scope") or "")
+    effective_scope_id = workspace_id if scope_kind == "workspace" else scope_id
+    if (
+        declaration.get("risk") != "low"
+        or declaration.get("default") != "allow"
+        or scope_kind not in {"workspace", "project"}
+    ):
+        return False
+    grant_id = "permission:" + stable_hash({
+        "workspace_id": workspace_id,
+        "template_id": template_id,
+        "subject_kind": subject_kind,
+        "subject_id": subject_id,
+        "action": action,
+        "scope_kind": scope_kind,
+        "scope_id": effective_scope_id,
+    })[:32]
+    return TemplateCorePermissionGrantStore(conn).materialize_once(
+        grant_id=grant_id,
+        workspace_id=workspace_id,
+        template_id=template_id,
+        subject_kind=subject_kind,
+        subject_id=subject_id,
+        action=action,
+        scope_kind=scope_kind,
+        scope_id=effective_scope_id,
+        decision="allow",
+        created_at=now_iso(),
+    )
 
 
 def agent_workspace_visibility_sql(
@@ -11365,6 +11631,12 @@ def agent_gateway_prepare_action_locked(conn, body) -> tuple[dict, int]:
         "created_at": created_at,
         "decided_at": None,
     }
+    if action_type.startswith("research_lab.tool."):
+        approval.update({
+            "subject_type": "prepared_action",
+            "subject_id": action_id,
+            "subject_hash": row["action_hash"],
+        })
     if conn.execute("SELECT 1 FROM approvals WHERE approval_id=?", (approval_id,)).fetchone():
         return approval_id_conflict_payload(
             approval_id,
@@ -11412,6 +11684,18 @@ def agent_gateway_resume_prepared_action(conn, action_id: str, body) -> tuple[di
     )
     if access_error:
         return access_error
+    if row["action_type"].startswith("research_lab.tool."):
+        return {
+            "error": "research_prepared_action_generic_resume_forbidden",
+            "message": (
+                "Research tool prepared actions must be claimed and finalized through "
+                "the Research Core execution authorization path."
+            ),
+            "prepared_action_id": action_id,
+            "action_type": row["action_type"],
+            "execute_once": True,
+            "token_omitted": True,
+        }, 409
     approval = conn.execute("SELECT * FROM approvals WHERE approval_id=?", (row["approval_id"],)).fetchone()
     execution_lease = None
     if row["action_type"] == "agent_worker.codex.workspace_write":
@@ -12612,7 +12896,117 @@ def run_evaluation_cases(conn: sqlite3.Connection, body, headers=None) -> tuple[
     }, 201 if results else 200
 
 
-def agent_gateway_record_artifact(conn, body) -> tuple[dict, int]:
+def _agent_gateway_research_artifact_content_error(
+    exc: Exception,
+) -> tuple[dict, int]:
+    if isinstance(exc, ResearchError):
+        code = str(exc.code)
+        status = 409 if any(
+            marker in code for marker in ("conflict", "immutable", "mismatch")
+        ) else 422
+        return {
+            "error": code,
+            "message": str(exc),
+            "raw_content_omitted": True,
+            "token_omitted": True,
+        }, status
+    return {
+        "error": "research_artifact_content_invalid",
+        "message": "Research Artifact content failed governed validation.",
+        "raw_content_omitted": True,
+        "token_omitted": True,
+    }, 422
+
+
+_RESEARCH_RAW_PROMPT_TEXT = re.compile(
+    r"(?im)(?:^|[,{}]\s*)[\"']?(?:raw[ _-]?)?"
+    r"(?:system|developer|user|assistant|model)?[ _-]?"
+    r"(?:prompt|response|completion)[\"']?\s*[:=]",
+)
+
+
+def _agent_gateway_register_research_artifact_content(
+    conn: sqlite3.Connection,
+    *,
+    body: dict,
+    artifact: Mapping[str, Any],
+    run: sqlite3.Row,
+    ident: dict,
+) -> dict:
+    content = body.get("research_content")
+    media_type = body.get("media_type")
+    artifact_id = str(artifact["artifact_id"])
+    if (
+        not isinstance(content, str)
+        or not content
+        or not isinstance(media_type, str)
+        or not media_type
+        or artifact["artifact_type"] != "research_artifact"
+        or ident.get("agent_id") != run["agent_id"]
+    ):
+        raise ValueError("Research Artifact ingestion request is invalid")
+    content_bytes = content.encode("utf-8", errors="strict")
+    content_sha256 = hashlib.sha256(content_bytes).hexdigest()
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", str(body.get("content_hash") or ""))
+        or body["content_hash"] != content_sha256
+        or artifact["content_hash"] != content_sha256
+    ):
+        raise ResearchError(
+            "research.artifact_content_hash_mismatch",
+            "Research Artifact content does not match its Core metadata hash",
+        )
+    plan_id = str(run["agent_plan_id"] or "")
+    core = ResearchCoreAdapter.artifact_content_port(conn)
+    project_id = core.resolve_research_project_scope(
+        workspace_id=str(ident["workspace_id"]),
+        task_id=str(artifact["task_id"]),
+        run_id=str(artifact["run_id"]),
+    )
+    refs = CoreRefs(
+        ident["workspace_id"],
+        project_id,
+        str(artifact["task_id"]),
+        plan_id,
+        str(artifact["run_id"]),
+        str(ident["agent_id"]),
+    )
+    core.assert_core_references(
+        workspace_id=refs.workspace_id,
+        references={
+            "project_id": refs.project_id,
+            "task_id": refs.task_id,
+            "plan_id": refs.plan_id,
+            "run_id": refs.run_id,
+            "actor_id": refs.actor_id,
+        },
+    )
+    core.ensure_artifact_authority_projection(
+        refs=refs,
+        artifact_id=artifact_id,
+        expected_sha256=content_sha256,
+        expected_media_type=media_type,
+        created_at=str(artifact["created_at"]),
+    )
+    stored = core.register_verified_artifact_content(
+        refs=refs,
+        artifact_id=artifact_id,
+        media_type=media_type,
+        content=content_bytes,
+        # Artifact creation time is immutable, making exact retries idempotent.
+        ingested_at=str(artifact["created_at"]),
+    )
+    return {
+        "artifact_id": stored["artifact_id"],
+        "media_type": stored["media_type"],
+        "content_sha256": stored["content_sha256"],
+        "size_bytes": stored["size_bytes"],
+        "content_stored": True,
+        "raw_content_omitted": True,
+    }
+
+
+def _agent_gateway_record_artifact_once(conn, body) -> tuple[dict, int]:
     run_id = body.get("run_id")
     ident = agent_gateway_identity({}, body)
     run, access_error = ensure_run_access(conn, run_id, ident)
@@ -12633,11 +13027,19 @@ def agent_gateway_record_artifact(conn, body) -> tuple[dict, int]:
                 "message": "The requested artifact_id is already bound to another run.",
                 "token_omitted": True,
             }, 409
-        return {
+        response = {
             "artifact": dict(existing_artifact),
             "idempotent_replay": True,
             "token_omitted": True,
-        }, 200
+        }
+        if "research_content" in body:
+            response["research_content"] = (
+                _agent_gateway_register_research_artifact_content(
+                    conn, body=body, artifact=existing_artifact,
+                    run=run, ident=ident,
+                )
+            )
+        return response, 200
     row = {
         "artifact_id": artifact_id,
         "task_id": run["task_id"],
@@ -12680,7 +13082,50 @@ def agent_gateway_record_artifact(conn, body) -> tuple[dict, int]:
     })
     runtime_event(conn, "rtc_agent_gateway_local", "artifact.record", "completed", run_id=run_id, task_id=row["task_id"], agent_id=run["agent_id"], output_summary=row["summary"], raw_payload_hash=body.get("content_hash"))
     audit(conn, "agent", run["agent_id"], "agent_gateway.artifact_record", "artifacts", artifact_id, None, row, metadata)
-    return {"artifact": row}, 201
+    response = {"artifact": row}
+    if "research_content" in body:
+        response["research_content"] = (
+            _agent_gateway_register_research_artifact_content(
+                conn, body=body, artifact=row, run=run, ident=ident,
+            )
+        )
+    return response, 201
+
+
+def agent_gateway_record_artifact(conn, body) -> tuple[dict, int]:
+    if "research_content" not in body:
+        return _agent_gateway_record_artifact_once(conn, body)
+    try:
+        with sqlite_atomic_write(conn, "research_artifact_content_ingestion"):
+            content = body.get("research_content")
+            if not isinstance(content, str):
+                raise ValueError("Research Artifact content must be text")
+            governed_metadata = {
+                field: body.get(field)
+                for field in (
+                    "artifact_type", "title", "uri", "summary", "content_summary",
+                    "content_hash", "media_type", "created_at",
+                )
+                if body.get(field) is not None
+            }
+            for field, value in governed_metadata.items():
+                if not isinstance(value, str):
+                    raise ValueError("Research Artifact metadata must be text")
+                reject_sensitive_text(value, path=f"research_artifact.{field}")
+                if _RESEARCH_RAW_PROMPT_TEXT.search(value):
+                    raise ResearchError(
+                        "research.artifact_raw_prompt_forbidden",
+                        "Research Artifact metadata cannot contain raw prompt or response material",
+                    )
+            reject_sensitive_text(content, path="research_artifact.content")
+            if _RESEARCH_RAW_PROMPT_TEXT.search(content):
+                raise ResearchError(
+                    "research.artifact_raw_prompt_forbidden",
+                    "Research Artifact content cannot contain raw prompt or response material",
+                )
+            return _agent_gateway_record_artifact_once(conn, body)
+    except (ResearchError, TypeError, ValueError) as exc:
+        return _agent_gateway_research_artifact_content_error(exc)
 
 
 def agent_gateway_record_runtime_event(conn, body, auth_ctx=None) -> tuple[dict, int]:
@@ -19336,7 +19781,10 @@ def commander_coding_project_template(qs=None, headers=None) -> dict:
     quoted_query = shlex.quote(query)
     quoted_project = shlex.quote(project_id)
     quoted_task = shlex.quote(task_ref)
-    merge_verify_command = "python3 scripts/merge_readiness_status_smoke.py --require-ready-to-merge"
+    merge_verify_command = (
+        "python3 scripts/current_release_authority_smoke.py "
+        "--require-promotion-ready"
+    )
     template = {
         "template_id": COMMANDER_CODING_TEMPLATE_ID,
         "name": "Local Coding Project Template",
@@ -19426,7 +19874,7 @@ def commander_coding_project_template(qs=None, headers=None) -> dict:
             "required": True,
             "authority": "release_evidence",
             "command": merge_verify_command,
-            "pass_condition": "exact current head is clean, synced and green before merge/promotion",
+            "pass_condition": "current authority binds legacy evidence, exact head, current matrix and current defect ledger before promotion",
         },
     ]
     return {
@@ -34015,7 +34463,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             private_host_restart_audit_tick()
             body = parse_json_body(self)
-            return self.handle_post_api(self.api_path(parsed.path), body)
+            return self.handle_post_api(
+                self.api_path(parsed.path), body, parse_qs(parsed.query)
+            )
         except JsonRequestError as e:
             self.close_connection = True
             self.send_json({"error": e.error, "message": e.message, "body_omitted": True}, status=e.status)
@@ -34097,13 +34547,113 @@ class Handler(BaseHTTPRequestHandler):
             human_workspace = human_session_workspace(self._human_auth_context)
             template_machine_auth = None
             if path.startswith("/api/v1/templates") and machine_scoped_read:
+                required_scope = (
+                    "research:read"
+                    if path.startswith("/api/v1/templates/research_lab/")
+                    else "quant_research.permission.read"
+                    if path.startswith("/api/v1/templates/quant_research/")
+                    else "career_sim.permission.read"
+                    if path.startswith("/api/v1/templates/career_sim/")
+                    else "templates:read"
+                )
                 template_machine_auth, auth_error = agent_gateway_auth_context(
-                    conn, self.headers, "templates:read"
+                    conn, self.headers, required_scope
                 )
                 if auth_error:
                     return self.send_json(
                         auth_error, agent_gateway_error_status(auth_error)
                     )
+            research_response = dispatch_research_http(
+                conn,
+                method="GET",
+                path=path,
+                body={},
+                query=qs,
+                auth_context=template_machine_auth
+                or self.route_auth_context(conn, "research:read")[0]
+                or {},
+            )
+            if research_response is not None:
+                status, payload = research_response
+                if status < 400:
+                    conn.commit()
+                else:
+                    conn.rollback()
+                return self.send_json(payload, status)
+            quant_auth_context = template_machine_auth \
+                or self.route_auth_context(
+                    conn, "quant_research.permission.read"
+                )[0] or {}
+            quant_project_values = qs.get("project_id") or []
+            if (
+                path.startswith("/api/v1/templates/quant_research/")
+                and
+                len(quant_project_values) == 1
+                and re.fullmatch(
+                    r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}",
+                    str(quant_project_values[0]),
+                )
+            ):
+                materialize_template_read_grant(
+                    conn,
+                    template_id="quant_research",
+                    auth_context=quant_auth_context,
+                    scope_id=str(quant_project_values[0]),
+                )
+            quant_response = dispatch_quant_http(
+                conn,
+                method="GET",
+                path=path,
+                query=qs,
+                auth_context=quant_auth_context,
+            )
+            if quant_response is not None:
+                status, payload = quant_response
+                if status < 400:
+                    conn.commit()
+                else:
+                    conn.rollback()
+                return self.send_json(payload, status)
+            career_auth_context = template_machine_auth \
+                or self.route_auth_context(conn, "career_sim.permission.read")[0] or {}
+            if path.startswith("/api/v1/templates/career_sim/"):
+                materialize_template_read_grant(
+                    conn,
+                    template_id="career_sim",
+                    auth_context=career_auth_context,
+                    scope_id=str(career_auth_context.get("workspace_id") or ""),
+                )
+            career_response = dispatch_career_http(
+                conn,
+                method="GET",
+                path=path,
+                query=qs,
+                auth_context=career_auth_context,
+                career_database_path=CAREER_DB_PATH,
+            )
+            if career_response is not None:
+                status, payload = career_response
+                if status < 400:
+                    conn.commit()
+                else:
+                    conn.rollback()
+                return self.send_json(payload, status)
+            launch_response = dispatch_unavailable_launch_template(
+                method="GET",
+                path=path,
+                query=qs,
+                career_database_path=CAREER_DB_PATH,
+                auth_context=template_machine_auth
+                or self.route_auth_context(conn, "templates:read")[0]
+                or {},
+            )
+            if launch_response is not None:
+                status, payload = launch_response
+                if status < 400:
+                    conn.commit()
+                else:
+                    conn.rollback()
+                return self.send_json(payload, status)
             template_response = handle_template_get(
                 conn,
                 path,
@@ -35577,7 +36127,8 @@ class Handler(BaseHTTPRequestHandler):
                 })
         return self.send_json({"error": "unknown endpoint"}, 404)
 
-    def handle_post_api(self, path, body):
+    def handle_post_api(self, path, body, qs=None):
+        qs = qs or {}
         with db_session() as conn:
             if path == "/api/human-auth/bootstrap":
                 origin_error = human_auth.origin_error(self.headers)
@@ -35895,8 +36446,13 @@ class Handler(BaseHTTPRequestHandler):
                         agent_gateway_error_status(auth_error),
                     )
             if machine_template_write:
+                required_scope = (
+                    "research:write"
+                    if path.startswith("/api/v1/templates/research_lab/")
+                    else "templates:write"
+                )
                 template_machine_auth, auth_error = agent_gateway_auth_context(
-                    conn, self.headers, "templates:write"
+                    conn, self.headers, required_scope
                 )
                 if auth_error:
                     conn.rollback()
@@ -35908,6 +36464,46 @@ class Handler(BaseHTTPRequestHandler):
             if human_workspace:
                 human_headers = dict(self.headers)
                 human_headers["X-AgentOps-Workspace-Id"] = human_workspace
+            research_response = dispatch_research_http(
+                conn,
+                method="POST",
+                path=path,
+                body=body,
+                query=qs,
+                auth_context=template_machine_auth
+                or ({
+                    "mode": "human_session",
+                    "account_id": human_context.get("account_id"),
+                    "workspace_id": human_context.get("workspace_id"),
+                    "role": human_context.get("role"),
+                    "scopes": ["research:write"],
+                } if human_context else {}),
+            )
+            if research_response is not None:
+                status, payload = research_response
+                if status < 400:
+                    conn.commit()
+                    clear_read_model_cache()
+                else:
+                    conn.rollback()
+                return self.send_json(payload, status)
+            launch_response = dispatch_unavailable_launch_template(
+                method="POST",
+                path=path,
+                query=qs,
+                career_database_path=CAREER_DB_PATH,
+                auth_context=template_machine_auth
+                or ({
+                    "mode": "human_session",
+                    "account_id": human_context.get("account_id"),
+                    "workspace_id": human_context.get("workspace_id"),
+                    "role": human_context.get("role"),
+                } if human_context else {}),
+            )
+            if launch_response is not None:
+                status, payload = launch_response
+                conn.rollback()
+                return self.send_json(payload, status)
             template_response = handle_template_post(
                 conn,
                 path,
@@ -36686,6 +37282,25 @@ class Handler(BaseHTTPRequestHandler):
                 }, 409)
         prepared_action = get_prepared_action_for_approval(conn, approval_id)
         if prepared_action:
+            if prepared_action["action_type"].startswith("research_lab.tool."):
+                execution_lease = conn.execute(
+                    """SELECT lease_id,status,started_at
+                       FROM prepared_action_execution_leases
+                       WHERE action_id=?""",
+                    (prepared_action["action_id"],),
+                ).fetchone()
+                if execution_lease is not None:
+                    return self.send_json({
+                        "error": "research_execution_authorization_already_claimed",
+                        "message": (
+                            "A claimed Research execution is immutable; request "
+                            "cancellation through the Research execution ledger."
+                        ),
+                        "prepared_action_id": prepared_action["action_id"],
+                        "execution_lease_id": execution_lease["lease_id"],
+                        "execution_lease_status": execution_lease["status"],
+                        "token_omitted": True,
+                    }, 409)
             expires_at = parse_iso_datetime(prepared_action["expires_at"] or before["expires_at"])
             if decision == "approved" and expires_at and expires_at <= dt.datetime.now(dt.timezone.utc):
                 conn.execute("UPDATE approvals SET decision='expired', decided_at=? WHERE approval_id=?", (now_iso(), approval_id))
@@ -36714,7 +37329,14 @@ class Handler(BaseHTTPRequestHandler):
                     approval=before,
                     include_prepared_action=True,
                 ), 409)
-            conn.execute("UPDATE approvals SET decision=?, decided_at=? WHERE approval_id=?", (decision, now_iso(), approval_id))
+            decided_at = now_iso()
+            conn.execute(
+                """UPDATE approvals SET decision=?,decided_at=?,
+                          approver_user_id=CASE
+                            WHEN ? LIKE 'husr_%' THEN ? ELSE approver_user_id END
+                   WHERE approval_id=?""",
+                (decision, decided_at, actor_id, actor_id, approval_id),
+            )
             prepared_status = "approved" if decision == "approved" else "rejected"
             conn.execute(
                 "UPDATE prepared_actions SET status=?, approved_at=CASE WHEN ?='approved' THEN ? ELSE approved_at END WHERE action_id=?",

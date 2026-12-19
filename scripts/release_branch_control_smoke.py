@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
 
@@ -70,8 +71,29 @@ def ahead_behind(upstream: str | None) -> dict[str, int | None]:
     counts = maybe_git_text(["rev-list", "--left-right", "--count", f"{upstream}...HEAD"])
     if not counts:
         return {"ahead": None, "behind": None}
-    behind_text, ahead_text = counts.split()
-    return {"ahead": int(ahead_text), "behind": int(behind_text)}
+    parts = counts.split()
+    if len(parts) != 2:
+        return {"ahead": None, "behind": None}
+    behind_text, ahead_text = parts
+    try:
+        return {"ahead": int(ahead_text), "behind": int(behind_text)}
+    except ValueError:
+        return {"ahead": None, "behind": None}
+
+
+def upstream_is_exactly_synchronized(
+    upstream: str | None,
+    counts: Mapping[str, object],
+) -> bool:
+    """Require an identifiable upstream and exact integer zero/zero counts."""
+
+    return (
+        bool(upstream)
+        and type(counts.get("ahead")) is int
+        and counts.get("ahead") == 0
+        and type(counts.get("behind")) is int
+        and counts.get("behind") == 0
+    )
 
 
 def main_history() -> dict[str, int | None | bool]:
@@ -125,7 +147,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-branch", default="", help="Require this branch name when not detached.")
     parser.add_argument("--require-clean", action="store_true", help="Fail if the working tree has local changes.")
-    parser.add_argument("--require-upstream-synced", action="store_true", help="Fail if the branch is ahead/behind upstream.")
+    parser.add_argument(
+        "--require-upstream-synced",
+        action="store_true",
+        help="Fail unless the branch has an upstream with exact zero ahead/behind counts.",
+    )
     parser.add_argument("--min-reviewable-commits", type=int, default=2, help="Minimum commits ahead of main when main is available.")
     return parser.parse_args()
 
@@ -147,10 +173,16 @@ def main() -> int:
         failures.append(f"expected branch {args.expected_branch}, got {current_branch}")
     if args.require_clean and status:
         failures.append("working tree has local changes")
-    if args.require_upstream_synced and upstream:
-        if upstream_counts.get("ahead") != 0 or upstream_counts.get("behind") != 0:
+    if args.require_upstream_synced and not upstream_is_exactly_synchronized(upstream, upstream_counts):
+        if not upstream:
+            failures.append("branch has no configured upstream")
+        else:
             failures.append(f"branch is not synced with upstream {upstream}: {upstream_counts}")
-    if upstream and upstream_counts.get("behind") not in (0, None):
+    if (
+        not args.require_upstream_synced
+        and upstream
+        and upstream_counts.get("behind") not in (0, None)
+    ):
         failures.append(f"branch is behind upstream {upstream}: {upstream_counts.get('behind')}")
     if unsafe_files:
         failures.append(f"tracked unsafe runtime/generated files: {unsafe_files[:20]}")
@@ -179,7 +211,12 @@ def main() -> int:
         "require_clean": bool(args.require_clean),
         "require_upstream_synced": bool(args.require_upstream_synced),
         "allowed_paths": sorted(ALLOWED_PATHS),
-        "contract": "Release branch has an identifiable head, reviewable history, no unsafe tracked runtime/generated state, and no upstream-behind drift.",
+        "contract": (
+            "Default mode rejects known upstream-behind drift while reporting other upstream states; "
+            "strict upstream sync requires a configured upstream with exact integer zero ahead/behind "
+            "counts. Both modes require an identifiable head, reviewable history, and no unsafe tracked "
+            "runtime/generated state."
+        ),
         "failures": failures,
         "token_omitted": True,
     }

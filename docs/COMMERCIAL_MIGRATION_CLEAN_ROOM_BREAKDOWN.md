@@ -1,41 +1,55 @@
-# Commercial Migration Clean-Room Breakdown
+# Historical Commercial Migration Clean-Room Component Catalog
+
+> Status: **HISTORICAL_PROJECT_EVIDENCE**.
+> This file preserves a point-in-time decomposition of PR #22 as a static
+> component catalog. Its lane order, branch facts, and proposed next slice are
+> not current priority or executable backlog. Current candidate state:
+> **NOT_RELEASED**. Current release truth, defects, decisions, and executable
+> backlog come only from:
+>
+> - `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+> - `docs/templates/platform/DEFECT_LEDGER_V1.md`
+> - `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
 
 ## Scope
 
-PR #22 (`codex/commercial-migration-closed-loop`) is not safe to merge as a
-single branch. The latest GitHub readback shows:
+PR #22 (`codex/commercial-migration-closed-loop`) was not safe to merge as a
+single branch at the recorded review point. The historical GitHub readback was:
 
 - merge state: `CONFLICTING`
 - changed files: `254`
 - additions: `55257`
 - deletions: `1129`
-- old green CI from 2026-06-24, before the current mainline commercial and
-  spatial slices landed
+- old green CI from 2026-06-24, before later mainline commercial and spatial
+  slices landed
 
-This document turns that large branch into a clean-room extraction plan. Future
-work should rebuild small product slices from current `origin/main`, using PR
-#22 as reference evidence only, instead of rebasing and merging the full branch.
+The old plan proposed rebuilding small product slices from the then-current
+`origin/main`, using PR #22 as reference evidence only instead of rebasing and
+merging the full branch. That proposal is retained as provenance, not as a
+current instruction. PR #22 remains reference-only and must not be promoted by
+this catalog.
 
-## Non-Negotiable Rules
+## Retained Safety Doctrine
 
 - Do not merge PR #22 directly.
 - Do not copy generated docs, DB files, caches, `node_modules`, `dist`, `.env`,
   local SQLite files, or secret-bearing config.
 - Do not introduce hosted, billing, Postgres, destructive cleanup, or remote
   worker claims without a dedicated acceptance gate.
-- Keep each extraction slice reviewable: normally 2-8 files, focused smoke,
-  acceptance doc, and CI/release-evidence wiring.
+- Any newly authorized extraction should remain reviewable: normally 2-8
+  files, focused smoke, acceptance doc, and CI/release-evidence wiring.
 - Preserve MIS authority boundaries: commercial config, workspace/RBAC,
   storage, worker fleet, external bases, approvals, audit, and evidence packets
   must stay first-party AgentOps MIS objects.
 
-## Extraction Lanes
+## Historical Component Lane Catalog
 
 ### Lane 1: Commercial Read Models
 
-Goal: expose read-only commercial status packets without billing or cleanup.
+Recorded goal: expose read-only commercial status packets without billing or
+cleanup.
 
-Candidate artifacts:
+Historical candidate artifacts:
 
 - commercial status/readiness summaries
 - current evidence status projections
@@ -50,9 +64,10 @@ Gate:
 
 ### Lane 2: Workspace And RBAC Scope
 
-Goal: scope human/admin read APIs by workspace without breaking local demo.
+Recorded goal: scope human/admin read APIs by workspace without breaking the
+local demo.
 
-Candidate artifacts:
+Historical candidate artifacts:
 
 - workspace-scoped task/run/tool/eval/audit reads
 - memory/session/enrollment visibility rules
@@ -66,9 +81,10 @@ Gate:
 
 ### Lane 3: Storage Boundary
 
-Goal: centralize SQLite read/write helpers before any Postgres adapter claim.
+Recorded goal: centralize SQLite read/write helpers before any Postgres adapter
+claim.
 
-Candidate artifacts:
+Historical candidate artifacts:
 
 - `repo_*` helpers for task/run/memory/approval/evaluation/artifact/audit
 - storage boundary map
@@ -82,9 +98,9 @@ Gate:
 
 ### Lane 4: Commercial Evidence Packets
 
-Goal: produce operator evidence packets for promotion review.
+Recorded goal: produce operator evidence packets for promotion review.
 
-Candidate artifacts:
+Historical candidate artifacts:
 
 - release/handoff/current-evidence packet generators
 - exact-head CI readback
@@ -98,10 +114,10 @@ Gate:
 
 ### Lane 5: UI Route Retirement And Parity
 
-Goal: retire legacy/admin duplicate routes only after workspace replacements
-are proven.
+Recorded goal: retire legacy/admin duplicate routes only after workspace
+replacements were proven.
 
-Candidate artifacts:
+Historical candidate artifacts:
 
 - route inventory
 - UI/API parity matrix
@@ -115,9 +131,10 @@ Gate:
 
 ### Lane 6: Deployment And BYOC Readiness
 
-Goal: document local/customer deployment without claiming hosted SaaS readiness.
+Recorded goal: document local/customer deployment without making hosted service
+readiness claims.
 
-Candidate artifacts:
+Historical candidate artifacts:
 
 - local deployment runbook
 - BYOC acceptance smoke
@@ -129,7 +146,7 @@ Gate:
 - customer-server mode is explicit and does not ingest secrets into repo
 - billing remains disabled until a separate billing gate exists
 
-## Recommended Order
+## Historical Recorded Order — Not Current Priority
 
 1. Lane 1 commercial read models
 2. Lane 4 evidence packets
@@ -138,11 +155,21 @@ Gate:
 5. Lane 5 UI route retirement
 6. Lane 6 deployment/BYOC readiness
 
-This order keeps demo/product usefulness visible while avoiding a big-bang
-commercial migration.
+This was the recorded order. It cannot select current work, set lane status, or
+override `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
-## Next Slice
+## Historical Proposed Next Slice — Not Executable
 
-Start with Lane 1 or Lane 4. Rebuild from current `origin/main`, bring over only
-the smallest necessary source ideas from PR #22, and verify with a new smoke plus
-release-evidence wiring before opening a PR.
+The old proposal said: “Start with Lane 1 or Lane 4.” It proposed rebuilding
+from the then-current `origin/main`, bringing over only the smallest necessary
+source ideas from PR #22, and verifying them before opening a PR. This is
+historical evidence only; it must not be scheduled or executed as current work.
+
+## Current Recommendation
+
+Current recommendation source:
+`docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
+Current commercial component recommendation: **none**. The current platform
+decisions/backlog contains no explicit commercial component selection. This
+catalog therefore emits no current lane, order, or next action.

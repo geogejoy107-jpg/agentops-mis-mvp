@@ -1,5 +1,18 @@
 # Local Harness Proof Receipt Readback Status Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice closes the stale next-step loop after governed harness launch
@@ -45,7 +58,8 @@ workspace_id: harness-proof-smoke
 safety: read_only=true, ledger_mutated=false, live_execution_performed=false
 ```
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Surface the same receipt status in the Worker Console so operators can see
-current/stale/missing launch receipts before copying the next governed command.
+The recorded follow-up was to surface the same receipt status in the Worker
+Console so operators could see current/stale/missing launch receipts before
+copying the next governed command.

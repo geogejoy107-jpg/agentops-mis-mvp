@@ -1,5 +1,18 @@
 # Loop Driver Dogfood Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Purpose
 
 This slice proves the Hermes/OpenClaw operator loop can be consumed by
@@ -44,8 +57,8 @@ git diff --check
 - This does not commit local SQLite DBs, caches, `dist`, `node_modules` or env
   files.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-After this passes and PR #65 lands, rebase this branch onto `origin/main`, run
-the strict release evidence packet, and open a draft PR for the dogfood smoke
-plus acceptance record.
+At that snapshot, the proposed follow-up after this passed and PR #65 landed was
+to rebase the branch onto `origin/main`, run the strict release evidence packet,
+and open a draft PR for the dogfood smoke plus acceptance record.

@@ -17,6 +17,10 @@ RELEASE_SMOKE = ROOT / "scripts" / "release_evidence_packet_smoke.py"
 RELEASE_DOC = ROOT / "docs" / "RELEASE_EVIDENCE_PACKET.md"
 
 COMMAND = "python3 scripts/open_source_adoption_packet_spec_smoke.py"
+CURRENT_CANDIDATE_STATE = "NOT_RELEASED"
+CURRENT_RELEASE_AUTHORITY = "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+CURRENT_DEFECT_AUTHORITY = "docs/templates/platform/DEFECT_LEDGER_V1.md"
+CURRENT_DECISIONS_AUTHORITY = "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
 
 REQUIRED_FIELDS = [
     "packet_id",
@@ -95,6 +99,7 @@ def require(condition: bool, message: str, failures: list[str]) -> None:
 def main() -> int:
     failures: list[str] = []
     spec = read(SPEC)
+    governance = read(GOVERNANCE)
     ci = read(CI)
     release_smoke = read(RELEASE_SMOKE)
     release_doc = read(RELEASE_DOC)
@@ -117,6 +122,26 @@ def main() -> int:
     for marker in REQUIRED_MARKERS:
         require(marker in spec, f"required marker missing: {marker}", failures)
 
+    for marker in [
+        "Current candidate state is **NOT_RELEASED**",
+        CURRENT_RELEASE_AUTHORITY,
+        CURRENT_DEFECT_AUTHORITY,
+        CURRENT_DECISIONS_AUTHORITY,
+        "`SUPERSEDED_PROJECT_HISTORY` input only",
+        "cannot select current work or advance release state",
+    ]:
+        require(marker in spec, f"current-authority boundary missing: {marker}", failures)
+    require(
+        "Status: **SUPERSEDED_PROJECT_HISTORY**." in governance,
+        "open-source governance input is not marked as superseded history",
+        failures,
+    )
+    require(
+        "## Current Queue After This Spec" not in governance,
+        "open-source governance input still exposes an old current queue",
+        failures,
+    )
+
     spec_lower = spec.lower()
     for marker in OMISSION_MARKERS:
         require(marker.lower() in spec_lower, f"raw-data omission missing: {marker}", failures)
@@ -136,6 +161,13 @@ def main() -> int:
         "failure_count": len(failures),
         "failures": failures,
         "spec": str(SPEC.relative_to(ROOT)),
+        "candidate_state": CURRENT_CANDIDATE_STATE,
+        "current_authority": {
+            "release_truth": CURRENT_RELEASE_AUTHORITY,
+            "defects": CURRENT_DEFECT_AUTHORITY,
+            "decisions_and_backlog": CURRENT_DECISIONS_AUTHORITY,
+        },
+        "historical_governance_can_select_current_work": False,
         "fields": REQUIRED_FIELDS,
         "intake_lanes": REQUIRED_LANES,
         "required_command": COMMAND,

@@ -1,5 +1,18 @@
 # Local Harness Proof Readback Acceptance
 
+Classification: **HISTORICAL_HARNESS_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Purpose
 
 This slice turns the local task harness from "a command that can execute" into
@@ -73,8 +86,8 @@ token_omitted: true
   committed.
 - Readback uses Agent Gateway `tasks:read` auth and workspace scoping.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Use this read model in operator readiness and Run/Agent surfaces so a human can
-see whether the latest local task harness proof is mock fallback, stale, failed
-or fresh real-runtime evidence.
+The recorded follow-up was to use this read model in operator readiness and
+Run/Agent surfaces so a human could see whether the latest local task harness
+proof was mock fallback, stale, failed or fresh real-runtime evidence.

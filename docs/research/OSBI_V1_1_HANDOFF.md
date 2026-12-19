@@ -1,5 +1,13 @@
 # Open Source Base Index v1.1 — Final Handoff
 
+> Status: **HISTORICAL_RESEARCH_EVIDENCE**.
+> This is point-in-time decision support for the frozen 2026-06-22 baseline,
+> not current product, priority, or release authority. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
 > Branch: `research-osbi-v1-1-final`  
 > Product baseline: `codex/agent-gateway-kb-demo` @ `4a4a96dc079d7d178894902626728648e73441b2`  
@@ -9,7 +17,7 @@
 ## Completed
 
 - Rebased the research delivery onto the latest verified product head.
-- Reconciled current project truth: `READY_TO_MERGE`; exact-head CI run 326 succeeded; P0 invariants are keep-green; P1-01 through P1-04 are Done; P1-05 remains In Progress; P1-06 is Ready.
+- Reconciled the then-current state at the frozen 2026-06-22 baseline: `READY_TO_MERGE`; exact-head CI run 326 succeeded; P0 invariants were keep-green; P1-01 through P1-04 were Done; P1-05 remained In Progress; P1-06 was Ready.
 - Delivered a consolidated human-readable index for 66 bases.
 - Delivered a machine-readable registry with independent recommendation and integration status.
 - Consolidated R1-R11 evidence covering code delta, Harness, bounded Loop, Swarm, protocols, knowledge/memory, approval/security, evaluation/observability, performance/UX, Research Lab/GPU and license/provenance.
@@ -53,9 +61,12 @@ Their useful evidence is preserved in the consolidated compendium.
 - MCP/A2A remain protocol proposals; Agent Gateway remains authority.
 - Research PR stays Draft until human review and its own CI result are recorded.
 
-## Next single action
+## Historical next single action — not executable
 
-Review the Draft PR and, after the v1.5 merge, approve one P1 experiment. The recommended first experiment is P1-06: FTS5 baseline plus heading-aware chunking and bilingual Recall@5/MRR/p95 evaluation.
+At that frozen snapshot, the proposed follow-up was to review the Draft PR and,
+after the then-planned v1.5 merge, approve one P1 experiment. The recorded first
+candidate was P1-06: FTS5 baseline plus heading-aware chunking and bilingual
+Recall@5/MRR/p95 evaluation.
 
 ## Project Delta
 

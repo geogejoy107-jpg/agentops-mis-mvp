@@ -1,5 +1,18 @@
 # Private Host Lifecycle Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice turns the production UI and human-auth foundations into a managed
@@ -207,9 +220,9 @@ prompt, response, private message or transcript was used.
 - Second-computer acceptance and real Hermes/OpenClaw remote-control evidence
   remain mandatory before product completion.
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-Run `agentops host bootstrap-owner` interactively on the current physical Host,
-then complete the browser workflow from the already reachable second tailnet
-device with no repository dependencies. Repeat clean installation on another
-physical Mac before declaring the final RC.
+The recorded follow-up was to run `agentops host bootstrap-owner` interactively
+on the physical Host, complete the browser workflow from the second tailnet
+device with no repository dependencies, and repeat clean installation on
+another physical Mac before declaring that snapshot's final RC.

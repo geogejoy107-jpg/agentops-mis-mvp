@@ -2,7 +2,21 @@
 
 Date: 2026-07-22
 
-Status: public prerelease, real-Host upgrade, sustained Worker and real Runtime gates passed; physical Human gates remain open
+Classification: **HISTORICAL_PRIVATE_HOST_PREVIEW39_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this receipt preserves the exact 2026-07-22
+observations but does not choose current priority, installed-version authority,
+or release status. Current authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+Recorded status on 2026-07-22: public prerelease, real-Host upgrade, sustained
+Worker and real Runtime gates passed; physical Human gates were open.
 
 ## Candidate identity
 
@@ -22,7 +36,7 @@ preview.38 predates the scoped Session heartbeat observation schema used by the
 current Fleet read model. The result was a real version mismatch: Runtime
 execution worked, while Fleet eventually projected both services as stale.
 
-Current source has the additive
+The 2026-07-22 candidate source had the additive
 `agent_gateway_session_heartbeat_observations` schema and the exact-Session,
 workspace-scoped Fleet projection. The isolated cadence and server-backed
 heartbeat smokes passed with no periodic stale window. This candidate packages
@@ -184,14 +198,17 @@ are recorded in `PRIVATE_HOST_HUMAN_SERVICE_RECEIPT_ACCEPTANCE.md`.
 
 The source branch also adds fail-closed Human actor binding, fresh ready service
 identity precedence and unrelated-CLI-Agent rejection for fast service closure.
-Those corrections are covered by isolated regressions but are not claimed as
-installed preview.39 behavior; they require the next exact-package install.
+Those corrections were covered by isolated regressions but were not claimed as
+installed preview.39 behavior; the dated record left an exact-package install
+open.
 
-## Remaining promotion gate
+## Open gate recorded on 2026-07-22
 
-This document does not yet claim physical-client current-package acceptance.
-Promotion still requires repeating the browser acceptance from the physical
-MacBook against the current package.
+This document did not claim physical-client acceptance for that package. On
+2026-07-22 it recorded repetition of browser acceptance from the physical
+MacBook against that package as an open gate. This is historical provenance,
+not a present promotion instruction or priority; current ordering comes only
+from the platform decisions/backlog authority above.
 
 Raw prompts, responses, credentials, private messages, transcripts, Worker
 logs and database rows are outside this acceptance record.

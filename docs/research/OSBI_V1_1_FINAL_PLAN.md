@@ -1,4 +1,12 @@
-# Open Source Base Index v1.1 — Final Current-Head Plan
+# Open Source Base Index v1.1 — Historical Frozen-Head Plan
+
+> Status: **HISTORICAL_RESEARCH_EVIDENCE**.
+> This is point-in-time decision support for the frozen 2026-06-22 baseline,
+> not current product, priority, or release authority. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
 > Branch: `research-osbi-v1-1-final`  
@@ -13,7 +21,7 @@
 Repository: geogejoy107-jpg/agentops-mis-mvp
 Branch: research-osbi-v1-1-final
 Commit: 4a4a96dc079d7d178894902626728648e73441b2 (starting point)
-Current milestone: READY_TO_MERGE v1.5 release candidate; keep exact-head gates green
+Milestone then current at frozen 2026-06-22 baseline: READY_TO_MERGE v1.5 release candidate
 Current objective: complete Open Source Base Index v1.1 as a documentation/evidence package
 Relevant approved decisions: D-001 through D-006
 Open P0/P1 items: keep-green release gates; P0-11 manual ChatGPT instructions; P1-05 module split in progress; P1-06 retrieval evaluation ready

@@ -1,0 +1,9 @@
+line: research
+LINE_COMPLETE: false
+LINE_STATE: SUPERSEDED
+handoff_status: SUPERSEDED
+superseded_by: docs/templates/research_lab/DOMAIN_LINE_FINAL_HANDOFF.yaml
+current_candidate_state: NOT_RELEASED
+current_truth_authority: docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md
+note: Historical duplicate retained as a pointer only; do not consume it as current domain authority.
+canonical: false

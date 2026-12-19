@@ -1,5 +1,18 @@
 # Private Host macOS Launcher Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice adds a managed, user-level `AgentOps MIS.app` entry point to the
@@ -151,7 +164,7 @@ duplicating them; `live_execution_performed:false` remains the launcher safety
 contract. No Owner was created, no Runtime task was dispatched, and no
 credential or setup-code value was read or recorded.
 
-## Current Preview 29
+## Historical Preview 29
 
 On 2026-07-15, the launcher from
 `v1.6.0-private-host-preview.29` at exact commit
@@ -173,7 +186,7 @@ account identifier, raw browser state, prompt or response was recorded.
 preview.29 was published through the manual prerelease path; the Private Host
 Preview Release workflow did not run.
 
-## Current Preview 31 App Receipt
+## Historical Preview 31 App Receipt
 
 `v1.6.0-private-host-preview.31` is installed at exact commit
 `fed1b2410d6725a217c9727dba570db62cc46963`, and clean-HOME bundle/consumer
@@ -194,11 +207,11 @@ This is a process-reuse receipt only:
 fragment, account or credential observation to preview.31, and it does not
 replace physical another-Mac or logout/reboot acceptance.
 
-## Remaining External Gate
+## Historical Remaining External Gate — Not Current Priority
 
-The installed-app `open` receipt covers only same-Mac process reuse. A separate clean Mac still must
-download and install the published asset, launch the app
-from that installation, and complete the no-repository consumer acceptance
-before final RC. Physical logout/reboot and exact-package approved Runtime
-execution also remain open. Signing/notarization remain future work and must
-not be claimed by this preview.
+At that snapshot, the installed-app `open` receipt covered only same-Mac
+process reuse. The recorded external gate required a separate clean Mac to
+download and install the published asset, launch the app from that installation,
+and complete no-repository consumer acceptance before final RC. Physical
+logout/reboot and exact-package approved Runtime execution were also open;
+signing/notarization remained future work and was not claimed by the preview.

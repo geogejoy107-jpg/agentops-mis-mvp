@@ -1,5 +1,14 @@
 # AgentOps MIS P0 开源调研与落地交付方案
 
+> Status: **SUPERSEDED_MVP_HISTORY**.
+> This June 2026 MVP artifact is retained for provenance only. Do not execute it
+> as current product status, architecture, presentation truth, or implementation
+> instructions. Current architecture:
+> `docs/templates/platform/ARCHITECTURE_V1.md`. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`. Current
+> defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`. Current
+> decisions: `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 > 调研日期：2026-06-21  
 > 目标仓库：`geogejoy107-jpg/agentops-mis-mvp`  
 > 交付分支：`research/p0-open-source-plan`  

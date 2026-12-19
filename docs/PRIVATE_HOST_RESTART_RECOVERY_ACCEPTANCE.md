@@ -1,5 +1,18 @@
 # Private Host Restart Recovery Acceptance
 
+Classification: **HISTORICAL_PRIVATE_HOST_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 Date: 2026-07-18
 
 ## Result
@@ -58,7 +71,7 @@ original validation, duplicate-start non-mutation, receipt-write exception
 cleanup, bounded process-group termination, permissions and redaction. No installed Host, database,
 Tailscale profile, Worker or network endpoint is changed.
 
-## Remaining Release Gates
+## Historical Remaining Release Gates — Not Current Priority
 
 - run this source from a versioned clean-install release candidate;
 - run the bounded post-restart audit projection from that exact installed
@@ -67,4 +80,5 @@ Tailscale profile, Worker or network endpoint is changed.
 - deploy and bind authenticated Relay/DNS/certificate infrastructure;
 - complete physical MacBook browser-only and fresh Hermes/OpenClaw acceptance.
 
-This acceptance does not claim a deployed Relay or `remote_ready` state.
+This acceptance snapshot did not claim a deployed Relay or `remote_ready`
+state.

@@ -1,5 +1,18 @@
 # Commercial Config Boundary Acceptance
 
+Classification: **HISTORICAL_COMMERCIAL_COMPONENT_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this point-in-time acceptance record does not select
+current priority, authorize execution, or attest the current worktree. Current
+authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
 ## Scope
 
 This slice extracts a small, mergeable commercial-readiness boundary from the
@@ -56,9 +69,9 @@ Expected result:
 - legal-hold registry is represented
 - no token-like material appears in config examples
 
-## Next Slice
+## Historical Next Slice — Not Current Priority
 
-The next commercial extraction should connect this config boundary to a
+The recorded follow-up was to connect this config boundary to a
 read-only status API or CLI preview. It should still avoid billing calls,
 Postgres mutation and release-grade claims until exact current-head CI, local
 runtime evidence and commercial receipt promotion gates are current.

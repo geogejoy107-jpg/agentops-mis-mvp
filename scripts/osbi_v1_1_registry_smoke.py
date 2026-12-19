@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Open Source Base Index v1.1 research packet without extra deps."""
+"""Validate the historical OSBI v1.1 research packet without extra deps."""
 from __future__ import annotations
 
 import json
@@ -29,6 +29,8 @@ REQUIRED_IDS = {
     "spdx",
 }
 SAFE_AUTHORITY_MARKERS = [
+    "HISTORICAL_RESEARCH_EVIDENCE",
+    "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
     "first-party control plane and evidence ledger",
     "first-party MIS authority boundary",
     "Agent Gateway remains authority",
@@ -47,6 +49,15 @@ def main() -> int:
         return fail(f"missing registry: {REGISTRY.relative_to(ROOT)}")
 
     registry_text = REGISTRY.read_text(encoding="utf-8")
+    for marker in (
+        "classification: HISTORICAL_RESEARCH_EVIDENCE",
+        "current_candidate_state: NOT_RELEASED",
+        "current_release_authority: docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md",
+        "current_defect_authority: docs/templates/platform/DEFECT_LEDGER_V1.md",
+        "current_decisions_authority: docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md",
+    ):
+        if marker not in registry_text:
+            return fail(f"historical registry authority marker missing: {marker}")
     ids = re.findall(r'\{\s*id:\s*"([^"]+)"', registry_text)
     decisions = re.findall(r'decision:\s*"([^"]+)"', registry_text)
     statuses = re.findall(r'status:\s*"([^"]+)"', registry_text)
@@ -71,7 +82,21 @@ def main() -> int:
         text = path.read_text(encoding="utf-8")
         if len(text.strip()) < 1000:
             return fail(f"doc too short: {path.relative_to(ROOT)}")
+        if "Status: **HISTORICAL_RESEARCH_EVIDENCE**." not in text:
+            return fail(f"historical research marker missing: {path.relative_to(ROOT)}")
+        if "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md" not in text:
+            return fail(f"current release pointer missing: {path.relative_to(ROOT)}")
         combined_docs += "\n" + text
+
+    stale_current_claims = [
+        "final research baseline is the current `READY_TO_MERGE` product head",
+        "Reconciled current project truth: `READY_TO_MERGE`",
+        "Current milestone: READY_TO_MERGE v1.5 release candidate",
+        "the project state is `READY_TO_MERGE`",
+    ]
+    stale_hits = [claim for claim in stale_current_claims if claim in combined_docs]
+    if stale_hits:
+        return fail(f"stale current-state claims remain in OSBI packet: {stale_hits}")
 
     missing_markers = [marker for marker in SAFE_AUTHORITY_MARKERS if marker not in combined_docs]
     if missing_markers:
@@ -87,6 +112,7 @@ def main() -> int:
         "unique_ids": len(set(ids)),
         "required_docs": len(REQUIRED_DOCS),
         "authority_boundary_checked": True,
+        "historical_scope_checked": True,
         "secret_leaked": False,
     }, ensure_ascii=False, indent=2, sort_keys=True))
     return 0

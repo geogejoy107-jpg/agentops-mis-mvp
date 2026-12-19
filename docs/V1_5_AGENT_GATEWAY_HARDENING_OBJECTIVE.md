@@ -1,17 +1,27 @@
 # AgentOps MIS v1.5 Agent Gateway Hardening Objective
 
-## Source
+> Classification: `SUPERSEDED_PROJECT_HISTORY`
+> Status: retained v1.5 hardening evidence map; **not a current objective or
+> release authority**.
+> Current candidate: `NOT_RELEASED`.
+> Current authority: `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+> `docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+> All “current goal” and release-candidate language below is historical v1.5
+> provenance and cannot authorize merge, tag, release, deploy, or promotion.
+
+## Historical Source
 
 This objective incorporates the first static audit package from
-`audit/v1-5-agent-gateway-hardening` and the current project-governance files.
-It is the hardening overlay for `docs/V1_5_EIGHT_PRODUCT_CLOSURE_SPEC.md`.
+`audit/v1-5-agent-gateway-hardening` and the then-current project-governance files.
+It was the hardening overlay for `docs/V1_5_EIGHT_PRODUCT_CLOSURE_SPEC.md`.
 
 The product target is unchanged: AgentOps MIS remains a local-first AI workforce
 control plane where humans supervise and approve through the UI, while AI
 workers execute through Agent Gateway CLI/API/MCP and write evidence back into
 the MIS ledger.
 
-## Current Goal
+## Historical v1.5 Goal
 
 Before a v1.5 release candidate or main merge, the branch must prove that a
 normal Agent Gateway run cannot bypass the authority chain:

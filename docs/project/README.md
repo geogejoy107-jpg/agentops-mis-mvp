@@ -1,19 +1,28 @@
 # AgentOps MIS Project Governance
 
-This directory is the versioned entry point for project continuity. Read it before making code, architecture, planning, or priority decisions.
+This directory contains current authority pointers plus retained project history.
+Current candidate state is **NOT_RELEASED**. Historical project files must never
+override the platform current-truth documents below.
+Repository-root authorities are
+`docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`,
+`docs/templates/platform/DEFECT_LEDGER_V1.md`, and
+`docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
 
 ## Required Reading Order
 
-1. [`CURRENT_CONTEXT_SNAPSHOT.md`](./CURRENT_CONTEXT_SNAPSHOT.md) — current verified branch, source/install boundary, runtime evidence, CI truth, and next action.
-2. [`DECISIONS.md`](./DECISIONS.md) — accepted cross-cutting decisions and their consequences.
-3. [`BACKLOG.md`](./BACKLOG.md) — prioritized work, status, and acceptance evidence.
-4. [`PROJECT_STATE.md`](./PROJECT_STATE.md) — historical governance and v1.5 baseline; current operational fields are superseded by the snapshot.
-5. [`HANDOFF.md`](./HANDOFF.md) — historical 2026-06-22 handoff; use the snapshot for the live continuation point.
-6. [`PROJECT_OPERATING_RULES.md`](./PROJECT_OPERATING_RULES.md) — authority, state machine, Project Delta, preflight, and review rules.
-7. [`CODEX_SESSION_RETENTION_ACCEPTANCE.md`](./CODEX_SESSION_RETENTION_ACCEPTANCE.md) — summarize-then-expire safety boundary for local Codex history.
-8. [`CHATGPT_PROJECT_INSTRUCTIONS.md`](./CHATGPT_PROJECT_INSTRUCTIONS.md) — ready-to-paste Project Instructions for ChatGPT.
-9. [`../../AGENTS.md`](../../AGENTS.md) — repository-wide instructions.
-10. [`../../.agents/skills/project-ledger/SKILL.md`](../../.agents/skills/project-ledger/SKILL.md) — reusable project-ledger workflow.
+1. [`../templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`](../templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md) — current exact-object release truth and `NOT_RELEASED` state.
+2. [`../templates/platform/DEFECT_LEDGER_V1.md`](../templates/platform/DEFECT_LEDGER_V1.md) — current blocker and severity authority.
+3. [`../templates/platform/DECISIONS_AND_BACKLOG_V1.md`](../templates/platform/DECISIONS_AND_BACKLOG_V1.md) — current decisions and executable backlog authority.
+4. [`DECISIONS.md`](./DECISIONS.md) — retained cross-cutting decision history; subordinate to item 3 when they differ.
+5. [`PROJECT_STATE.md`](./PROJECT_STATE.md) — superseded 2026-06-22 project-state history.
+6. [`BACKLOG.md`](./BACKLOG.md) — superseded 2026-06-22 backlog history.
+7. [`HANDOFF.md`](./HANDOFF.md) — superseded 2026-06-22 handoff history.
+8. [`CURRENT_CONTEXT_SNAPSHOT.md`](./CURRENT_CONTEXT_SNAPSHOT.md) — superseded 2026-07-23 context history.
+9. [`PROJECT_OPERATING_RULES.md`](./PROJECT_OPERATING_RULES.md) — authority, state machine, Project Delta, preflight, and review rules.
+10. [`CODEX_SESSION_RETENTION_ACCEPTANCE.md`](./CODEX_SESSION_RETENTION_ACCEPTANCE.md) — summarize-then-expire safety boundary for local Codex history.
+11. [`CHATGPT_PROJECT_INSTRUCTIONS.md`](./CHATGPT_PROJECT_INSTRUCTIONS.md) — ready-to-paste Project Instructions for ChatGPT.
+12. [`../../AGENTS.md`](../../AGENTS.md) — repository-wide instructions.
+13. [`../../.agents/skills/project-ledger/SKILL.md`](../../.agents/skills/project-ledger/SKILL.md) — reusable project-ledger workflow.
 
 Then read:
 

@@ -1,7 +1,21 @@
 # Private Host Doctor Action Acceptance
 
-Status: source implementation and deterministic smoke complete; installed
-preview.41 predates this correction.
+Record date: 2026-07-23.
+
+Classification: **HISTORICAL_PRIVATE_HOST_DOCTOR_EVIDENCE**.
+
+Current candidate state: **NOT_RELEASED**; `canonical=false`.
+Release authority: `release_authority=false`.
+
+Historical provenance only: this record does not choose current priority,
+installed-version authority, or release status. Current authority is limited to:
+
+- `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`
+- `docs/templates/platform/DEFECT_LEDGER_V1.md`
+- `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`
+
+Recorded status on 2026-07-23: source implementation and deterministic smoke
+were complete; installed preview.41 predated this correction.
 
 ## Product Problem
 
@@ -12,7 +26,8 @@ Tailscale again. This was misleading and increased the apparent setup cost.
 
 ## Contract
 
-Doctor actions are now derived from current gates:
+For the source slice recorded on 2026-07-23, Doctor actions were derived from
+the gates available to that slice:
 
 - a healthy Host with a running Tailscale identity returns no setup actions;
 - a missing custom/development UI returns only the bounded build action, while
@@ -48,8 +63,9 @@ or mutate the installed release.
 
 ## Release Boundary
 
-The currently installed `v1.6.0-private-host-preview.41` remains the authority
-for physical runtime evidence and still contains the old generic Doctor copy.
-This source correction must be included in a later exact package before an
-installed-Host or second-device claim may attribute the behavior to the
-product.
+At the 2026-07-23 observation, installed
+`v1.6.0-private-host-preview.41` supplied the physical-runtime evidence for
+that dated record and still contained the old generic Doctor copy. The record
+left exact-package installation and second-device attribution open. Those are
+historical open gates, not current instructions; their present disposition and
+priority come only from the platform authority documents above.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the current Private Host prerelease and open physical gates stay explicit."""
+"""Verify retained Private Host preview evidence stays historical and bounded."""
 from __future__ import annotations
 
 import json
@@ -15,10 +15,18 @@ WORKER_INTAKE_HEARTBEAT = ROOT / "docs" / "PRIVATE_HOST_WORKER_INTAKE_HEARTBEAT_
 HUMAN_SERVICE_RECEIPT = ROOT / "docs" / "PRIVATE_HOST_HUMAN_SERVICE_RECEIPT_ACCEPTANCE.md"
 WORKER_HEARTBEAT_CADENCE = ROOT / "scripts" / "worker_service_heartbeat_cadence_smoke.py"
 
-VERSION = "1.6.0-private-host-preview.39"
-TAG = f"v{VERSION}"
-COMMIT = "17801e3bbb20cdaec68e72f3e225ab5492d8f8e2"
-RELEASE_URL = f"https://github.com/geogejoy107-jpg/agentops-mis-mvp/releases/tag/{TAG}"
+CLASSIFICATION = "HISTORICAL_PRIVATE_HOST_RC_EVIDENCE"
+CURRENT_CANDIDATE_STATE = "NOT_RELEASED"
+CURRENT_RELEASE_AUTHORITY = "docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md"
+CURRENT_DEFECT_AUTHORITY = "docs/templates/platform/DEFECT_LEDGER_V1.md"
+CURRENT_DECISIONS_AUTHORITY = "docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md"
+HISTORICAL_VERSION = "1.6.0-private-host-preview.39"
+HISTORICAL_TAG = f"v{HISTORICAL_VERSION}"
+HISTORICAL_COMMIT = "17801e3bbb20cdaec68e72f3e225ab5492d8f8e2"
+HISTORICAL_RELEASE_URL = (
+    "https://github.com/geogejoy107-jpg/agentops-mis-mvp/releases/tag/"
+    f"{HISTORICAL_TAG}"
+)
 PREVIOUS_VERSION = "1.6.0-private-host-preview.38"
 PREVIOUS_TAG = f"v{PREVIOUS_VERSION}"
 PREVIOUS_COMMIT = "ee3d36c9ae4f123261893376fff012e36fc8a973"
@@ -60,8 +68,10 @@ def main() -> int:
     runtime = REAL_RUNTIME.read_text(encoding="utf-8")
     worker_intake_heartbeat = WORKER_INTAKE_HEARTBEAT.read_text(encoding="utf-8")
     human_service_receipt = HUMAN_SERVICE_RECEIPT.read_text(encoding="utf-8")
-    rc_headings = [line for line in rc.splitlines() if line.startswith("## Current Preview ")]
-    current_rc = heading_section(rc, "Current Preview 39")
+    unqualified_current_headings = [
+        line for line in rc.splitlines() if line.startswith("## Current Preview ")
+    ]
+    historical_rc = heading_section(rc, "Historical Preview 39")
     previous_rc = heading_section(rc, "Superseded Preview 38")
     second_preview38_physical = heading_section(second, "Preview 38 Authenticated MacBook Review")
     second_preview36_host = heading_section(second, "Preview 36 Host Staging")
@@ -75,7 +85,7 @@ def main() -> int:
     runtime_preview38 = heading_section(runtime, "Exact-Package Preview 38 Host-Local Result")
     runtime_preview36_host = heading_section(runtime, "Exact-Package Preview 36 Negated Read-Only Result")
     runtime_preview36_physical = heading_section(runtime, "Exact-Package Preview 36 Physical MacBook Result")
-    normalized_current_rc = " ".join(current_rc.split())
+    normalized_historical_rc = " ".join(historical_rc.split())
     normalized_previous_rc = " ".join(previous_rc.split())
     normalized_second = " ".join(second.split())
     normalized_second_preview38_physical = " ".join(second_preview38_physical.split())
@@ -91,9 +101,36 @@ def main() -> int:
     normalized_runtime_preview36_host = " ".join(runtime_preview36_host.split())
     normalized_worker_intake_heartbeat = " ".join(worker_intake_heartbeat.split())
     normalized_human_service_receipt = " ".join(human_service_receipt.split())
+    normalized_rc = " ".join(
+        line.lstrip("> ").strip() for line in rc.splitlines() if line.strip()
+    )
 
-    require(len(rc_headings) == 1, "RC document must name exactly one Current Preview", failures)
-    require("## Current Preview 39" in rc, "preview.39 must be the current RC prerelease", failures)
+    require(
+        f"Status: **{CLASSIFICATION}**." in rc,
+        "Private Host RC evidence lacks its historical classification",
+        failures,
+    )
+    require(
+        f"Current candidate state: **{CURRENT_CANDIDATE_STATE}**" in normalized_rc,
+        "historical Private Host evidence lacks the current NOT_RELEASED boundary",
+        failures,
+    )
+    for authority in (
+        CURRENT_RELEASE_AUTHORITY,
+        CURRENT_DEFECT_AUTHORITY,
+        CURRENT_DECISIONS_AUTHORITY,
+    ):
+        require(authority in rc, f"historical Private Host evidence lacks authority pointer: {authority}", failures)
+    require(
+        not unqualified_current_headings,
+        "historical RC document still names an unqualified Current Preview",
+        failures,
+    )
+    require(
+        "## Historical Preview 39" in rc,
+        "preview.39 historical evidence section is missing",
+        failures,
+    )
     require("## Superseded Preview 38" in rc, "preview.38 Worker finding and physical history must be preserved", failures)
     require("## Superseded Preview 37" in rc, "preview.37 Worker finding must be preserved as superseded history", failures)
     require("## Superseded Preview 36" in rc, "preview.36 physical evidence must be preserved as superseded history", failures)
@@ -112,28 +149,32 @@ def main() -> int:
     require("## Superseded Preview 20" in rc, "preview.20 must be preserved as superseded history", failures)
     require("## Superseded Preview 19" in rc, "preview.19 must be preserved as superseded history", failures)
     require("## Superseded Preview 12" in rc, "preview.12 must be marked superseded", failures)
-    require(TAG in current_rc and VERSION in current_rc, "current version/tag missing from current RC section", failures)
-    require(COMMIT in current_rc and COMMIT in service_preview39,
-            "exact release commit missing from current acceptance evidence", failures)
-    require(RELEASE_URL in current_rc, "public prerelease URL missing from current RC section", failures)
+    require(
+        HISTORICAL_TAG in historical_rc and HISTORICAL_VERSION in historical_rc,
+        "historical version/tag missing from preview.39 evidence section",
+        failures,
+    )
+    require(HISTORICAL_COMMIT in historical_rc and HISTORICAL_COMMIT in service_preview39,
+            "exact release commit missing from historical preview.39 evidence", failures)
+    require(HISTORICAL_RELEASE_URL in historical_rc, "public prerelease URL missing from historical preview.39 evidence", failures)
     for label, checksum in CHECKSUMS.items():
-        require(checksum in current_rc, f"{label} checksum missing from current RC section", failures)
+        require(checksum in historical_rc, f"{label} checksum missing from historical preview.39 evidence", failures)
 
     open_gate_markers = (
         "deployed Relay/DNS/TLS",
         "no-Tailscale browser pairing",
         "deployed-Relay interruption",
-        "current-package physical browser disconnect/reconnect",
-        "current-package physical browser review",
+        "preview.39-package physical browser disconnect/reconnect",
+        "preview.39-package physical browser review",
         "Host logout/reboot recovery",
         "another-Mac clean installation",
         "bounded Host log rotation",
     )
     for marker in open_gate_markers:
-        require(marker.lower() in normalized_current_rc.lower(), f"open external gate is no longer explicit in current RC section: {marker}", failures)
-    require("The current preview therefore remains a prerelease." in normalized_current_rc,
-            "current preview must not claim final RC", failures)
-    require(TAG in service_preview39 and COMMIT in service_preview39,
+        require(marker.lower() in normalized_historical_rc.lower(), f"historical open gate is no longer explicit for preview.39: {marker}", failures)
+    require("Preview.39 therefore remained a prerelease at that snapshot." in normalized_historical_rc,
+            "historical preview.39 boundary must not claim final RC", failures)
+    require(HISTORICAL_TAG in service_preview39 and HISTORICAL_COMMIT in service_preview39,
             "preview.39 service-upgrade receipt is not exact-package bound", failures)
     require("public-network consumer completed no-repository" in normalized_service_preview39,
             "preview.39 separate release-consumer receipt missing", failures)
@@ -235,9 +276,9 @@ def main() -> int:
         failures,
     )
     require(
-        "exact selected full-scope execution Session" in normalized_current_rc
-        and "missing or mismatched observations fail closed" in normalized_current_rc,
-        "current RC does not record the hardened Session-bound source boundary",
+        "exact selected full-scope execution Session" in normalized_historical_rc
+        and "missing or mismatched observations fail closed" in normalized_historical_rc,
+        "historical preview.39 evidence does not record the hardened Session-bound source boundary",
         failures,
     )
     require(
@@ -281,10 +322,10 @@ def main() -> int:
             and "zero periodic" in normalized_worker_intake_heartbeat
             and "115 MiB" in worker_intake_heartbeat,
             "post-acceptance storage-pressure finding or cadence evidence is missing", failures)
-    require("backup retention/prune command" in normalized_current_rc
-            and "Host free-space preflight" in normalized_current_rc
-            and "approximately 2.63 GB" in normalized_current_rc
-            and "Codex, OpenClaw and Docker state was not deleted" in normalized_current_rc,
+    require("backup retention/prune command" in normalized_historical_rc
+            and "Host free-space preflight" in normalized_historical_rc
+            and "approximately 2.63 GB" in normalized_historical_rc
+            and "Codex, OpenClaw and Docker state was not deleted" in normalized_historical_rc,
             "preview.39 storage recovery or retention boundary is missing", failures)
     require(
         "passed on the installed preview.39 Host" in normalized_human_service_receipt
@@ -373,7 +414,7 @@ def main() -> int:
             "Hermes Human Approval Wall state is no longer explicit", failures)
     require("No raw prompt, raw response, credential, private message, full transcript or database content was retained" in normalized_runtime,
             "preview.35 Runtime privacy boundary missing", failures)
-    require(TAG in runtime_preview39 and COMMIT in runtime_preview39,
+    require(HISTORICAL_TAG in runtime_preview39 and HISTORICAL_COMMIT in runtime_preview39,
             "preview.39 Runtime receipt is not exact-package bound", failures)
     require("run_gw_0dfd8981a340" in runtime_preview39
             and "run_gw_a46813718b06" in runtime_preview39
@@ -421,38 +462,48 @@ def main() -> int:
     output = {
         "operation": "private_host_rc_status_smoke",
         "ok": not failures,
-        "version": VERSION,
-        "tag": TAG,
-        "exact_commit": COMMIT,
-        "checksums_recorded": len(CHECKSUMS),
-        "local_receipts": [
-            "preview39_release_asset_install",
-            "preview39_service_upgrade_migration",
-            "preview39_sustained_worker_session_observation",
-            "preview39_hermes_persistent_real_runtime",
-            "preview39_openclaw_persistent_real_runtime",
-            "preview39_authenticated_human_service_receipt",
-            "preview38_release_asset_install",
-            "preview38_service_upgrade_migration",
-            "preview38_worker_heartbeat_initial_readback",
-            "worker_session_bound_observation_source_fix",
-            "preview38_hermes_real_runtime",
-            "preview38_openclaw_real_runtime",
-            "preview38_physical_macbook_https_reachability",
-            "preview37_release_asset_install",
-            "preview37_service_upgrade_migration",
-            "preview37_launchd_convergence",
-            "preview36_real_runtime_evidence",
-            "preview36_negated_read_only_runtime",
-            "physical_macbook_anonymous_boundary",
-            "physical_macbook_authenticated_workflow",
-            "preview36_physical_marker",
-            "preview36_physical_openclaw_runtime",
-            "physical_browser_disconnect_reconnect",
-            "approved_artifact_and_host_receipt_download",
-            "physical_logout_denial",
-        ],
-        "external_gates_open": list(open_gate_markers),
+        "classification": CLASSIFICATION,
+        "candidate_state": CURRENT_CANDIDATE_STATE,
+        "current_authority": {
+            "release_truth": CURRENT_RELEASE_AUTHORITY,
+            "defects": CURRENT_DEFECT_AUTHORITY,
+            "decisions_and_backlog": CURRENT_DECISIONS_AUTHORITY,
+        },
+        "current_private_host_release_claimed": False,
+        "historical_snapshot": {
+            "version": HISTORICAL_VERSION,
+            "tag": HISTORICAL_TAG,
+            "exact_commit": HISTORICAL_COMMIT,
+            "checksums_recorded": len(CHECKSUMS),
+            "local_receipts": [
+                "preview39_release_asset_install",
+                "preview39_service_upgrade_migration",
+                "preview39_sustained_worker_session_observation",
+                "preview39_hermes_persistent_real_runtime",
+                "preview39_openclaw_persistent_real_runtime",
+                "preview39_authenticated_human_service_receipt",
+                "preview38_release_asset_install",
+                "preview38_service_upgrade_migration",
+                "preview38_worker_heartbeat_initial_readback",
+                "worker_session_bound_observation_source_fix",
+                "preview38_hermes_real_runtime",
+                "preview38_openclaw_real_runtime",
+                "preview38_physical_macbook_https_reachability",
+                "preview37_release_asset_install",
+                "preview37_service_upgrade_migration",
+                "preview37_launchd_convergence",
+                "preview36_real_runtime_evidence",
+                "preview36_negated_read_only_runtime",
+                "physical_macbook_anonymous_boundary",
+                "physical_macbook_authenticated_workflow",
+                "preview36_physical_marker",
+                "preview36_physical_openclaw_runtime",
+                "physical_browser_disconnect_reconnect",
+                "approved_artifact_and_host_receipt_download",
+                "physical_logout_denial",
+            ],
+            "open_gates_recorded": list(open_gate_markers),
+        },
         "failures": failures,
         "safety": {
             "network_used": False,

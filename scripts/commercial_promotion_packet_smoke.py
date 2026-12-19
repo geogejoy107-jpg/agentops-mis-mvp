@@ -10,11 +10,17 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from current_release_authority import bind_current_release_authority
 from github_ci_evidence import ci_status as shared_ci_status
+from legacy_merge_readiness_evidence import (
+    parse_legacy_merge_readiness_evidence,
+)
+from release_effective_state import build_legacy_merge_readiness_state
 
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "docs" / "COMMERCIAL_EVIDENCE_PACKET_INDEX.md"
+CHECKLIST = ROOT / "docs" / "V1_5_MERGE_READINESS_CHECKLIST.md"
 RELEASE_PACKET = ROOT / "docs" / "RELEASE_EVIDENCE_PACKET.md"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PREFLIGHT_ACCEPTANCE = ROOT / "docs" / "COMMERCIAL_PROMOTION_PREFLIGHT_ACCEPTANCE.md"
@@ -22,6 +28,7 @@ PACKET_ACCEPTANCE = ROOT / "docs" / "COMMERCIAL_PROMOTION_PACKET_ACCEPTANCE.md"
 
 SOURCE_DOCS = [
     INDEX,
+    CHECKLIST,
     RELEASE_PACKET,
     CI_WORKFLOW,
     PREFLIGHT_ACCEPTANCE,
@@ -128,6 +135,18 @@ def has_hardcoded_sha(text: str) -> bool:
     return bool(re.search(r"\b[0-9a-f]{40}\b", text))
 
 
+def checklist_state(text: str) -> dict[str, str]:
+    parsed = parse_legacy_merge_readiness_evidence(text)
+    return {
+        "release_status": parsed["status"],
+        "final_state": parsed["final_state"],
+    }
+
+
+def checklist_unchecked_count(text: str) -> int:
+    return len(parse_legacy_merge_readiness_evidence(text)["unchecked_items"])
+
+
 def validate_sources(texts: dict[Path, str], failures: list[str]) -> None:
     for path in SOURCE_DOCS:
         require(path.exists(), f"missing source: {path.relative_to(ROOT)}", failures)
@@ -161,21 +180,6 @@ def validate_sources(texts: dict[Path, str], failures: list[str]) -> None:
     require(not hardcoded, f"hard-coded SHA found in promotion packet docs: {hardcoded}", failures)
 
 
-def packet_blockers(ci: dict[str, Any], sync: dict[str, int | None], dirty_count: int) -> list[str]:
-    blockers: list[str] = []
-    if dirty_count:
-        blockers.append("working_tree_not_clean")
-    if sync.get("behind") not in (0, None):
-        blockers.append("branch_behind_upstream")
-    if ci.get("head_matches") is not True:
-        blockers.append("ci_head_not_matched")
-    if ci.get("status") != "completed":
-        blockers.append("ci_not_completed")
-    if ci.get("conclusion") != "success":
-        blockers.append("ci_not_success")
-    return blockers
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -189,13 +193,36 @@ def main() -> int:
     texts = {path: read(path) for path in SOURCE_DOCS}
     validate_sources(texts, failures)
 
+    checklist_text = texts.get(CHECKLIST, "")
+    declared = checklist_state(checklist_text)
+    require(declared["release_status"] != "UNKNOWN", "merge readiness checklist missing current status", failures)
+    require(declared["final_state"] != "UNKNOWN", "merge readiness checklist missing final state", failures)
+
     head_sha = git_text(["rev-parse", "HEAD"])
     branch = current_branch()
     sync = upstream_sync()
     dirty_count = len(status_entries())
     ci = shared_ci_status(ROOT, head_sha, branch, required_before_ready=True)
-    blockers = packet_blockers(ci, sync, dirty_count)
-    packet_ready = not blockers and not failures
+    legacy_effective = build_legacy_merge_readiness_state(
+        declared_release_status=declared["release_status"],
+        declared_final_state=declared["final_state"],
+        unchecked_count=checklist_unchecked_count(checklist_text),
+        working_tree_entries=dirty_count,
+        upstream_ahead=sync.get("ahead"),
+        upstream_behind=sync.get("behind"),
+        ci_head_matches=ci.get("head_matches"),
+        ci_status=ci.get("status"),
+        ci_conclusion=ci.get("conclusion"),
+    )
+    effective = bind_current_release_authority(
+        legacy_effective,
+        root=ROOT,
+        expected_commit=head_sha,
+    )
+    packet_ready = effective["promotion_ready"] and not failures
+    blockers = list(effective["promotion_blocking_reasons"])
+    if failures:
+        blockers.append("source_validation_failed")
 
     if args.require_ready and not packet_ready:
         failures.append("promotion_packet_ready_required")
@@ -203,6 +230,7 @@ def main() -> int:
     output: dict[str, Any] = {
         "operation": "commercial_promotion_packet_smoke",
         "ok": not failures,
+        "schema_version": 2,
         "evidence_class": "commercial_promotion_packet",
         "head": {
             "sha": head_sha,
@@ -211,6 +239,7 @@ def main() -> int:
             "working_tree_entries": dirty_count,
         },
         "ci": ci,
+        "release_state": effective,
         "promotion_packet_ready": packet_ready,
         "blocking_reasons": blockers,
         "included_packets": [
@@ -254,13 +283,16 @@ def main() -> int:
         "failures": failures,
     }
 
-    rendered = json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True)
+    rendered = json.dumps(output, ensure_ascii=False, indent=2)
     output_secret_hits = [pattern.pattern for pattern in SECRET_PATTERNS if pattern.search(rendered)]
     if output_secret_hits:
         output["ok"] = False
+        output["promotion_packet_ready"] = False
+        if "source_validation_failed" not in output["blocking_reasons"]:
+            output["blocking_reasons"].append("source_validation_failed")
         output["failure_count"] += 1
         output["failures"].append(f"secret-like marker found in output: {output_secret_hits}")
-        rendered = json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True)
+        rendered = json.dumps(output, ensure_ascii=False, indent=2)
     print(rendered)
     return 1 if output["failures"] else 0
 

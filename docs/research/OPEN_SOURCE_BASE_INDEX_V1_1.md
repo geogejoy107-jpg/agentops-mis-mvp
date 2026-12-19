@@ -1,5 +1,13 @@
 # AgentOps MIS Open Source Base Index v1.1
 
+> Status: **HISTORICAL_RESEARCH_EVIDENCE**.
+> This is point-in-time decision support for the frozen 2026-06-22 baseline,
+> not current product, priority, or release authority. Current release truth:
+> `docs/templates/platform/EXACT_RELEASE_ACCEPTANCE_MATRIX_V1.md`.
+> Current defect ledger: `docs/templates/platform/DEFECT_LEDGER_V1.md`.
+> Current decisions/backlog:
+> `docs/templates/platform/DECISIONS_AND_BACKLOG_V1.md`.
+
 > Repository: `geogejoy107-jpg/agentops-mis-mvp`  
 > Product baseline: `codex/agent-gateway-kb-demo` @ `4a4a96dc079d7d178894902626728648e73441b2`  
 > Research branch: `research-osbi-v1-1-final`  
@@ -14,7 +22,7 @@ should be adopted aggressively for protocols, retrieval, coding workspaces, CI, 
 sandboxes, experiment tracking and compute scheduling. It must not own workspace, identity, Task, AgentPlan, Run,
 ToolCall, PreparedAction, Approval, Artifact, Evaluation, reviewed Memory, Audit or customer Delivery.
 
-The final research baseline is the current `READY_TO_MERGE` product head. CI, Agent Plan hard gates, PreparedAction
+At the frozen 2026-06-22 baseline, the then-current product head declared `READY_TO_MERGE`. CI, Agent Plan hard gates, PreparedAction
 Approval Wall, Knowledge ACL/provenance, SQLite reliability, Repo Map, Local Coding Project Template, Command Center
 BFF and Runtime Capability Manifest are no longer treated as missing. P1-05 module splitting remains in progress;
 P1-06 retrieval evaluation is the next prepared productization lane.
